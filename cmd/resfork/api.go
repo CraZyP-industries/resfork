@@ -123,6 +123,7 @@ func (d *daemon) routes() http.Handler {
 	mux.HandleFunc("GET /api/rsrc", d.handleRsrc)
 	mux.HandleFunc("GET /api/rules", d.handleGetRules)
 	mux.HandleFunc("PUT /api/rules", d.handlePutRules)
+	mux.HandleFunc("POST /api/upload", d.handleUpload)
 	return securityHeaders(d.authMiddleware(d.readOnlyMiddleware(mux)))
 }
 
@@ -226,6 +227,9 @@ func (d *daemon) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"scans":         scans,
 		"read_only":     d.cfg.ReadOnly,
 		"auth_enabled":  d.cfg.AuthToken != "",
+		"max_upload_mb": d.cfg.MaxUploadMB,
+		"mdns":          d.cfg.MDNS,
+		"mdns_name":     d.mdnsInstanceName(),
 	}
 	if !last.IsZero() {
 		resp["last_scan"] = last

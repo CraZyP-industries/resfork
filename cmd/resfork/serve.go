@@ -12,10 +12,13 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
+	"strings"
 	"sync"
 	"syscall"
 	"time"
 
+	"github.com/CraZyP-industries/resfork/internal/mdns"
 	"github.com/CraZyP-industries/resfork/internal/typecreator"
 )
 
@@ -34,6 +37,10 @@ func cmdServe(name string, args []string, stdout, stderr io.Writer) error {
 	readOnly := fs.Bool("read-only", false, "disable all mutating HTTP API operations and watch writes")
 	authToken := fs.String("auth-token", "", "require Bearer or Basic auth token on /api/* (or RESFORK_AUTH_TOKEN env)")
 	unarPath := fs.String("unar", "", "path to the unar tool used for .sit/.sitx/.sea/.cpt archives (default: unar in PATH)")
+	maxUploadMB := fs.Int("max-upload-mb", 0, "maximum upload size in MiB (default 512)")
+	mdnsFlag := fs.Bool("mdns", true, "advertise service on LAN via Bonjour/mDNS (_resfork._tcp.local.)")
+	noMDNS := fs.Bool("no-mdns", false, "disable Bonjour/mDNS LAN advertisement")
+	mdnsName := fs.String("mdns-name", "", "Bonjour/mDNS service instance name (default ResFork)")
 	if _, err := parseFlags(fs, args); err != nil {
 		return err
 	}
@@ -83,6 +90,17 @@ func cmdServe(name string, args []string, stdout, stderr io.Writer) error {
 	}
 	if set["unar"] {
 		cfg.Unar = *unarPath
+	}
+	if set["max-upload-mb"] {
+		cfg.MaxUploadMB = *maxUploadMB
+	}
+	if set["no-mdns"] && *noMDNS {
+		cfg.MDNS = false
+	} else if set["mdns"] {
+		cfg.MDNS = *mdnsFlag
+	}
+	if set["mdns-name"] {
+		cfg.MDNSName = *mdnsName
 	}
 	archiveUnarDefault = cfg.Unar
 	if err := validateServerConfig(&cfg); err != nil {
@@ -194,6 +212,33 @@ func (d *daemon) serve(ctx context.Context, ln net.Listener) error {
 		"auto_fix_tc", d.cfg.AutoFixTC, "poll_interval", d.cfg.PollInterval.String(), "read_only", d.cfg.ReadOnly, "auth_enabled", d.cfg.AuthToken != "")
 	d.events.add("info", "start", d.cfg.Watch, "listening on "+ln.Addr().String())
 
+	var mdnsResp *mdns.Responder
+	if d.cfg.MDNS {
+		if tcpAddr, ok := ln.Addr().(*net.TCPAddr); ok && tcpAddr.Port > 0 {
+			instName := d.mdnsInstanceName()
+			txt := []string{
+				"version=" + version,
+				"api=/api",
+				"auth=" + strconv.FormatBool(d.cfg.AuthToken != ""),
+				"readonly=" + strconv.FormatBool(d.cfg.ReadOnly),
+				"name=" + instName,
+			}
+			if r, err := mdns.New(mdns.Config{
+				Instance: instName,
+				Port:     tcpAddr.Port,
+				TXT:      txt,
+				Logger:   d.logger,
+			}); err != nil {
+				d.logger.Warn("mDNS setup failed; continuing without LAN discovery", "err", err)
+			} else if err := r.Start(); err != nil {
+				d.logger.Warn("mDNS bind failed; continuing without LAN discovery", "err", err)
+			} else {
+				mdnsResp = r
+				d.logger.Info("mDNS advertisement started", "service", r.ServiceFQDN(), "instance", r.InstanceFQDN(), "port", tcpAddr.Port)
+			}
+		}
+	}
+
 	errc := make(chan error, 1)
 	go func() { errc <- hs.Serve(ln) }()
 	var err error
@@ -204,6 +249,9 @@ func (d *daemon) serve(ctx context.Context, ln net.Listener) error {
 			err = nil
 		}
 	}
+	if mdnsResp != nil {
+		_ = mdnsResp.Close()
+	}
 	cancel()
 	sctx, scancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer scancel()
@@ -213,4 +261,11 @@ func (d *daemon) serve(ctx context.Context, ln net.Listener) error {
 	<-done
 	d.logger.Info("resfork serve stopped")
 	return err
+}
+
+func (d *daemon) mdnsInstanceName() string {
+	if s := strings.TrimSpace(d.cfg.MDNSName); s != "" {
+		return s
+	}
+	return "ResFork"
 }
