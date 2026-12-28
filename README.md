@@ -113,6 +113,7 @@ Open `http://<host>:8480/`.
 - **Actions**: set Type/Creator/flags, preview (`dry_run`) and apply `fix-tc`, preview and run `unpack`, download a file as MacBinary `.bin`, or pack a `.bin` next to the file.
 - **Audit** and **Migrate** tabs: audit any folder under the root; preview a migration (dry run) before applying it.
 - **Lookup** tab: search the built-in 18,984-entry Type/Creator catalog by text, Type, Creator, extension, or group, with a case-insensitive option. Each result can be copied as `TYPE/CREA`, or **Use in Inspector** fills the Set Type/Creator form for the file currently selected in the Share Browser.
+- **HFS Images** tab: enter an HFS disk image path under `--root`, or press **Find images in share** to list `.dsk`, `.img`, `.dc42`, `.toast`, and `.hfs` files. **Inspect** shows the volume name, container format, dates, block size, and file/folder counts, plus a table of every folder and file (path, Type, Creator, Finder flags, data fork size, resource fork size). Choose an output subfolder and backend (`xattr`, `appledouble`, or `dotunderscore`), run **Preview Extract (Dry Run)** to see what would be written, then **Extract Image**. In the Share Browser inspector, **Inspect HFS Image** opens the selected file in this tab.
 
 ### HTTP API
 
@@ -132,6 +133,8 @@ Paths are relative to `--root`. Anything that escapes the root, including throug
 | `/api/audit?path=&recursive=true` | GET/POST | Audit report |
 | `/api/migrate` | POST | `{"path":...,"dry_run":true,"cleanup":false,"from":"auto","to":"xattr"}` |
 | `/api/lookup?q=&type=&creator=&ext=&group=&ignore_case=&limit=` | GET | Search the Type/Creator catalog; returns `{"total_matches":...,"returned":...,"entries":[...]}`. `query` is an alias for `q`. `limit` defaults to 50 and is capped at 500 (`0` means 500). A bad `limit` returns 400, and any method other than GET returns 405. |
+| `/api/hfs/ls?path=` | GET | List a Classic HFS disk image under `--root`; returns `{"ok":true,"path":...,"volume":{...},"entries":[...]}` with the volume name, container format, dates, block size, file/folder counts, and every entry (`path`, `is_dir`, `type`, `creator`, `finder_flags`, `data_size`, `rsrc_size`). A missing file returns 404, a path outside `--root` (including through symlinks) returns 403, a non-HFS or HFS+ file returns 400, and any method other than GET returns 405. |
+| `/api/hfs/extract` | POST | `{"path":"...","out":"...","backend":"xattr\|appledouble\|dotunderscore","dry_run":true}`. `out` defaults to `<image>-extracted` beside the image; `backend` defaults to the server backend. Both `path` and `out` must stay inside `--root` (403 otherwise). Returns `{"ok":true,"path":...,"out":...,"backend":...,"dry_run":...,"files":N,"dirs":N,"entries":[...]}`. |
 
 ### RetroNAS
 
@@ -318,6 +321,8 @@ resfork hfs extract --dry-run --json disk.img
 ```
 
 If `--out` is omitted, files go to `<image>-extracted` next to the image. Names are decoded from Mac OS Roman. A `/` inside an HFS name becomes `_`, and the names `.` and `..` become `_` and `__`, so extraction cannot write outside the output directory. If two names become the same after that, the later one gets a `~2` suffix. Fragmented forks are followed through the extents overflow file.
+
+The same listing and extraction are available in the web UI **HFS Images** tab and through `GET /api/hfs/ls` and `POST /api/hfs/extract` (see [HTTP API](#http-api)). In the web API, the image and the output folder must both be inside `--root`.
 
 ## Formats
 

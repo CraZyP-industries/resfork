@@ -1,0 +1,265 @@
+package main
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"net/http"
+	"os"
+	"path/filepath"
+	"strings"
+
+	"github.com/CraZyP-industries/resfork/internal/hfs"
+)
+
+// hfsAPIEntry is one folder or file inside an HFS image, as returned by
+// GET /api/hfs/ls. Sizes are exposed as data_size / rsrc_size, with the
+// CLI's data_fork_size / resource_fork_size names kept as aliases.
+type hfsAPIEntry struct {
+	Path             string `json:"path"`
+	Name             string `json:"name"`
+	IsDir            bool   `json:"is_dir"`
+	Type             string `json:"type,omitempty"`
+	Creator          string `json:"creator,omitempty"`
+	FinderFlags      string `json:"finder_flags,omitempty"`
+	DataSize         int64  `json:"data_size"`
+	RsrcSize         int64  `json:"rsrc_size"`
+	DataForkSize     int64  `json:"data_fork_size"`
+	ResourceForkSize int64  `json:"resource_fork_size"`
+	Created          string `json:"created,omitempty"`
+	Modified         string `json:"modified,omitempty"`
+}
+
+// hfsRelErr rewrites an hfs error that starts with the absolute image path
+// so API clients see the path relative to the share root.
+func (d *daemon) hfsRelErr(full string, err error) error {
+	msg := err.Error()
+	if strings.HasPrefix(msg, full+": ") {
+		return errors.New(d.relPath(full) + msg[len(full):])
+	}
+	return err
+}
+
+// hfsOpenError maps an hfs.Open failure to an HTTP status. A missing file is
+// 404; anything that is not a readable Classic HFS image is 400.
+func hfsOpenError(err error) int {
+	if errors.Is(err, fs.ErrNotExist) {
+		return http.StatusNotFound
+	}
+	if errors.Is(err, fs.ErrPermission) {
+		return http.StatusForbidden
+	}
+	return http.StatusBadRequest
+}
+
+// resolveHFSImage resolves a client path to a regular file inside the share
+// root. It writes the error response itself and returns ok=false on failure.
+func (d *daemon) resolveHFSImage(w http.ResponseWriter, p string) (string, bool) {
+	if strings.TrimSpace(p) == "" {
+		apiError(w, http.StatusBadRequest, errors.New("missing image path"))
+		return "", false
+	}
+	full, err := d.resolve(p)
+	if err != nil {
+		apiError(w, statusFor(err), err)
+		return "", false
+	}
+	st, err := os.Stat(full)
+	if err != nil {
+		apiError(w, statusFor(err), err)
+		return "", false
+	}
+	if st.IsDir() {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("%s is a directory, not an HFS disk image", d.relPath(full)))
+		return "", false
+	}
+	if !st.Mode().IsRegular() {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("%s is not a regular file", d.relPath(full)))
+		return "", false
+	}
+	return full, true
+}
+
+// handleHFSList serves GET /api/hfs/ls?path=<relpath>.
+func (d *daemon) handleHFSList(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodGet {
+		w.Header().Set("Allow", "GET")
+		apiError(w, http.StatusMethodNotAllowed, errors.New("method not allowed; use GET"))
+		return
+	}
+	full, ok := d.resolveHFSImage(w, r.URL.Query().Get("path"))
+	if !ok {
+		return
+	}
+	v, err := hfs.Open(full)
+	if err != nil {
+		apiError(w, hfsOpenError(err), d.hfsRelErr(full, err))
+		return
+	}
+	defer v.Close()
+	info := v.Info()
+	rel := d.relPath(full)
+	entries := []hfsAPIEntry{}
+	for _, e := range v.List() {
+		j := hfsAPIEntry{
+			Path: e.Path, Name: e.Name, IsDir: e.IsDir,
+			DataSize: e.DataSize, RsrcSize: e.RsrcSize,
+			DataForkSize: e.DataSize, ResourceForkSize: e.RsrcSize,
+			Created: timeStr(e.Created), Modified: timeStr(e.Modified),
+		}
+		if !e.IsDir {
+			j.Type, j.Creator = code(e.Type), code(e.Creator)
+			j.FinderFlags = fmt.Sprintf("0x%04x", e.Flags)
+		}
+		entries = append(entries, j)
+	}
+	writeAPIJSON(w, http.StatusOK, struct {
+		OK      bool          `json:"ok"`
+		Path    string        `json:"path"`
+		Volume  hfsVolumeJSON `json:"volume"`
+		Entries []hfsAPIEntry `json:"entries"`
+	}{
+		OK:   true,
+		Path: rel,
+		Volume: hfsVolumeJSON{
+			Image: rel, Container: info.Container, VolumeName: info.VolumeName,
+			Created: timeStr(info.Created), Modified: timeStr(info.Modified),
+			AllocationBlockSize: info.AllocationBlockSize, AllocationBlocks: info.AllocationBlocks,
+			FreeBlocks: info.FreeBlocks, FileCount: info.FileCount, FolderCount: info.FolderCount,
+			PartitionOffset: info.PartitionOffset,
+		},
+		Entries: entries,
+	})
+}
+
+// defaultHFSOut returns the default extraction folder for an image:
+// "<image>-extracted" beside the image.
+func defaultHFSOut(image string) string {
+	base := filepath.Base(image)
+	return filepath.Join(filepath.Dir(image), strings.TrimSuffix(base, filepath.Ext(base))+"-extracted")
+}
+
+type hfsExtractFile struct {
+	Path        string `json:"path"`
+	Output      string `json:"output"`
+	IsDir       bool   `json:"is_dir"`
+	DataSize    int64  `json:"data_size"`
+	RsrcSize    int64  `json:"rsrc_size"`
+	Type        string `json:"type,omitempty"`
+	Creator     string `json:"creator,omitempty"`
+	FinderFlags string `json:"finder_flags,omitempty"`
+	Action      string `json:"action"`
+}
+
+// handleHFSExtract serves POST /api/hfs/extract.
+// Body: {"path": "<relpath>", "out": "<optional relpath>", "backend": "<optional>", "dry_run": true|false}
+func (d *daemon) handleHFSExtract(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", "POST")
+		apiError(w, http.StatusMethodNotAllowed, errors.New("method not allowed; use POST"))
+		return
+	}
+	p, err := readParams(r)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	full, ok := d.resolveHFSImage(w, p.str("path"))
+	if !ok {
+		return
+	}
+
+	backend := strings.TrimSpace(p.str("backend"))
+	switch backend {
+	case "":
+		backend = d.cfg.Backend
+		if backend == "" {
+			backend = "auto"
+		}
+	case "auto", "xattr", "appledouble", "dotunderscore":
+	default:
+		apiError(w, http.StatusBadRequest, fmt.Errorf("unknown backend %q (want xattr, appledouble, dotunderscore, or auto)", backend))
+		return
+	}
+	dry := p.boolean("dry_run")
+
+	var outFull string
+	if outReq := strings.TrimSpace(p.str("out")); outReq != "" {
+		outFull, err = d.resolve(outReq)
+		if err != nil {
+			apiError(w, statusFor(err), err)
+			return
+		}
+	} else {
+		// Default beside the image; re-resolve so a symlink at the default
+		// location cannot point outside the root.
+		outFull, err = d.resolve(d.relPath(defaultHFSOut(full)))
+		if err != nil {
+			apiError(w, statusFor(err), err)
+			return
+		}
+	}
+	if !within(d.root, outFull) {
+		apiError(w, http.StatusForbidden, errOutsideRoot)
+		return
+	}
+	if outFull == d.root {
+		apiError(w, http.StatusBadRequest, errors.New("output folder must be a subfolder of the share root, not the root itself"))
+		return
+	}
+	if outFull == full {
+		apiError(w, http.StatusBadRequest, errors.New("output folder is the image itself"))
+		return
+	}
+	if st, err := os.Stat(outFull); err == nil && !st.IsDir() {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("output %s exists and is not a directory", d.relPath(outFull)))
+		return
+	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		apiError(w, statusFor(err), err)
+		return
+	}
+
+	v, err := hfs.Open(full)
+	if err != nil {
+		apiError(w, hfsOpenError(err), d.hfsRelErr(full, err))
+		return
+	}
+	defer v.Close()
+
+	d.opMu.Lock()
+	results, xerr := v.Extract(outFull, backend, hfs.ExtractOptions{DryRun: dry})
+	d.opMu.Unlock()
+
+	files := []hfsExtractFile{}
+	nFiles, nDirs := 0, 0
+	for _, x := range results {
+		if x.IsDir {
+			nDirs++
+		} else {
+			nFiles++
+		}
+		files = append(files, hfsExtractFile{
+			Path: x.Path, Output: d.relPath(x.Output), IsDir: x.IsDir,
+			DataSize: x.DataForkSize, RsrcSize: x.ResourceForkSize,
+			Type: x.Type, Creator: x.Creator, FinderFlags: x.FinderFlags, Action: x.Action,
+		})
+	}
+	rel := d.relPath(full)
+	outRel := d.relPath(outFull)
+	if xerr != nil {
+		writeAPIJSON(w, http.StatusBadRequest, map[string]any{
+			"ok": false, "error": xerr.Error(), "path": rel, "out": outRel, "output": outRel,
+			"backend": backend, "dry_run": dry, "files": nFiles, "dirs": nDirs, "entries": files,
+		})
+		return
+	}
+	if !dry && d.events != nil {
+		d.events.add("info", "hfs-extract", rel, fmt.Sprintf("%d file(s), %d folder(s) extracted to %s [%s]", nFiles, nDirs, outRel, backend))
+	}
+	writeAPIJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "path": rel, "out": outRel, "output": outRel,
+		"backend": backend, "dry_run": dry, "volume": v.Info().VolumeName,
+		"files": nFiles, "dirs": nDirs, "file_count": nFiles, "dir_count": nDirs,
+		"entries": files,
+	})
+}
