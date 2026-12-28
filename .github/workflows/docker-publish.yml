@@ -1,0 +1,100 @@
+name: Docker publish
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  # Lets you publish an existing release tag (for example v0.2.0) by hand.
+  # Run this workflow from the main branch and enter the tag in "version".
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Release tag to build and publish (for example v0.2.0). Leave empty to build the selected branch."
+        required: false
+        default: ""
+        type: string
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check requested version
+        id: req
+        env:
+          REQUESTED: ${{ inputs.version }}
+        run: |
+          if [ -n "$REQUESTED" ] && ! printf '%s' "$REQUESTED" | grep -Eq '^v[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.-]+)?$'; then
+            echo "version must look like v0.2.0 (got: $REQUESTED)" >&2
+            exit 1
+          fi
+          echo "version=$REQUESTED" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.req.outputs.version || github.ref }}
+
+      - uses: docker/setup-qemu-action@v3
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - uses: docker/metadata-action@v5
+        id: meta
+        with:
+          images: ghcr.io/crazyp-industries/resfork
+          tags: |
+            type=ref,event=branch
+            type=semver,pattern={{version}}
+            type=semver,pattern={{major}}.{{minor}}
+            type=sha
+
+      # A manual run checks out the release tag, but the event itself is not a
+      # tag push, so add the semver tags (0.2.0 and 0.2) explicitly.
+      - name: Resolve image tags and VERSION build-arg
+        id: ver
+        env:
+          REQUESTED: ${{ steps.req.outputs.version }}
+          META_TAGS: ${{ steps.meta.outputs.tags }}
+        run: |
+          image="ghcr.io/crazyp-industries/resfork"
+          tags="$META_TAGS"
+          version=""
+          if [ -n "$REQUESTED" ]; then
+            version="${REQUESTED#v}"
+            minor="$(printf '%s' "$version" | cut -d. -f1,2)"
+            sha="$(git rev-parse --short HEAD)"
+            tags="$(printf '%s\n' "$image:$version" "$image:$minor" "$image:sha-$sha")"
+          elif [ "$GITHUB_REF_TYPE" = "tag" ]; then
+            version="${GITHUB_REF_NAME#v}"
+          fi
+          {
+            echo "tags<<EOF"
+            echo "$tags"
+            echo "EOF"
+            echo "build_args<<EOF"
+            if [ -n "$version" ]; then
+              echo "VERSION=$version"
+            fi
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
+          echo "Tags:"
+          echo "$tags"
+          echo "VERSION build-arg: ${version:-<Dockerfile default>}"
+
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: Dockerfile
+          platforms: linux/amd64,linux/arm64
+          push: true
+          tags: ${{ steps.ver.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: ${{ steps.ver.outputs.build_args }}
