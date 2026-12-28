@@ -1,0 +1,3068 @@
+{
+  "rules": [
+    {
+      "name": "StuffIt X archive",
+      "magic_hex": "5374756666497421",
+      "offset": 0,
+      "type": "SITX",
+      "creator": "SIT!"
+    },
+    {
+      "name": "StuffIt X archive (alternate marker)",
+      "magic_hex": "537475666649743F",
+      "offset": 0,
+      "type": "SITX",
+      "creator": "SIT!"
+    },
+    {
+      "name": "DiskDoubler compressed file/archive",
+      "magic_hex": "ABCD0054",
+      "offset": 0,
+      "type": "DDAR",
+      "creator": "DDAP"
+    },
+    {
+      "name": "StuffIt 5 archive",
+      "magic_hex": "5374756666497420286329313939372D",
+      "offset": 0,
+      "type": "SITD",
+      "creator": "SIT!"
+    },
+    {
+      "name": "AppleSingle",
+      "magic_hex": "00051600",
+      "offset": 0,
+      "type": "TEXT",
+      "creator": "pdos"
+    },
+    {
+      "name": "AppleDouble",
+      "magic_hex": "00051607",
+      "offset": 0,
+      "type": "TEXT",
+      "creator": "pdos"
+    },
+    {
+      "name": "PDF",
+      "magic_hex": "255044462D",
+      "offset": 0,
+      "type": "PDF ",
+      "creator": "CARO"
+    },
+    {
+      "name": "PNG",
+      "magic_hex": "89504E470D0A1A0A",
+      "offset": 0,
+      "type": "PNGf",
+      "creator": "ogle"
+    },
+    {
+      "name": "GIF87a",
+      "magic_hex": "474946383761",
+      "offset": 0,
+      "type": "GIFf",
+      "creator": "ogle"
+    },
+    {
+      "name": "GIF89a",
+      "magic_hex": "474946383961",
+      "offset": 0,
+      "type": "GIFf",
+      "creator": "ogle"
+    },
+    {
+      "name": "JPEG",
+      "magic_hex": "FFD8FF",
+      "offset": 0,
+      "type": "JPEG",
+      "creator": "ogle"
+    },
+    {
+      "name": "TIFF little-endian",
+      "magic_hex": "49492A00",
+      "offset": 0,
+      "type": "TIFF",
+      "creator": "ogle"
+    },
+    {
+      "name": "TIFF big-endian",
+      "magic_hex": "4D4D002A",
+      "offset": 0,
+      "type": "TIFF",
+      "creator": "ogle"
+    },
+    {
+      "name": "RTF",
+      "magic_hex": "7B5C727466",
+      "offset": 0,
+      "type": "RTF ",
+      "creator": "MSWD"
+    },
+    {
+      "name": "HyperCard stack",
+      "magic_hex": "5354414B",
+      "offset": 0,
+      "type": "STAK",
+      "creator": "WILD"
+    },
+    {
+      "name": "Photoshop PSD",
+      "magic_hex": "38425053",
+      "offset": 0,
+      "type": "8BPS",
+      "creator": "8BIM"
+    },
+    {
+      "name": "Standard MIDI",
+      "magic_hex": "4D546864",
+      "offset": 0,
+      "type": "Midi",
+      "creator": "TVOD"
+    },
+    {
+      "name": "gzip",
+      "magic_hex": "1F8B",
+      "offset": 0,
+      "type": "Gzip",
+      "creator": "Gzip"
+    },
+    {
+      "name": "ZIP archive",
+      "magic_hex": "504B0304",
+      "offset": 0,
+      "type": "ZIP ",
+      "creator": "ZIP "
+    },
+    {
+      "name": "OpenType font (CFF)",
+      "magic_hex": "4F54544F",
+      "offset": 0,
+      "type": "sfnt",
+      "creator": "DMOV"
+    },
+    {
+      "name": "PostScript",
+      "magic_hex": "2521",
+      "offset": 0,
+      "type": "TEXT",
+      "creator": "vgrd"
+    },
+    {
+      "name": "StuffIt archive",
+      "extensions": [
+        ".sit"
+      ],
+      "type": "SIT!",
+      "creator": "SIT!"
+    },
+    {
+      "name": "StuffIt X archive",
+      "extensions": [
+        ".sitx"
+      ],
+      "type": "SITX",
+      "creator": "SIT!"
+    },
+    {
+      "name": "Self-extracting archive",
+      "extensions": [
+        ".sea"
+      ],
+      "type": "APPL",
+      "creator": "aust"
+    },
+    {
+      "name": "Compact Pro archive",
+      "extensions": [
+        ".cpt"
+      ],
+      "type": "PACT",
+      "creator": "CPCT"
+    },
+    {
+      "name": "BinHex",
+      "extensions": [
+        ".hqx"
+      ],
+      "type": "TEXT",
+      "creator": "BNHQ"
+    },
+    {
+      "name": "MacBinary",
+      "extensions": [
+        ".bin"
+      ],
+      "type": "BINA",
+      "creator": "hDmp"
+    },
+    {
+      "name": "Disk Copy 4.2 image",
+      "extensions": [
+        ".image",
+        ".dc42"
+      ],
+      "type": "dImg",
+      "creator": "dCpy"
+    },
+    {
+      "name": "Disk image",
+      "extensions": [
+        ".img"
+      ],
+      "type": "dImg",
+      "creator": "ddsk"
+    },
+    {
+      "name": "NDIF self-mounting image",
+      "extensions": [
+        ".smi"
+      ],
+      "type": "rohd",
+      "creator": "ddsk"
+    },
+    {
+      "name": "UDIF disk image",
+      "extensions": [
+        ".dmg"
+      ],
+      "type": "rohd",
+      "creator": "ddsk"
+    },
+    {
+      "name": "HFS volume image",
+      "extensions": [
+        ".dsk",
+        ".hfv"
+      ],
+      "type": "dImg",
+      "creator": "ddsk"
+    },
+    {
+      "name": "Toast image",
+      "extensions": [
+        ".toast"
+      ],
+      "type": "CDr3",
+      "creator": "CDr3"
+    },
+    {
+      "name": "ISO image",
+      "extensions": [
+        ".iso"
+      ],
+      "type": "ROHD",
+      "creator": "CDr3"
+    },
+    {
+      "name": "Plain text",
+      "extensions": [
+        ".txt",
+        ".text",
+        ".doc"
+      ],
+      "type": "TEXT",
+      "creator": "ttxt"
+    },
+    {
+      "name": "RTF",
+      "extensions": [
+        ".rtf"
+      ],
+      "type": "RTF ",
+      "creator": "MSWD"
+    },
+    {
+      "name": "PICT",
+      "extensions": [
+        ".pct",
+        ".pict"
+      ],
+      "type": "PICT",
+      "creator": "ttxt"
+    },
+    {
+      "name": "GIF",
+      "extensions": [
+        ".gif"
+      ],
+      "type": "GIFf",
+      "creator": "ogle"
+    },
+    {
+      "name": "JPEG",
+      "extensions": [
+        ".jpg",
+        ".jpeg"
+      ],
+      "type": "JPEG",
+      "creator": "ogle"
+    },
+    {
+      "name": "PNG",
+      "extensions": [
+        ".png"
+      ],
+      "type": "PNGf",
+      "creator": "ogle"
+    },
+    {
+      "name": "TIFF",
+      "extensions": [
+        ".tif",
+        ".tiff"
+      ],
+      "type": "TIFF",
+      "creator": "ogle"
+    },
+    {
+      "name": "AIFF",
+      "extensions": [
+        ".aif",
+        ".aiff"
+      ],
+      "type": "AIFF",
+      "creator": "TVOD"
+    },
+    {
+      "name": "QuickTime",
+      "extensions": [
+        ".mov",
+        ".qt"
+      ],
+      "type": "MooV",
+      "creator": "TVOD"
+    },
+    {
+      "name": "PDF",
+      "extensions": [
+        ".pdf"
+      ],
+      "type": "PDF ",
+      "creator": "CARO"
+    },
+    {
+      "name": "HyperCard stack",
+      "extensions": [
+        ".stack"
+      ],
+      "type": "STAK",
+      "creator": "WILD"
+    },
+    {
+      "name": "PostScript",
+      "extensions": [
+        ".ps",
+        ".eps"
+      ],
+      "type": "TEXT",
+      "creator": "vgrd"
+    },
+    {
+      "name": "PostScript font",
+      "extensions": [
+        ".pfb",
+        ".pfa",
+        ".lwfn"
+      ],
+      "type": "LWFN",
+      "creator": "TYP1"
+    },
+    {
+      "name": "TrueType font",
+      "extensions": [
+        ".ttf"
+      ],
+      "type": "tfil",
+      "creator": "DMOV"
+    },
+    {
+      "name": "Font suitcase",
+      "extensions": [
+        ".suit",
+        ".dfont"
+      ],
+      "type": "FFIL",
+      "creator": "DMOV"
+    },
+    {
+      "name": "ResEdit resource file",
+      "extensions": [
+        ".rsrc"
+      ],
+      "type": "rsrc",
+      "creator": "RSED"
+    },
+    {
+      "name": "DiskDoubler archive",
+      "extensions": [
+        ".dd"
+      ],
+      "type": "DDAR",
+      "creator": "DDAP"
+    },
+    {
+      "name": "PackIt archive",
+      "extensions": [
+        ".pit"
+      ],
+      "type": "PIT ",
+      "creator": "PIT "
+    },
+    {
+      "name": "ClarisWorks document",
+      "extensions": [
+        ".cwk"
+      ],
+      "type": "CWWP",
+      "creator": "BOBO"
+    },
+    {
+      "name": "Microsoft Works word processor document",
+      "extensions": [
+        ".wps"
+      ],
+      "type": "AWWP",
+      "creator": "MSWK"
+    },
+    {
+      "name": "Microsoft Works database",
+      "extensions": [
+        ".wdb"
+      ],
+      "type": "AWDB",
+      "creator": "MSWK"
+    },
+    {
+      "name": "Photoshop document",
+      "extensions": [
+        ".psd"
+      ],
+      "type": "8BPS",
+      "creator": "8BIM"
+    },
+    {
+      "name": "Adobe Illustrator file",
+      "extensions": [
+        ".ai"
+      ],
+      "type": "TEXT",
+      "creator": "ART5"
+    },
+    {
+      "name": "FreeHand 3 document",
+      "extensions": [
+        ".fh3"
+      ],
+      "type": "FHD3",
+      "creator": "FHA3"
+    },
+    {
+      "name": "FreeHand 5 document",
+      "extensions": [
+        ".fh5"
+      ],
+      "type": "AGD1",
+      "creator": "FH50"
+    },
+    {
+      "name": "QuarkXPress document",
+      "extensions": [
+        ".qxd"
+      ],
+      "type": "XDOC",
+      "creator": "XPR3"
+    },
+    {
+      "name": "PageMaker 6 document",
+      "extensions": [
+        ".pm6"
+      ],
+      "type": "ALB6",
+      "creator": "ALD6"
+    },
+    {
+      "name": "PageMaker 6.5 document",
+      "extensions": [
+        ".p65"
+      ],
+      "type": "AB65",
+      "creator": "AD65"
+    },
+    {
+      "name": "Macromedia Director movie",
+      "extensions": [
+        ".dir"
+      ],
+      "type": "MV93",
+      "creator": "MD93"
+    },
+    {
+      "name": "Flash movie",
+      "extensions": [
+        ".swf"
+      ],
+      "type": "SWFL",
+      "creator": "SWF2"
+    },
+    {
+      "name": "Flash source",
+      "extensions": [
+        ".fla"
+      ],
+      "type": "SPA ",
+      "creator": "MFL2"
+    },
+    {
+      "name": "MP3 audio",
+      "extensions": [
+        ".mp3"
+      ],
+      "type": "MPG3",
+      "creator": "TVOD"
+    },
+    {
+      "name": "MIDI music",
+      "extensions": [
+        ".mid"
+      ],
+      "type": "Midi",
+      "creator": "TVOD"
+    },
+    {
+      "name": "WAVE sound",
+      "extensions": [
+        ".wav"
+      ],
+      "type": "WAVE",
+      "creator": "TVOD"
+    },
+    {
+      "name": "RealAudio",
+      "extensions": [
+        ".ra"
+      ],
+      "type": "PNRA",
+      "creator": "PNst"
+    },
+    {
+      "name": "RealAudio metafile",
+      "extensions": [
+        ".ram"
+      ],
+      "type": "PNRM",
+      "creator": "PNst"
+    },
+    {
+      "name": "HTML document",
+      "extensions": [
+        ".htm"
+      ],
+      "type": "TEXT",
+      "creator": "MOSS"
+    },
+    {
+      "name": "HTML document",
+      "extensions": [
+        ".html"
+      ],
+      "type": "TEXT",
+      "creator": "MOSS"
+    },
+    {
+      "name": "URL bookmark",
+      "extensions": [
+        ".url"
+      ],
+      "type": "AURL",
+      "creator": "Arch"
+    },
+    {
+      "name": "AppleScript compiled script",
+      "extensions": [
+        ".scpt"
+      ],
+      "type": "osas",
+      "creator": "ToyS"
+    },
+    {
+      "name": "FileMaker Pro database",
+      "extensions": [
+        ".fp3"
+      ],
+      "type": "FMPR",
+      "creator": "FMPR"
+    },
+    {
+      "name": "FileMaker Pro database",
+      "extensions": [
+        ".fm"
+      ],
+      "type": "FMPR",
+      "creator": "FMPR"
+    },
+    {
+      "name": "Zip archive",
+      "extensions": [
+        ".zip"
+      ],
+      "type": "ZIP ",
+      "creator": "ZIP "
+    },
+    {
+      "name": "gzip archive",
+      "extensions": [
+        ".gz"
+      ],
+      "type": "Gzip",
+      "creator": "Gzip"
+    },
+    {
+      "name": "tar archive",
+      "extensions": [
+        ".tar"
+      ],
+      "type": "TARF",
+      "creator": "TAR "
+    },
+    {
+      "name": "Text Readme (SimpleText)",
+      "extensions": [
+        ".1st"
+      ],
+      "type": "TEXT",
+      "creator": "ttxt"
+    },
+    {
+      "name": "669 MOD Music (PlayerPro)",
+      "extensions": [
+        ".669"
+      ],
+      "type": "6669",
+      "creator": "SNPL"
+    },
+    {
+      "name": "Amiga OctaMed music (SoundApp)",
+      "extensions": [
+        ".8med"
+      ],
+      "type": "STrk",
+      "creator": "SCPL"
+    },
+    {
+      "name": "Amiga 8-bit sound (SoundApp)",
+      "extensions": [
+        ".8svx"
+      ],
+      "type": "8SVX",
+      "creator": "SCPL"
+    },
+    {
+      "name": "Assembly Source (SimpleText)",
+      "extensions": [
+        ".a"
+      ],
+      "type": "TEXT",
+      "creator": "ttxt"
+    },
+    {
+      "name": "AIFF Sound Compressed (SoundApp)",
+      "extensions": [
+        ".aifc"
+      ],
+      "type": "AIFC",
+      "creator": "SCPL"
+    },
+    {
+      "name": "ALAW Sound (SoundApp)",
+      "extensions": [
+        ".al"
+      ],
+      "type": "ALAW",
+      "creator": "SCPL"
+    },
+    {
+      "name": "Animated NeoChrome (GraphicConverter)",
+      "extensions": [
+        ".ani"
+      ],
+      "type": "ANIi",
+      "creator": "GKON"
+    },
+    {
+      "name": "Aldus Printer Description (Aldus PageMaker)",
+      "extensions": [
+        ".apd"
+      ],
+      "type": "TEXT",
+      "creator": "ALD3"
+    },
+    {
+      "name": "PC ARChive (StuffIt Expander)",
+      "extensions": [
+        ".arc"
+      ],
+      "type": "mArc",
+      "creator": "SITx"
+    },
+    {
+      "name": "ARJ Archive (DeArj)",
+      "extensions": [
+        ".arj"
+      ],
+      "type": "BINA",
+      "creator": "DArj"
+    },
+    {
+      "name": "Amber ARR image (GraphicConverter)",
+      "extensions": [
+        ".arr"
+      ],
+      "type": "ARR ",
+      "creator": "GKON"
+    },
+    {
+      "name": "First Publisher (GraphicConverter)",
+      "extensions": [
+        ".art"
+      ],
+      "type": "ART ",
+      "creator": "GKON"
+    },
+    {
+      "name": "ASCII Text (SimpleText)",
+      "extensions": [
+        ".asc"
+      ],
+      "type": "TEXT",
+      "creator": "ttxt"
+    },
+    {
+      "name": "ASCII Text (SimpleText)",
+      "extensions": [
+        ".ascii"
+      ],
+      "type": "TEXT",
+      "creator": "ttxt"
+    },
+    {
+      "name": "Netshow Player (Netshow Server)",
+      "extensions": [
+        ".asf"
+      ],
+      "type": "ASF_",
+      "creator": "Ms01"
+    },
+    {
+      "name": "Assembly Source (SimpleText)",
+      "extensions": [
+        ".asm"
+      ],
+      "type": "TEXT",
+      "creator": "ttxt"
+    },
+    {
+      "name": "Netshow Player (Netshow Server)",
+      "extensions": [
+        ".asx"
+      ],
+      "type": "ASX_",
+      "creator": "Ms01"
+    },
+    {
+      "name": "Sun Sound (QuickTime Player)",
+      "extensions": [
+        ".au"
+      ],
+      "type": "ULAW",
+      "creator": "TVOD"
+    },
+    {
+      "name": "AVI Movie (QuickTime Player)",
+      "extensions": [
+        ".avi"
+      ],
+      "type": "VfW ",
+      "creator": "TVOD"
+    },
+    {
+      "name": "Unix BAR Archive (SunTar)",
+      "extensions": [
+        ".bar"
+      ],
+      "type": "BARF",
+      "creator": "S691"
+    },
+    {
+      "name": "BASIC Source (SimpleText)",
+      "extensions": [
+        ".bas"
+      ],
+      "type": "TEXT",
+      "creator": "ttxt"
+    },
+    {
+      "name": "MS-DOS Batch File (SimpleText)",
+      "extensions": [
+        ".bat"
+      ],
+      "type": "TEXT",
+      "creator": "ttxt"
+    },
+    {
+      "name": "OS/2 Bitmap (PictureViewer)",
+      "extensions": [
+        ".bga"
+      ],
+      "type": "BMPp",
+      "creator": "ogle"
+    },
+    {
+      "name": "BibTex Bibliography (SimpleText)",
+      "extensions": [
+        ".bib"
+      ],
+      "type": "TEXT",
+      "creator": "ttxt"
+    },
+    {
+      "name": "Untyped Binary Data (HexEdit)",
+      "extensions": [
+        ".binary"
+      ],
+      "type": "BINA",
+      "creator": "hDmp"
+    },
+    {
+      "name": "Windows Bitmap (PictureViewer)",
+      "extensions": [
+        ".bmp"
+      ],
+      "type": "BMPp",
+      "creator": "ogle"
+    },
+    {
+      "name": "BOO encoded (SimpleText)",
+      "extensions": [
+        ".boo"
+      ],
+      "type": "TEXT",
+      "creator": "ttxt"
+    },
+    {
+      "name": "BibTex Style (SimpleText)",
+      "extensions": [
+        ".bst"
+      ],
+      "type": "TEXT",
+      "creator": "ttxt"
+    },
+    {
+      "name": "SGI Image (GraphicConverter)",
+      "extensions": [
+        ".bw"
+      ],
+      "type": "SGI ",
+      "creator": "GKON"
+    },
+    {
+      "name": "C Source (CodeWarrior)",
+      "extensions": [
+        ".c"
+      ],
+      "type": "TEXT",
+      "creator": "CWIE"
+    },
+    {
+      "name": "Computer Graphics Meta (GraphicConverter)",
+      "extensions": [
+        ".cgm"
+      ],
+      "type": "CGMm",
+      "creator": "GKON"
+    },
+    {
+      "name": "Java Class File (CodeWarrior)",
+      "extensions": [
+        ".class"
+      ],
+      "type": "Clss",
+      "creator": "CWIE"
+    },
+    {
+      "name": "Windows Clipboard (GraphicConverter)",
+      "extensions": [
+        ".clp"
+      ],
+      "type": "CLPp",
+      "creator": "GKON"
+    },
+    {
+      "name": "OS/2 Batch File (SimpleText)",
+      "extensions": [
+        ".cmd"
+      ],
+      "type": "TEXT",
+      "creator": "ttxt"
+    },
+    {
+      "name": "MS-DOS Executable (SoftWindows)",
+      "extensions": [
+        ".com"
+      ],
+      "type": "PCFA",
+      "creator": "SWIN"
+    },
+    {
+      "name": "C++ Source (CodeWarrior)",
+      "extensions": [
+        ".cp"
+      ],
+      "type": "TEXT",
+      "creator": "CWIE"
+    },
+    {
+      "name": "C++ Source (CodeWarrior)",
+      "extensions": [
+        ".cpp"
+      ],
+      "type": "TEXT",
+      "creator": "CWIE"
+    },
+    {
+      "name": "Comma Separated Vars (Excel)",
+      "extensions": [
+        ".csv"
+      ],
+      "type": "TEXT",
+      "creator": "XCEL"
+    },
+    {
+      "name": "Scitex-CT (GraphicConverter)",
+      "extensions": [
+        ".ct"
+      ],
+      "type": "..CT",
+      "creator": "GKON"
+    },
+    {
+      "name": "Dr Halo Image (GraphicConverter)",
+      "extensions": [
+        ".cut"
+      ],
+      "type": "Halo",
+      "creator": "GKON"
+    },
+    {
+      "name": "Canvas Drawing (Canvas)",
+      "extensions": [
+        ".cvs"
+      ],
+      "type": "drw2",
+      "creator": "DAD2"
+    },
+    {
+      "name": "DBase Document (FoxBase+)",
+      "extensions": [
+        ".dbf"
+      ],
+      "type": "COMP",
+      "creator": "FOX+"
+    },
+    {
+      "name": "Some PCX Images (GraphicConverter)",
+      "extensions": [
+        ".dcx"
+      ],
+      "type": "DCXx",
+      "creator": "GKON"
+    },
+    {
+      "name": "Data Interchange Format (Excel)",
+      "extensions": [
+        ".dif"
+      ],
+      "type": "TEXT",
+      "creator": "XCEL"
+    },
+    {
+      "name": "BBS Descriptive Text (BBEdit)",
+      "extensions": [
+        ".diz"
+      ],
+      "type": "TEXT",
+      "creator": "R*Ch"
+    },
+    {
+      "name": "DL Animation (MacAnim Viewer)",
+      "extensions": [
+        ".dl"
+      ],
+      "type": "DL  ",
+      "creator": "AnVw"
+    },
+    {
+      "name": "Windows DLL (SoftWindows)",
+      "extensions": [
+        ".dll"
+      ],
+      "type": "PCFL",
+      "creator": "SWIN"
+    },
+    {
+      "name": "Word for Windows Template (Microsoft Word)",
+      "extensions": [
+        ".dot"
+      ],
+      "type": "sDBN",
+      "creator": "MSWD"
+    },
+    {
+      "name": "TeX DVI Document (xdvi)",
+      "extensions": [
+        ".dvi"
+      ],
+      "type": "ODVI",
+      "creator": "xdvi"
+    },
+    {
+      "name": "Dreamweaver Template (Dreamweaver)",
+      "extensions": [
+        ".dwt"
+      ],
+      "type": "TEXT",
+      "creator": "DmWr"
+    },
+    {
+      "name": "AutoCAD 3D Data (Swivel Pro)",
+      "extensions": [
+        ".dxf"
+      ],
+      "type": "TEXT",
+      "creator": "SWVL"
+    },
+    {
+      "name": "Postscript (LaserWriter 8)",
+      "extensions": [
+        ".epsf"
+      ],
+      "type": "EPSF",
+      "creator": "vgrd"
+    },
+    {
+      "name": "SEText (Easy View)",
+      "extensions": [
+        ".etx"
+      ],
+      "type": "TEXT",
+      "creator": "ezVu"
+    },
+    {
+      "name": "Envoy Document (Envoy)",
+      "extensions": [
+        ".evy"
+      ],
+      "type": "EVYD",
+      "creator": "ENVY"
+    },
+    {
+      "name": "MS-DOS Executable (SoftWindows)",
+      "extensions": [
+        ".exe"
+      ],
+      "type": "PCFA",
+      "creator": "SWIN"
+    },
+    {
+      "name": "ASCII Text (SimpleText)",
+      "extensions": [
+        ".faq"
+      ],
+      "type": "TEXT",
+      "creator": "ttxt"
+    },
+    {
+      "name": "Flexible Image Transport (GraphicConverter)",
+      "extensions": [
+        ".fit"
+      ],
+      "type": "FITS",
+      "creator": "GKON"
+    },
+    {
+      "name": "FLIC Animation (QuickTime Player)",
+      "extensions": [
+        ".flc"
+      ],
+      "type": "FLI ",
+      "creator": "TVOD"
+    },
+    {
+      "name": "FLI Animation (QuickTime Player)",
+      "extensions": [
+        ".fli"
+      ],
+      "type": "FLI ",
+      "creator": "TVOD"
+    },
+    {
+      "name": "Fortran Source (MPW Shell)",
+      "extensions": [
+        ".for"
+      ],
+      "type": "TEXT",
+      "creator": "MPS "
+    },
+    {
+      "name": "Flexible Image Transport (GraphicConverter)",
+      "extensions": [
+        ".fts"
+      ],
+      "type": "FITS",
+      "creator": "GKON"
+    },
+    {
+      "name": "GEM Metafile (GraphicConverter)",
+      "extensions": [
+        ".gem"
+      ],
+      "type": "GEM-",
+      "creator": "GKON"
+    },
+    {
+      "name": "GL Animation (MacAnim Viewer)",
+      "extensions": [
+        ".gl"
+      ],
+      "type": "GL  ",
+      "creator": "AnVw"
+    },
+    {
+      "name": "GRP Image (GraphicConverter)",
+      "extensions": [
+        ".grp"
+      ],
+      "type": "GRPp",
+      "creator": "GKON"
+    },
+    {
+      "name": "C Include File (CodeWarrior)",
+      "extensions": [
+        ".h"
+      ],
+      "type": "TEXT",
+      "creator": "CWIE"
+    },
+    {
+      "name": "SoundEdit Sound ex SOX (SoundApp)",
+      "extensions": [
+        ".hcom"
+      ],
+      "type": "FSSD",
+      "creator": "SCPL"
+    },
+    {
+      "name": "C Include File (CodeWarrior)",
+      "extensions": [
+        ".hp"
+      ],
+      "type": "TEXT",
+      "creator": "CWIE"
+    },
+    {
+      "name": "HP GL/2 (GraphicConverter)",
+      "extensions": [
+        ".hpgl"
+      ],
+      "type": "HPGL",
+      "creator": "GKON"
+    },
+    {
+      "name": "C Include File (CodeWarrior)",
+      "extensions": [
+        ".hpp"
+      ],
+      "type": "TEXT",
+      "creator": "CWIE"
+    },
+    {
+      "name": "Modula 3 Interface (BBEdit)",
+      "extensions": [
+        ".i3"
+      ],
+      "type": "TEXT",
+      "creator": "R*ch"
+    },
+    {
+      "name": "Atari Image (GraphicConverter)",
+      "extensions": [
+        ".ic1"
+      ],
+      "type": "IMAG",
+      "creator": "GKON"
+    },
+    {
+      "name": "Atari Image (GraphicConverter)",
+      "extensions": [
+        ".ic2"
+      ],
+      "type": "IMAG",
+      "creator": "GKON"
+    },
+    {
+      "name": "Atari Image (GraphicConverter)",
+      "extensions": [
+        ".ic3"
+      ],
+      "type": "IMAG",
+      "creator": "GKON"
+    },
+    {
+      "name": "Windows Icon (GraphicConverter)",
+      "extensions": [
+        ".icn"
+      ],
+      "type": "ICO ",
+      "creator": "GKON"
+    },
+    {
+      "name": "Windows Icon (GraphicConverter)",
+      "extensions": [
+        ".ico"
+      ],
+      "type": "ICO ",
+      "creator": "GKON"
+    },
+    {
+      "name": "IEF image (GraphicConverter)",
+      "extensions": [
+        ".ief"
+      ],
+      "type": "IEF ",
+      "creator": "GKON"
+    },
+    {
+      "name": "Amiga IFF Image (GraphicConverter)",
+      "extensions": [
+        ".iff"
+      ],
+      "type": "ILBM",
+      "creator": "GKON"
+    },
+    {
+      "name": "Amiga ILBM Image (GraphicConverter)",
+      "extensions": [
+        ".ilbm"
+      ],
+      "type": "ILBM",
+      "creator": "GKON"
+    },
+    {
+      "name": "Windows INI File (SimpleText)",
+      "extensions": [
+        ".ini"
+      ],
+      "type": "TEXT",
+      "creator": "ttxt"
+    },
+    {
+      "name": "Java Source File (CodeWarrior)",
+      "extensions": [
+        ".java"
+      ],
+      "type": "TEXT",
+      "creator": "CWIE"
+    },
+    {
+      "name": "JFIF Image (PictureViewer)",
+      "extensions": [
+        ".jfif"
+      ],
+      "type": "JPEG",
+      "creator": "ogle"
+    },
+    {
+      "name": "JPEG Picture (PictureViewer)",
+      "extensions": [
+        ".jpe"
+      ],
+      "type": "JPEG",
+      "creator": "ogle"
+    },
+    {
+      "name": "Latex (OzTex)",
+      "extensions": [
+        ".latex"
+      ],
+      "type": "TEXT",
+      "creator": "OTEX"
+    },
+    {
+      "name": "Amiga IFF Image (GraphicConverter)",
+      "extensions": [
+        ".lbm"
+      ],
+      "type": "ILBM",
+      "creator": "GKON"
+    },
+    {
+      "name": "LHArc Archive (StuffIt Expander)",
+      "extensions": [
+        ".lha"
+      ],
+      "type": "LHA ",
+      "creator": "SITx"
+    },
+    {
+      "name": "LHArc Archive (StuffIt Expander)",
+      "extensions": [
+        ".lzh"
+      ],
+      "type": "LHA ",
+      "creator": "SITx"
+    },
+    {
+      "name": "MPEG-1 audiostream (MoviePlayer)",
+      "extensions": [
+        ".m1a"
+      ],
+      "type": "MPEG",
+      "creator": "TVOD"
+    },
+    {
+      "name": "MPEG-1 systemstream (MoviePlayer)",
+      "extensions": [
+        ".m1s"
+      ],
+      "type": "MPEG",
+      "creator": "TVOD"
+    },
+    {
+      "name": "MPEG-1 IPB videostream (MoviePlayer)",
+      "extensions": [
+        ".m1v"
+      ],
+      "type": "M1V ",
+      "creator": "TVOD"
+    },
+    {
+      "name": "Modula 2 Source (BBEdit)",
+      "extensions": [
+        ".m2"
+      ],
+      "type": "TEXT",
+      "creator": "R*ch"
+    },
+    {
+      "name": "MPEG-2 IPB videostream (MPEG2decoder)",
+      "extensions": [
+        ".m2v"
+      ],
+      "type": "MPG2",
+      "creator": "MPG2"
+    },
+    {
+      "name": "Modula 3 Source (BBEdit)",
+      "extensions": [
+        ".m3"
+      ],
+      "type": "TEXT",
+      "creator": "R*ch"
+    },
+    {
+      "name": "PICT Picture (PictureViewer)",
+      "extensions": [
+        ".mac"
+      ],
+      "type": "PICT",
+      "creator": "ogle"
+    },
+    {
+      "name": "Makefile (BBEdit)",
+      "extensions": [
+        ".mak"
+      ],
+      "type": "TEXT",
+      "creator": "R*ch"
+    },
+    {
+      "name": "Mac Word Document (Microsoft Word)",
+      "extensions": [
+        ".mcw"
+      ],
+      "type": "WDBN",
+      "creator": "MSWD"
+    },
+    {
+      "name": "Text Readme (SimpleText)",
+      "extensions": [
+        ".me"
+      ],
+      "type": "TEXT",
+      "creator": "ttxt"
+    },
+    {
+      "name": "Amiga MED Sound (SoundApp)",
+      "extensions": [
+        ".med"
+      ],
+      "type": "STrk",
+      "creator": "SCPL"
+    },
+    {
+      "name": "Metafont (Metafont)",
+      "extensions": [
+        ".mf"
+      ],
+      "type": "TEXT",
+      "creator": "*MF*"
+    },
+    {
+      "name": "MIDI Music (MoviePlayer)",
+      "extensions": [
+        ".midi"
+      ],
+      "type": "Midi",
+      "creator": "TVOD"
+    },
+    {
+      "name": "FrameMaker MIF (FrameMaker)",
+      "extensions": [
+        ".mif"
+      ],
+      "type": "TEXT",
+      "creator": "Fram"
+    },
+    {
+      "name": "MIME Message (StuffIt Expander)",
+      "extensions": [
+        ".mime"
+      ],
+      "type": "TEXT",
+      "creator": "SITx"
+    },
+    {
+      "name": "ML Source (BBEdit)",
+      "extensions": [
+        ".ml"
+      ],
+      "type": "TEXT",
+      "creator": "R*ch"
+    },
+    {
+      "name": "MOD Music (SoundApp)",
+      "extensions": [
+        ".mod"
+      ],
+      "type": "STrk",
+      "creator": "SCPL"
+    },
+    {
+      "name": "MDL Molfile (RasMac)",
+      "extensions": [
+        ".mol"
+      ],
+      "type": "TEXT",
+      "creator": "RSML"
+    },
+    {
+      "name": "QuickTime Movie (MoviePlayer)",
+      "extensions": [
+        ".moov"
+      ],
+      "type": "MooV",
+      "creator": "TVOD"
+    },
+    {
+      "name": "MPEG-1 audiostream (MoviePlayer)",
+      "extensions": [
+        ".mp2"
+      ],
+      "type": "MPEG",
+      "creator": "TVOD"
+    },
+    {
+      "name": "MPEG-1 audiostream (MoviePlayer)",
+      "extensions": [
+        ".mpa"
+      ],
+      "type": "MPEG",
+      "creator": "TVOD"
+    },
+    {
+      "name": "MPEG Movie of some sort (MoviePlayer)",
+      "extensions": [
+        ".mpe"
+      ],
+      "type": "MPEG",
+      "creator": "TVOD"
+    },
+    {
+      "name": "MPEG Movie of some sort (MoviePlayer)",
+      "extensions": [
+        ".mpeg"
+      ],
+      "type": "MPEG",
+      "creator": "TVOD"
+    },
+    {
+      "name": "MPEG Movie of some sort (MoviePlayer)",
+      "extensions": [
+        ".mpg"
+      ],
+      "type": "MPEG",
+      "creator": "TVOD"
+    },
+    {
+      "name": "Microsoft Paint (GraphicConverter)",
+      "extensions": [
+        ".msp"
+      ],
+      "type": "MSPp",
+      "creator": "GKON"
+    },
+    {
+      "name": "MultiMOD Music (PlayerPro)",
+      "extensions": [
+        ".mtm"
+      ],
+      "type": "MTM ",
+      "creator": "SNPL"
+    },
+    {
+      "name": "MacWrite Document (MacWrite II)",
+      "extensions": [
+        ".mw"
+      ],
+      "type": "MW2D",
+      "creator": "MWII"
+    },
+    {
+      "name": "MacWrite Document (MacWrite II)",
+      "extensions": [
+        ".mwii"
+      ],
+      "type": "MW2D",
+      "creator": "MWII"
+    },
+    {
+      "name": "Atari NeoChrome (GraphicConverter)",
+      "extensions": [
+        ".neo"
+      ],
+      "type": "NeoC",
+      "creator": "GKON"
+    },
+    {
+      "name": "Info Text (SimpleText)",
+      "extensions": [
+        ".nfo"
+      ],
+      "type": "TEXT",
+      "creator": "ttxt"
+    },
+    {
+      "name": "MOD Music (SoundApp)",
+      "extensions": [
+        ".nst"
+      ],
+      "type": "STrk",
+      "creator": "SCPL"
+    },
+    {
+      "name": "Object (DOS/Windows) (SoftWindows)",
+      "extensions": [
+        ".obj"
+      ],
+      "type": "PCFL",
+      "creator": "SWIN"
+    },
+    {
+      "name": "ODA Document (MacODA XTND Translator)",
+      "extensions": [
+        ".oda"
+      ],
+      "type": "ODIF",
+      "creator": "ODA "
+    },
+    {
+      "name": "Oktalyser MOD Music (SoundApp)",
+      "extensions": [
+        ".okt"
+      ],
+      "type": "OKTA",
+      "creator": "SCPL"
+    },
+    {
+      "name": "Output File (HexEdit)",
+      "extensions": [
+        ".out"
+      ],
+      "type": "BINA",
+      "creator": "hDmp"
+    },
+    {
+      "name": "Overlay (DOS/Windows) (SoftWindows)",
+      "extensions": [
+        ".ovl"
+      ],
+      "type": "PCFL",
+      "creator": "SWIN"
+    },
+    {
+      "name": "Pascal Source (CodeWarrior)",
+      "extensions": [
+        ".p"
+      ],
+      "type": "TEXT",
+      "creator": "CWIE"
+    },
+    {
+      "name": "Atari STAD Image (GraphicConverter)",
+      "extensions": [
+        ".pac"
+      ],
+      "type": "STAD",
+      "creator": "GKON"
+    },
+    {
+      "name": "Pascal Source (CodeWarrior)",
+      "extensions": [
+        ".pas"
+      ],
+      "type": "TEXT",
+      "creator": "CWIE"
+    },
+    {
+      "name": "Portable Bitmap (GraphicConverter)",
+      "extensions": [
+        ".pbm"
+      ],
+      "type": "PPGM",
+      "creator": "GKON"
+    },
+    {
+      "name": "Atari Degas Image (GraphicConverter)",
+      "extensions": [
+        ".pc1"
+      ],
+      "type": "Dega",
+      "creator": "GKON"
+    },
+    {
+      "name": "Atari Degas Image (GraphicConverter)",
+      "extensions": [
+        ".pc2"
+      ],
+      "type": "Dega",
+      "creator": "GKON"
+    },
+    {
+      "name": "Atari Degas Image (GraphicConverter)",
+      "extensions": [
+        ".pc3"
+      ],
+      "type": "Dega",
+      "creator": "GKON"
+    },
+    {
+      "name": "Animated PICTs (GraphicConverter)",
+      "extensions": [
+        ".pcs"
+      ],
+      "type": "PICS",
+      "creator": "GKON"
+    },
+    {
+      "name": "PC PaintBrush (GraphicConverter)",
+      "extensions": [
+        ".pcx"
+      ],
+      "type": "PCXx",
+      "creator": "GKON"
+    },
+    {
+      "name": "Brookhaven PDB file (RasMac)",
+      "extensions": [
+        ".pdb"
+      ],
+      "type": "TEXT",
+      "creator": "RSML"
+    },
+    {
+      "name": "Printer Description (PageMaker)",
+      "extensions": [
+        ".pdx"
+      ],
+      "type": "TEXT",
+      "creator": "ALD5"
+    },
+    {
+      "name": "Private File (StuffIt Expander)",
+      "extensions": [
+        ".pf"
+      ],
+      "type": "CSIT",
+      "creator": "SITx"
+    },
+    {
+      "name": "Portable Graymap (GraphicConverter)",
+      "extensions": [
+        ".pgm"
+      ],
+      "type": "PPGM",
+      "creator": "GKON"
+    },
+    {
+      "name": "Atari Degas Image (GraphicConverter)",
+      "extensions": [
+        ".pi1"
+      ],
+      "type": "Dega",
+      "creator": "GKON"
+    },
+    {
+      "name": "Atari Degas Image (GraphicConverter)",
+      "extensions": [
+        ".pi2"
+      ],
+      "type": "Dega",
+      "creator": "GKON"
+    },
+    {
+      "name": "Atari Degas Image (GraphicConverter)",
+      "extensions": [
+        ".pi3"
+      ],
+      "type": "Dega",
+      "creator": "GKON"
+    },
+    {
+      "name": "PICT Picture (PictureViewer)",
+      "extensions": [
+        ".pic"
+      ],
+      "type": "PICT",
+      "creator": "ogle"
+    },
+    {
+      "name": "AppleLink Package (StuffIt Expander)",
+      "extensions": [
+        ".pkg"
+      ],
+      "type": "HBSF",
+      "creator": "SITx"
+    },
+    {
+      "name": "Perl Source (MacPerl)",
+      "extensions": [
+        ".pl"
+      ],
+      "type": "TEXT",
+      "creator": "McPL"
+    },
+    {
+      "name": "HP GL/2 (GraphicConverter)",
+      "extensions": [
+        ".plt"
+      ],
+      "type": "HPGL",
+      "creator": "GKON"
+    },
+    {
+      "name": "Bitmap from xv (GraphicConverter)",
+      "extensions": [
+        ".pm"
+      ],
+      "type": "PMpm",
+      "creator": "GKON"
+    },
+    {
+      "name": "PageMaker 3 Document (PageMaker)",
+      "extensions": [
+        ".pm3"
+      ],
+      "type": "ALB3",
+      "creator": "ALD3"
+    },
+    {
+      "name": "PageMaker 4 Document (PageMaker)",
+      "extensions": [
+        ".pm4"
+      ],
+      "type": "ALB4",
+      "creator": "ALD4"
+    },
+    {
+      "name": "PageMaker 5 Document (PageMaker)",
+      "extensions": [
+        ".pm5"
+      ],
+      "type": "ALB5",
+      "creator": "ALD5"
+    },
+    {
+      "name": "Macintosh Painting (PictureViewer)",
+      "extensions": [
+        ".pntg"
+      ],
+      "type": "PNTG",
+      "creator": "ogle"
+    },
+    {
+      "name": "Printer Description (PageMaker)",
+      "extensions": [
+        ".ppd"
+      ],
+      "type": "TEXT",
+      "creator": "ALD5"
+    },
+    {
+      "name": "Portable Pixmap (GraphicConverter)",
+      "extensions": [
+        ".ppm"
+      ],
+      "type": "PPGM",
+      "creator": "GKON"
+    },
+    {
+      "name": "Printer Output File (BBEdit)",
+      "extensions": [
+        ".prn"
+      ],
+      "type": "TEXT",
+      "creator": "R*ch"
+    },
+    {
+      "name": "PageMaker 4 Template (PageMaker)",
+      "extensions": [
+        ".pt4"
+      ],
+      "type": "ALT4",
+      "creator": "ALD4"
+    },
+    {
+      "name": "PageMaker 5 Template (PageMaker)",
+      "extensions": [
+        ".pt5"
+      ],
+      "type": "ALT5",
+      "creator": "ALD5"
+    },
+    {
+      "name": "Pixar Image (Photoshop)",
+      "extensions": [
+        ".pxr"
+      ],
+      "type": "PXR ",
+      "creator": "8BIM"
+    },
+    {
+      "name": "QDV image (GraphicConverter)",
+      "extensions": [
+        ".qdv"
+      ],
+      "type": "QDVf",
+      "creator": "GKON"
+    },
+    {
+      "name": "QuarkXpress Template (QuarkXpress)",
+      "extensions": [
+        ".qxt"
+      ],
+      "type": "XTMP",
+      "creator": "XPR3"
+    },
+    {
+      "name": "Raw Image (GraphicConverter)",
+      "extensions": [
+        ".raw"
+      ],
+      "type": "BINA",
+      "creator": "GKON"
+    },
+    {
+      "name": "Text Readme (SimpleText)",
+      "extensions": [
+        ".readme"
+      ],
+      "type": "TEXT",
+      "creator": "ttxt"
+    },
+    {
+      "name": "SGI Image (GraphicConverter)",
+      "extensions": [
+        ".rgb"
+      ],
+      "type": "SGI ",
+      "creator": "GKON"
+    },
+    {
+      "name": "SGI Image (GraphicConverter)",
+      "extensions": [
+        ".rgba"
+      ],
+      "type": "SGI ",
+      "creator": "GKON"
+    },
+    {
+      "name": "Renderman 3D Data (Renderman)",
+      "extensions": [
+        ".rib"
+      ],
+      "type": "TEXT",
+      "creator": "RINI"
+    },
+    {
+      "name": "RIFF Graphic (GraphicConverter)",
+      "extensions": [
+        ".rif"
+      ],
+      "type": "RIFF",
+      "creator": "GKON"
+    },
+    {
+      "name": "RLE image (GraphicConverter)",
+      "extensions": [
+        ".rle"
+      ],
+      "type": "RLE ",
+      "creator": "GKON"
+    },
+    {
+      "name": "Text Readme (SimpleText)",
+      "extensions": [
+        ".rme"
+      ],
+      "type": "TEXT",
+      "creator": "ttxt"
+    },
+    {
+      "name": "Replica Document (Replica)",
+      "extensions": [
+        ".rpl"
+      ],
+      "type": "FRL!",
+      "creator": "REP!"
+    },
+    {
+      "name": "Resource File (ResEdit)",
+      "extensions": [
+        ".rsc"
+      ],
+      "type": "rsrc",
+      "creator": "RSED"
+    },
+    {
+      "name": "Rich Text (BBEdit)",
+      "extensions": [
+        ".rtx"
+      ],
+      "type": "TEXT",
+      "creator": "R*ch"
+    },
+    {
+      "name": "ScreamTracker 3 MOD (PlayerPro)",
+      "extensions": [
+        ".s3m"
+      ],
+      "type": "S3M ",
+      "creator": "SNPL"
+    },
+    {
+      "name": "MSX pitcure (GraphicConverter)",
+      "extensions": [
+        ".scc"
+      ],
+      "type": "MSX ",
+      "creator": "GKON"
+    },
+    {
+      "name": "ColoRIX (GraphicConverter)",
+      "extensions": [
+        ".scg"
+      ],
+      "type": "RIX3",
+      "creator": "GKON"
+    },
+    {
+      "name": "ColoRIX (GraphicConverter)",
+      "extensions": [
+        ".sci"
+      ],
+      "type": "RIX3",
+      "creator": "GKON"
+    },
+    {
+      "name": "ColoRIX (GraphicConverter)",
+      "extensions": [
+        ".scp"
+      ],
+      "type": "RIX3",
+      "creator": "GKON"
+    },
+    {
+      "name": "ColoRIX (GraphicConverter)",
+      "extensions": [
+        ".scr"
+      ],
+      "type": "RIX3",
+      "creator": "GKON"
+    },
+    {
+      "name": "ColoRIX (GraphicConverter)",
+      "extensions": [
+        ".scu"
+      ],
+      "type": "RIX3",
+      "creator": "GKON"
+    },
+    {
+      "name": "IRCAM Sound (SoundHack)",
+      "extensions": [
+        ".sf"
+      ],
+      "type": "IRCM",
+      "creator": "SDHK"
+    },
+    {
+      "name": "SGI Image (GraphicConverter)",
+      "extensions": [
+        ".sgi"
+      ],
+      "type": "SGI ",
+      "creator": "GKON"
+    },
+    {
+      "name": "Unix Shell Archive (UnShar)",
+      "extensions": [
+        ".sha"
+      ],
+      "type": "TEXT",
+      "creator": "UnSh"
+    },
+    {
+      "name": "Unix Shell Archive (UnShar)",
+      "extensions": [
+        ".shar"
+      ],
+      "type": "TEXT",
+      "creator": "UnSh"
+    },
+    {
+      "name": "Printmaster Icon Library (GraphicConverter)",
+      "extensions": [
+        ".shp"
+      ],
+      "type": "SHPp",
+      "creator": "GKON"
+    },
+    {
+      "name": "BinHexed StuffIt Archive (StuffIt Expander)",
+      "extensions": [
+        ".sithqx"
+      ],
+      "type": "TEXT",
+      "creator": "SITx"
+    },
+    {
+      "name": "SIXEL image (GraphicConverter)",
+      "extensions": [
+        ".six"
+      ],
+      "type": "SIXE",
+      "creator": "GKON"
+    },
+    {
+      "name": "SYLK Spreadsheet (Excel)",
+      "extensions": [
+        ".slk"
+      ],
+      "type": "TEXT",
+      "creator": "XCEL"
+    },
+    {
+      "name": "Sound of various types (SoundApp)",
+      "extensions": [
+        ".snd"
+      ],
+      "type": "BINA",
+      "creator": "SCPL"
+    },
+    {
+      "name": "Atari Spectrum 512 (GraphicConverter)",
+      "extensions": [
+        ".spc"
+      ],
+      "type": "Spec",
+      "creator": "GKON"
+    },
+    {
+      "name": "Sun Raster Image (GraphicConverter)",
+      "extensions": [
+        ".sr"
+      ],
+      "type": "SUNn",
+      "creator": "GKON"
+    },
+    {
+      "name": "TeX Style (Textures)",
+      "extensions": [
+        ".sty"
+      ],
+      "type": "TEXT",
+      "creator": "*TEX"
+    },
+    {
+      "name": "Sun Raster Image (GraphicConverter)",
+      "extensions": [
+        ".sun"
+      ],
+      "type": "SUNn",
+      "creator": "GKON"
+    },
+    {
+      "name": "StartupScreen (GraphicConverter)",
+      "extensions": [
+        ".sup"
+      ],
+      "type": "SCRN",
+      "creator": "GKON"
+    },
+    {
+      "name": "Amiga IFF Sound (SoundApp)",
+      "extensions": [
+        ".svx"
+      ],
+      "type": "8SVX",
+      "creator": "SCPL"
+    },
+    {
+      "name": "SYLK Spreadsheet (Excel)",
+      "extensions": [
+        ".syk"
+      ],
+      "type": "TEXT",
+      "creator": "XCEL"
+    },
+    {
+      "name": "SYLK Spreadsheet (Excel)",
+      "extensions": [
+        ".sylk"
+      ],
+      "type": "TEXT",
+      "creator": "XCEL"
+    },
+    {
+      "name": "Truevision Image (GraphicConverter)",
+      "extensions": [
+        ".targa"
+      ],
+      "type": "TPIC",
+      "creator": "GKON"
+    },
+    {
+      "name": "Compressed Tape ARchive (StuffIt Expander)",
+      "extensions": [
+        ".taz"
+      ],
+      "type": "ZIVU",
+      "creator": "SITx"
+    },
+    {
+      "name": "TeX Document (OzTeX)",
+      "extensions": [
+        ".tex"
+      ],
+      "type": "TEXT",
+      "creator": "OTEX"
+    },
+    {
+      "name": "TeX Document (OzTeX)",
+      "extensions": [
+        ".texi"
+      ],
+      "type": "TEXT",
+      "creator": "OTEX"
+    },
+    {
+      "name": "TeX Document (OzTeX)",
+      "extensions": [
+        ".texinfo"
+      ],
+      "type": "TEXT",
+      "creator": "OTEX"
+    },
+    {
+      "name": "Truevision Image (GraphicConverter)",
+      "extensions": [
+        ".tga"
+      ],
+      "type": "TPIC",
+      "creator": "GKON"
+    },
+    {
+      "name": "Gnu ZIPed Tape ARchive (StuffIt Expander)",
+      "extensions": [
+        ".tgz"
+      ],
+      "type": "Gzip",
+      "creator": "SITx"
+    },
+    {
+      "name": "Atari TINY Bitmap (GraphicConverter)",
+      "extensions": [
+        ".tny"
+      ],
+      "type": "TINY",
+      "creator": "GKON"
+    },
+    {
+      "name": "Tab Separated Values (Excel)",
+      "extensions": [
+        ".tsv"
+      ],
+      "type": "TEXT",
+      "creator": "XCEL"
+    },
+    {
+      "name": "8-bit ASCII Text (SimpleText)",
+      "extensions": [
+        ".tx8"
+      ],
+      "type": "TEXT",
+      "creator": "ttxt"
+    },
+    {
+      "name": "Mu-Law Sound (MoviePlayer)",
+      "extensions": [
+        ".ul"
+      ],
+      "type": "ULAW",
+      "creator": "TVOD"
+    },
+    {
+      "name": "UUEncode (StuffIt Expander)",
+      "extensions": [
+        ".uu"
+      ],
+      "type": "TEXT",
+      "creator": "SITx"
+    },
+    {
+      "name": "UUEncode (StuffIt Expander)",
+      "extensions": [
+        ".uue"
+      ],
+      "type": "TEXT",
+      "creator": "SITx"
+    },
+    {
+      "name": "DESR VFF Greyscale Image (GraphicConverter)",
+      "extensions": [
+        ".vff"
+      ],
+      "type": "VFFf",
+      "creator": "GKON"
+    },
+    {
+      "name": "OS/2 Bitmap (PictureViewer)",
+      "extensions": [
+        ".vga"
+      ],
+      "type": "BMPp",
+      "creator": "ogle"
+    },
+    {
+      "name": "VOC Sound (SoundApp)",
+      "extensions": [
+        ".voc"
+      ],
+      "type": "VOC ",
+      "creator": "SCPL"
+    },
+    {
+      "name": "WordPerfect PC 5.1 Doc (WordPerfect)",
+      "extensions": [
+        ".w51"
+      ],
+      "type": ".WP5",
+      "creator": "WPC2"
+    },
+    {
+      "name": "Lotus Spreadsheet r2.1 (Excel)",
+      "extensions": [
+        ".wk1"
+      ],
+      "type": "XLBN",
+      "creator": "XCEL"
+    },
+    {
+      "name": "Lotus Spreadsheet r1.x (Excel)",
+      "extensions": [
+        ".wks"
+      ],
+      "type": "XLBN",
+      "creator": "XCEL"
+    },
+    {
+      "name": "Windows Metafile (GraphicConverter)",
+      "extensions": [
+        ".wmf"
+      ],
+      "type": "WMF ",
+      "creator": "GKON"
+    },
+    {
+      "name": "WordPerfect PC 5.1 Doc (WordPerfect)",
+      "extensions": [
+        ".wp"
+      ],
+      "type": ".WP5",
+      "creator": "WPC2"
+    },
+    {
+      "name": "WordPerfect PC 4.2 Doc (WordPerfect)",
+      "extensions": [
+        ".wp4"
+      ],
+      "type": ".WP4",
+      "creator": "WPC2"
+    },
+    {
+      "name": "WordPerfect PC 5.x Doc (WordPerfect)",
+      "extensions": [
+        ".wp5"
+      ],
+      "type": ".WP5",
+      "creator": "WPC2"
+    },
+    {
+      "name": "WordPerfect PC 6.x Doc (WordPerfect)",
+      "extensions": [
+        ".wp6"
+      ],
+      "type": ".WP6",
+      "creator": "WPC2"
+    },
+    {
+      "name": "WordPerfect Graphic (GraphicConverter)",
+      "extensions": [
+        ".wpg"
+      ],
+      "type": "WPGf",
+      "creator": "GKON"
+    },
+    {
+      "name": "WordPerfect Mac (WordPerfect)",
+      "extensions": [
+        ".wpm"
+      ],
+      "type": "WPD1",
+      "creator": "WPC2"
+    },
+    {
+      "name": "MS Write/Windows (Microsoft Word)",
+      "extensions": [
+        ".wri"
+      ],
+      "type": "WDBN",
+      "creator": "MSWD"
+    },
+    {
+      "name": "PSION sound (SoundApp)",
+      "extensions": [
+        ".wve"
+      ],
+      "type": "BINA",
+      "creator": "SCPL"
+    },
+    {
+      "name": "X-Windows Dump (GraphicConverter)",
+      "extensions": [
+        ".x10"
+      ],
+      "type": "XWDd",
+      "creator": "GKON"
+    },
+    {
+      "name": "X-Windows Dump (GraphicConverter)",
+      "extensions": [
+        ".x11"
+      ],
+      "type": "XWDd",
+      "creator": "GKON"
+    },
+    {
+      "name": "X-Windows Bitmap (GraphicConverter)",
+      "extensions": [
+        ".xbm"
+      ],
+      "type": "XBM ",
+      "creator": "GKON"
+    },
+    {
+      "name": "Excel Spreadsheet (Excel)",
+      "extensions": [
+        ".xl"
+      ],
+      "type": "XLS ",
+      "creator": "XCEL"
+    },
+    {
+      "name": "Excel Chart (Excel)",
+      "extensions": [
+        ".xlc"
+      ],
+      "type": "XLC ",
+      "creator": "XCEL"
+    },
+    {
+      "name": "Excel Macro (Excel)",
+      "extensions": [
+        ".xlm"
+      ],
+      "type": "XLM ",
+      "creator": "XCEL"
+    },
+    {
+      "name": "Excel Spreadsheet (Excel)",
+      "extensions": [
+        ".xls"
+      ],
+      "type": "XLS ",
+      "creator": "XCEL"
+    },
+    {
+      "name": "Excel Workspace (Excel)",
+      "extensions": [
+        ".xlw"
+      ],
+      "type": "XLW ",
+      "creator": "XCEL"
+    },
+    {
+      "name": "FastTracker MOD Music (PlayerPro)",
+      "extensions": [
+        ".xm"
+      ],
+      "type": "XM  ",
+      "creator": "SNPL"
+    },
+    {
+      "name": "X-Windows Pixmap (GraphicConverter)",
+      "extensions": [
+        ".xpm"
+      ],
+      "type": "XPM ",
+      "creator": "GKON"
+    },
+    {
+      "name": "X-Windows Dump (GraphicConverter)",
+      "extensions": [
+        ".xwd"
+      ],
+      "type": "XWDd",
+      "creator": "GKON"
+    },
+    {
+      "name": "Unix Compress Archive (StuffIt Expander)",
+      "extensions": [
+        ".z"
+      ],
+      "type": "ZIVU",
+      "creator": "SITx"
+    },
+    {
+      "name": "Zoo Archive (MacBooz)",
+      "extensions": [
+        ".zoo"
+      ],
+      "type": "Zoo ",
+      "creator": "Booz"
+    },
+    {
+      "name": "BLD (GraphicConverter)",
+      "extensions": [
+        ".bld"
+      ],
+      "type": "BLD ",
+      "creator": "GKON"
+    },
+    {
+      "name": "QuickTime Importer(QuickDraw) (GraphicConverter)",
+      "extensions": [
+        ".bum"
+      ],
+      "type": ".bMp",
+      "creator": "GKON"
+    },
+    {
+      "name": "KISS CEL (GraphicConverter)",
+      "extensions": [
+        ".cel"
+      ],
+      "type": "CEL ",
+      "creator": "GKON"
+    },
+    {
+      "name": "Windows Cursor (GraphicConverter)",
+      "extensions": [
+        ".cur"
+      ],
+      "type": "CUR ",
+      "creator": "GKON"
+    },
+    {
+      "name": "ClarisWorks Document (ClarisWorks 4.0)",
+      "extensions": [
+        ".cwj"
+      ],
+      "type": "CWSS",
+      "creator": "cwkj"
+    },
+    {
+      "name": "TCL image (GraphicConverter)",
+      "extensions": [
+        ".dat"
+      ],
+      "type": "TCLl",
+      "creator": "GKON"
+    },
+    {
+      "name": "TSR-80 HR (GraphicConverter)",
+      "extensions": [
+        ".hr"
+      ],
+      "type": "TR80",
+      "creator": "GKON"
+    },
+    {
+      "name": "ISS (GraphicConverter)",
+      "extensions": [
+        ".iss"
+      ],
+      "type": "ISS ",
+      "creator": "GKON"
+    },
+    {
+      "name": "JIF99a (GraphicConverter)",
+      "extensions": [
+        ".jif"
+      ],
+      "type": "JIFf",
+      "creator": "GKON"
+    },
+    {
+      "name": "LuraWave(LWF) (GraphicConverter)",
+      "extensions": [
+        ".lwf"
+      ],
+      "type": "lwfF",
+      "creator": "GKON"
+    },
+    {
+      "name": "PSION 5(MBM) (GraphicConverter)",
+      "extensions": [
+        ".mbm"
+      ],
+      "type": "MBM ",
+      "creator": "GKON"
+    },
+    {
+      "name": "Mobile Phone(Nokia)Format (GraphicConverter)",
+      "extensions": [
+        ".ngg"
+      ],
+      "type": "NGGC",
+      "creator": "GKON"
+    },
+    {
+      "name": "Mobile Phone(Nokia)Format (GraphicConverter)",
+      "extensions": [
+        ".nol"
+      ],
+      "type": "NOL ",
+      "creator": "GKON"
+    },
+    {
+      "name": "Color Table (GraphicConverter)",
+      "extensions": [
+        ".pal"
+      ],
+      "type": "8BCT",
+      "creator": "8BIM"
+    },
+    {
+      "name": "PGC/PGF (Atari Portfolio PCG)",
+      "extensions": [
+        ".pgc"
+      ],
+      "type": "PGCF",
+      "creator": "GKON"
+    },
+    {
+      "name": "PICS-PICT Sequence (GraphicConverter)",
+      "extensions": [
+        ".pics"
+      ],
+      "type": "PICS",
+      "creator": "GKON"
+    },
+    {
+      "name": "VPB QUANTEL (GraphicConverter)",
+      "extensions": [
+        ".vpb"
+      ],
+      "type": "VPB ",
+      "creator": "GKON"
+    },
+    {
+      "name": "WBMP (GraphicConverter)",
+      "extensions": [
+        ".wbmp"
+      ],
+      "type": "WBMP",
+      "creator": "GKON"
+    },
+    {
+      "name": "X-Face (GraphicConverter)",
+      "extensions": [
+        ".x-face"
+      ],
+      "type": "TEXT",
+      "creator": "GKON"
+    },
+    {
+      "name": "SoundApp",
+      "extensions": [
+        ".8sv"
+      ],
+      "type": "8SVC",
+      "creator": "SCPL"
+    },
+    {
+      "name": "SoundApp",
+      "extensions": [
+        ".8svc"
+      ],
+      "type": "8SVC",
+      "creator": "SCPL"
+    },
+    {
+      "name": "After Effects' project file",
+      "extensions": [
+        ".aep"
+      ],
+      "type": "FXTC",
+      "creator": "EggP"
+    },
+    {
+      "name": "Persuasion 2.x—Version 2 Presentation",
+      "extensions": [
+        ".ap1"
+      ],
+      "type": "PRS2",
+      "creator": "PLP2"
+    },
+    {
+      "name": "Persuasion 2.1 file",
+      "extensions": [
+        ".api"
+      ],
+      "type": "PRIF",
+      "creator": "PLP2"
+    },
+    {
+      "name": "FoxPro",
+      "extensions": [
+        ".app"
+      ],
+      "type": "FAPP",
+      "creator": "FOXX"
+    },
+    {
+      "name": "Persuasion 2.x Slide",
+      "extensions": [
+        ".apt"
+      ],
+      "type": "PRT2",
+      "creator": "PLP2"
+    },
+    {
+      "name": "ClarisWorks 2.0 Database",
+      "extensions": [
+        ".cwd"
+      ],
+      "type": "CWDB",
+      "creator": "BOBO"
+    },
+    {
+      "name": "ClarisWorks 2.0 Objects",
+      "extensions": [
+        ".cwg"
+      ],
+      "type": "CWGR",
+      "creator": "BOBO"
+    },
+    {
+      "name": "ClarisWorks word processing file",
+      "extensions": [
+        ".cwp"
+      ],
+      "type": "CWWP",
+      "creator": "BOBO"
+    },
+    {
+      "name": "ClarisWorks 2.0 Spreadsheet",
+      "extensions": [
+        ".cws"
+      ],
+      "type": "CWSS",
+      "creator": "BOBO"
+    },
+    {
+      "name": "THINK C Project Manager",
+      "extensions": [
+        ".cxx"
+      ],
+      "type": "TEXT",
+      "creator": "KAHL"
+    },
+    {
+      "name": "OMNIS—Guided Tour Data",
+      "extensions": [
+        ".df1"
+      ],
+      "type": "O7$D",
+      "creator": "O7$$"
+    },
+    {
+      "name": "PC Exchange mapping .dic",
+      "extensions": [
+        ".dic"
+      ],
+      "type": "DICT",
+      "creator": "GPEB"
+    },
+    {
+      "name": "FileMaker Pro",
+      "extensions": [
+        ".fmp"
+      ],
+      "type": "FMP3",
+      "creator": "FMP3"
+    },
+    {
+      "name": "FoxPro",
+      "extensions": [
+        ".frx"
+      ],
+      "type": "FAPP",
+      "creator": "FOXX"
+    },
+    {
+      "name": "FoxPro Format File",
+      "extensions": [
+        ".fxp"
+      ],
+      "type": "FFXP",
+      "creator": "FOXX"
+    },
+    {
+      "name": "GraphicConverter",
+      "extensions": [
+        ".hpg"
+      ],
+      "type": "HPGL",
+      "creator": "GKON"
+    },
+    {
+      "name": "THINK C Project Manager",
+      "extensions": [
+        ".hxx"
+      ],
+      "type": "TEXT",
+      "creator": "KAHL"
+    },
+    {
+      "name": "SimpleText",
+      "extensions": [
+        ".i4"
+      ],
+      "type": "TEXT",
+      "creator": "ttxt"
+    },
+    {
+      "name": "PC Exchange mapping .idx",
+      "extensions": [
+        ".idx"
+      ],
+      "type": "GIDX",
+      "creator": "GPEB"
+    },
+    {
+      "name": "FoxPro Index File",
+      "extensions": [
+        ".lbx"
+      ],
+      "type": "F+LB",
+      "creator": "FOXX"
+    },
+    {
+      "name": "Mathematica¡",
+      "extensions": [
+        ".m"
+      ],
+      "type": "TEXT",
+      "creator": "OMEG"
+    },
+    {
+      "name": "SimpleText",
+      "extensions": [
+        ".m4"
+      ],
+      "type": "TEXT",
+      "creator": "ttxt"
+    },
+    {
+      "name": "MacDraw Pro",
+      "extensions": [
+        ".mdp"
+      ],
+      "type": "dPRO",
+      "creator": "dDOC"
+    },
+    {
+      "name": "FoxPro",
+      "extensions": [
+        ".mnx"
+      ],
+      "type": "FMNX",
+      "creator": "FOXX"
+    },
+    {
+      "name": "Calendars",
+      "extensions": [
+        ".mpc"
+      ],
+      "type": "MPC ",
+      "creator": "MSPJ"
+    },
+    {
+      "name": "MPEG2Decoder",
+      "extensions": [
+        ".mpec"
+      ],
+      "type": "MPG2",
+      "creator": "MPG2"
+    },
+    {
+      "name": "Calendars",
+      "extensions": [
+        ".mpp"
+      ],
+      "type": "MPP ",
+      "creator": "MSPJ"
+    },
+    {
+      "name": "Calendars",
+      "extensions": [
+        ".mpt"
+      ],
+      "type": "MPT ",
+      "creator": "MSPJ"
+    },
+    {
+      "name": "Calendars",
+      "extensions": [
+        ".mpv"
+      ],
+      "type": "MPV ",
+      "creator": "MSPJ"
+    },
+    {
+      "name": "Calendars",
+      "extensions": [
+        ".mpw"
+      ],
+      "type": "MPW ",
+      "creator": "MSPJ"
+    },
+    {
+      "name": "Calendars",
+      "extensions": [
+        ".mpx"
+      ],
+      "type": "MPX ",
+      "creator": "MSPJ"
+    },
+    {
+      "name": "FoxPro Project Table File",
+      "extensions": [
+        ".pjx"
+      ],
+      "type": "FPJX",
+      "creator": "FOXX"
+    },
+    {
+      "name": "Power Point 3",
+      "extensions": [
+        ".ppt"
+      ],
+      "type": "SLD3",
+      "creator": "PPT3"
+    },
+    {
+      "name": "FoxBase+ Program Files",
+      "extensions": [
+        ".prg"
+      ],
+      "type": "F+PR",
+      "creator": "FOXX"
+    },
+    {
+      "name": "PageMaker 3.x Template File",
+      "extensions": [
+        ".pt3"
+      ],
+      "type": "ALT3",
+      "creator": "ALD3"
+    },
+    {
+      "name": "PageMaker 6.x Template File",
+      "extensions": [
+        ".pt6"
+      ],
+      "type": "ALT6",
+      "creator": "ALD6"
+    },
+    {
+      "name": "PageMaker 2.0",
+      "extensions": [
+        ".pub"
+      ],
+      "type": "PUBF",
+      "creator": "ALD2"
+    },
+    {
+      "name": "Adobe Photoshop ESPF Format",
+      "extensions": [
+        ".px"
+      ],
+      "type": "EPSF",
+      "creator": "8BIM"
+    },
+    {
+      "name": "FoxPro",
+      "extensions": [
+        ".qpr"
+      ],
+      "type": "FQPR",
+      "creator": "FOXX"
+    },
+    {
+      "name": "More",
+      "extensions": [
+        ".rdy"
+      ],
+      "type": "TEXT",
+      "creator": "MORE"
+    },
+    {
+      "name": "FoxBase+ .scx file",
+      "extensions": [
+        ".scx"
+      ],
+      "type": "F+FR",
+      "creator": "FOXX"
+    },
+    {
+      "name": "SimpleText",
+      "extensions": [
+        ".tx9"
+      ],
+      "type": "TEXT",
+      "creator": "ttxt"
+    },
+    {
+      "name": "WordPerfect",
+      "extensions": [
+        ".w52"
+      ],
+      "type": ".WP5",
+      "creator": "WPC2"
+    },
+    {
+      "name": "Excel",
+      "extensions": [
+        ".wk2"
+      ],
+      "type": "LWKS",
+      "creator": "XCEL"
+    },
+    {
+      "name": "Lotus 1-2-3* file",
+      "extensions": [
+        ".wk3"
+      ],
+      "type": "LWK3",
+      "creator": "L123"
+    },
+    {
+      "name": "Excel",
+      "extensions": [
+        ".wk4"
+      ],
+      "type": "LWK3",
+      "creator": "XCEL"
+    },
+    {
+      "name": "Wingz spreadsheet",
+      "extensions": [
+        ".wkz"
+      ],
+      "type": "WZSS",
+      "creator": "WNGZ"
+    },
+    {
+      "name": "WordPerfect",
+      "extensions": [
+        ".wpd"
+      ],
+      "type": "WPD2",
+      "creator": "WPC2"
+    },
+    {
+      "name": "Excel",
+      "extensions": [
+        ".xla"
+      ],
+      "type": "XLA ",
+      "creator": "XCEL"
+    },
+    {
+      "name": "Excel",
+      "extensions": [
+        ".xlb"
+      ],
+      "type": "XLB4",
+      "creator": "XCEL"
+    },
+    {
+      "name": "Excel",
+      "extensions": [
+        ".xlt"
+      ],
+      "type": "sLC ",
+      "creator": "XCEL"
+    },
+    {
+      "name": "Microsoft Exchange",
+      "extensions": [
+        ".xnk"
+      ],
+      "type": "XNK ",
+      "creator": "EXCH"
+    }
+  ]
+}
