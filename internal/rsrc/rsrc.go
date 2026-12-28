@@ -255,6 +255,8 @@ type InspectResult struct {
 	Bundles     []BundleInfo     `json:"bundles,omitempty"`
 	FileRefs    []FREFInfo       `json:"file_refs,omitempty"`
 	Icons       []IconInfo       `json:"icons,omitempty"`
+	Sounds      []SoundInfo      `json:"sounds,omitempty"`
+	Texts       []TextInfo       `json:"texts,omitempty"`
 }
 
 // Inspect produces a structured summary of a parsed resource fork, including
@@ -266,6 +268,8 @@ func Inspect(f *Fork) *InspectResult {
 		Types:      []TypeCount{},
 		Resources:  make([]ResourceInfo, 0, len(f.Resources)),
 		Icons:      []IconInfo{},
+		Sounds:     []SoundInfo{},
+		Texts:      []TextInfo{},
 	}
 
 	typeCounts := map[string]int{}
@@ -287,9 +291,13 @@ func Inspect(f *Fork) *InspectResult {
 	sort.Slice(res.Types, func(i, j int) bool { return res.Types[i].Type < res.Types[j].Type })
 
 	icnMasks := map[int16][]byte{}
+	stylIDs := map[int16]bool{}
 	for _, r := range f.Resources {
 		if r.Type == "ICN#" && len(r.Data) >= 256 {
 			icnMasks[r.ID] = r.Data[128:256]
+		}
+		if r.Type == "styl" {
+			stylIDs[r.ID] = true
 		}
 	}
 
@@ -355,6 +363,23 @@ func Inspect(f *Fork) *InspectResult {
 				res.Icons = append(res.Icons, IconInfo{Type: r.Type, ID: r.ID, Name: r.Name, Width: 32, Height: 32, DataURL: du})
 				info.Preview = "32x32 8-bit color icon"
 			}
+		case "snd ":
+			if snd, err := DecodeSound(r.ID, r.Name, r.Data); err == nil {
+				res.Sounds = append(res.Sounds, snd)
+				if snd.Note != "" {
+					info.Preview = snd.Note
+				} else {
+					ch := "mono"
+					if snd.Channels == 2 {
+						ch = "stereo"
+					}
+					info.Preview = fmt.Sprintf("%d Hz %d-bit %s (%dms)", snd.SampleRate, snd.BitsPerSample, ch, snd.DurationMS)
+				}
+			}
+		case "TEXT":
+			txt := DecodeTEXT(r.ID, r.Name, r.Data, stylIDs[r.ID])
+			res.Texts = append(res.Texts, txt)
+			info.Preview = truncatePreview(txt.Text, 80)
 		}
 		res.Resources = append(res.Resources, info)
 	}
@@ -376,6 +401,12 @@ func Inspect(f *Fork) *InspectResult {
 			return res.Icons[i].ID < res.Icons[j].ID
 		}
 		return iconRank(res.Icons[i].Type) < iconRank(res.Icons[j].Type)
+	})
+	sort.Slice(res.Sounds, func(i, j int) bool {
+		return res.Sounds[i].ID < res.Sounds[j].ID
+	})
+	sort.Slice(res.Texts, func(i, j int) bool {
+		return res.Texts[i].ID < res.Texts[j].ID
 	})
 
 	return res

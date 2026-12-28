@@ -55,6 +55,13 @@ pre { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; font-size:13p
 .mac-icon { image-rendering:pixelated; display:block; }
 .rsrc-meta { margin:6px 0 10px; font-size:13px; }
 .rsrc-meta div { margin:3px 0; }
+.sound-list { display:flex; flex-direction:column; gap:8px; margin:8px 0 12px; }
+.sound-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:var(--bg); font-size:13px; }
+.sound-row audio { height:32px; max-width:100%; }
+.text-list { display:flex; flex-direction:column; gap:8px; margin:8px 0 12px; }
+.text-card { border:1px solid var(--line); border-radius:10px; background:var(--bg); padding:8px 10px; font-size:13px; }
+.text-card summary { cursor:pointer; font-weight:600; }
+.text-pre { max-height:220px; overflow:auto; padding:8px; margin-top:8px; border-top:1px solid var(--line); font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; white-space:pre-wrap; word-break:break-word; }
 </style>
 </head>
 <body>
@@ -101,6 +108,12 @@ pre { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; font-size:13p
             <button class="act" type="button" id="btnUpload">Upload File</button>
           </div>
         </div>
+        <form id="fetchForm" class="row" style="margin-top:8px;align-items:center" autocomplete="off">
+          <input type="url" id="fetchUrl" placeholder="Paste archive URL (.sit, .bin, .hqx, .dmg, .dsk)" style="flex:1;min-width:16em" class="mono">
+          <label class="muted" style="font-size:12px"><input type="checkbox" id="fetchUnpack" checked> Auto-unpack</label>
+          <label class="muted" style="font-size:12px"><input type="checkbox" id="fetchFix" checked> Auto-fix</label>
+          <button class="act" type="submit" id="btnFetch">Fetch URL</button>
+        </form>
         <div class="scroll"><table id="files"><thead><tr><th>Name</th><th>Data</th><th>Resource</th><th>Type</th><th>Creator</th><th>Backend</th></tr></thead><tbody></tbody></table></div>
       </div>
       <div class="card" id="inspector"><h2>File Inspector</h2><p class="muted">Select a file to inspect it.</p></div>
@@ -213,6 +226,27 @@ pre { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; font-size:13p
       <div id="hfsCreateMsg" class="msg"></div>
       <div id="hfsCreateOutBox"></div>
     </div>
+    <div class="card" id="hfsBlueSCSICard">
+      <h2>BlueSCSI / ZuluSCSI Image Prep</h2>
+      <p class="muted">Convert a folder or existing disk image (<code>.dsk</code>, <code>.img</code>, <code>.dc42</code>, <code>.dmg</code>, <code>.toast</code>, <code>.iso</code>) into a canonically named SD-card image (<code>HD&lt;id&gt;0_512_&lt;Label&gt;.hda</code> or <code>CD&lt;id&gt;0_2048_&lt;Label&gt;.iso</code>).</p>
+      <form id="bsForm" autocomplete="off">
+        <div class="row">
+          <label>Source folder or image <input type="text" id="bsSrc" placeholder="folder/or/image.dc42" style="width:20em" class="mono"></label>
+          <label>Output folder <input type="text" id="bsOutDir" placeholder="(default: same folder)" style="width:18em" class="mono"></label>
+          <label>Label <input type="text" id="bsLabel" placeholder="Apps" style="width:12em" maxlength="32"></label>
+        </div>
+        <div class="row">
+          <label>Kind <select id="bsKind"><option value="hd">Hard Disk (.hda, 512B)</option><option value="cd">CD-ROM (.iso, 2048B)</option></select></label>
+          <label>SCSI ID <select id="bsID"><option value="0">0</option><option value="1" selected>1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6">6</option></select></label>
+          <label id="bsSizeWrap">Size <select id="bsSize"><option value="auto">auto</option><option value="20M">20M</option><option value="40M">40M</option><option value="100M">100M</option><option value="250M">250M</option><option value="500M">500M</option><option value="1G">1G</option></select></label>
+          <label id="bsStripWrap" class="muted" style="font-size:12px"><input type="checkbox" id="bsStripDesktop"> Strip Desktop DB/DF</label>
+          <span class="pill mono" id="bsPreview">HD10_512_MacHD.hda</span>
+          <button class="act" type="submit" id="bsBtn">Prepare BlueSCSI Image</button>
+        </div>
+      </form>
+      <div id="bsMsg" class="msg"></div>
+      <div id="bsOutBox"></div>
+    </div>
   </section>
   <section id="tab-rules" hidden>
     <div class="card">
@@ -292,7 +326,10 @@ $("#authForm").onsubmit = async (ev) => {
   authToken = $("#authInput").value.trim();
   if (authToken) { sessionStorage.setItem("resfork_token", authToken); $("#authOut").hidden = false; }
   $("#authInput").value = "";
-  await // ---------- File Upload ----------
+  await loadStatus(); loadActivity(); loadQuickAudit();
+};
+
+// ---------- File Upload ----------
 async function uploadFile(file) {
   if (!file || isReadOnly) return;
   const btn = $("#btnUpload");
@@ -319,8 +356,40 @@ async function uploadFile(file) {
 $("#btnUpload").onclick = () => { if (!isReadOnly) $("#uploadInput").click(); };
 $("#uploadInput").onchange = (ev) => { const f = ev.target.files && ev.target.files[0]; if (f) uploadFile(f); };
 
-loadStatus(); loadActivity(); loadQuickAudit();
-};
+// ---------- Direct URL Fetch ----------
+async function runFetchURL(ev) {
+  ev.preventDefault();
+  if (isReadOnly) return;
+  const url = $("#fetchUrl").value.trim();
+  if (!url) { showMsg("Enter a URL to fetch."); return; }
+  const btn = $("#btnFetch");
+  btn.disabled = true;
+  btn.textContent = "Fetching…";
+  try {
+    const x = await post("/api/fetch", {
+      url,
+      dir: curDir,
+      unpack: $("#fetchUnpack").checked,
+      auto_fix: $("#fetchFix").checked,
+    });
+    let msg = x.unpack
+      ? ("Fetched " + x.fetched + " & unpacked -> " + x.unpack.output)
+      : ("Fetched " + x.fetched + " (" + fmtSize(x.size) + ")");
+    if (x.fix && x.fix.fixed > 0) {
+      msg += " · fixed " + x.fix.fixed + " file(s)";
+    }
+    showMsg(msg, true);
+    $("#fetchUrl").value = "";
+    browse(curDir);
+    loadActivity();
+  } catch (e) {
+    showMsg("Fetch failed: " + e.message);
+  } finally {
+    btn.textContent = "Fetch URL";
+    btn.disabled = isReadOnly;
+  }
+}
+$("#fetchForm").onsubmit = runFetchURL;
 $("#authOut").onclick = () => {
   authToken = "";
   sessionStorage.removeItem("resfork_token");
@@ -329,7 +398,7 @@ $("#authOut").onclick = () => {
 };
 function applyReadOnlyUI() {
   $("#roBadge").hidden = !isReadOnly;
-  ["#btnSet", "#btnSaveFlags", "#btnFix", "#btnFixIcons", "#btnUnpack", "#btnPack", "#btnUpload", "#uploadUnpack", "#migApply", "#hfsExtract", "#hfsFixIconsBtn", "#hfsCreateBtn", "#ruleAddBtn"].forEach(sel => {
+  ["#btnSet", "#btnSaveFlags", "#btnFix", "#btnFixIcons", "#btnUnpack", "#btnPack", "#btnUpload", "#uploadUnpack", "#fetchUrl", "#fetchUnpack", "#fetchFix", "#btnFetch", "#migApply", "#hfsExtract", "#hfsFixIconsBtn", "#hfsCreateBtn", "#bsBtn", "#ruleAddBtn"].forEach(sel => {
     const el = $(sel);
     if (el && isReadOnly) el.disabled = true;
   });
@@ -358,6 +427,30 @@ async function loadRsrc(path) {
     (x.versions || []).forEach(v => meta.push('<div><b>vers #' + v.id + ':</b> ' + esc(v.long || v.short || (v.major + "." + v.minor + "." + v.bugfix)) + ' <span class="muted">(' + esc(v.stage) + ')</span></div>'));
     (x.bundles || []).forEach(b => meta.push('<div><b>BNDL #' + b.id + ':</b> owner <span class="mono">' + esc(b.owner) + '</span>' + (b.file_types && b.file_types.length ? ' — types: <span class="mono">' + esc(b.file_types.join(", ")) + '</span>' : '') + '</div>'));
     if (meta.length) h += '<div class="rsrc-meta">' + meta.join("") + '</div>';
+    if (x.sounds && x.sounds.length) {
+      h += '<div class="sound-list">' + x.sounds.map(s => {
+        const ch = s.channels === 2 ? 'stereo' : (s.channels === 1 ? 'mono' : '');
+        const specs = [s.sample_rate ? (s.sample_rate + ' Hz') : '', s.bits_per_sample ? (s.bits_per_sample + '-bit') : '', ch, s.duration_ms ? (s.duration_ms + ' ms') : ''].filter(Boolean).join(' · ');
+        const player = s.wav_data_url
+          ? '<audio controls preload="none" src="' + esc(s.wav_data_url) + '"></audio>'
+          : '<span class="muted">' + esc(s.note || 'Unavailable') + '</span>';
+        return '<div class="sound-row"><div><span class="mono"><b>snd #' + s.id + '</b></span>' +
+          (s.name ? ' ' + esc(s.name) : '') +
+          (specs ? ' <span class="muted">(' + esc(specs) + ')</span>' : '') +
+          '</div>' + player + '</div>';
+      }).join("") + '</div>';
+    }
+    if (x.texts && x.texts.length) {
+      h += '<div class="text-list">' + x.texts.map(t => {
+        const badges = [fmtSize(t.length)];
+        if (t.has_styl) badges.push('styled');
+        if (t.truncated) badges.push('truncated preview');
+        return '<details class="text-card"><summary><span class="mono">TEXT #' + t.id + '</span>' +
+          (t.name ? ' ' + esc(t.name) : '') +
+          ' <span class="muted">(' + esc(badges.join(', ')) + ')</span></summary>' +
+          '<pre class="text-pre">' + esc(t.text || "") + '</pre></details>';
+      }).join("") + '</div>';
+    }
     if (x.resources && x.resources.length) {
       h += '<div class="scroll" style="max-height:260px;overflow-y:auto"><table><thead><tr><th>Type</th><th>ID</th><th>Name</th><th>Size</th><th>Preview</th></tr></thead><tbody>' +
         x.resources.map(r => '<tr><td class="mono code">' + esc(r.type) + '</td><td class="mono">' + r.id + '</td><td>' + esc(r.name || "") + '</td><td>' + fmtSize(r.size) + '</td><td>' + esc(r.preview || "") + '</td></tr>').join("") +
@@ -894,6 +987,76 @@ async function runHFSCreate(ev) {
   }
 }
 $("#hfsCreateForm").onsubmit = runHFSCreate;
+
+// ---------- BlueSCSI / ZuluSCSI Prep ----------
+function bsMsg(text, ok) { const m = $("#bsMsg"); m.textContent = text; m.className = "msg show " + (ok ? "ok" : "err"); }
+function updateBSPreview() {
+  const kind = $("#bsKind").value;
+  const id = $("#bsID").value;
+  let raw = $("#bsLabel").value.trim();
+  if (!raw) {
+    const src = $("#bsSrc").value.trim().replace(/[\\/]+$/, "");
+    if (src) {
+      let base = src.split(/[\\/]/).pop() || "";
+      if (kind === "cd" || /\.[a-z0-9]{1,5}$/i.test(base)) base = base.replace(/\.[^.]+$/, "");
+      raw = base;
+    }
+  }
+  const safe = raw.replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^[_-]+|[_-]+$/g, "").slice(0, 32) || (kind === "cd" ? "MacCD" : "MacHD");
+  $("#bsPreview").textContent = kind === "cd" ? ("CD" + id + "0_2048_" + safe + ".iso") : ("HD" + id + "0_512_" + safe + ".hda");
+  const isCD = kind === "cd";
+  $("#bsSizeWrap").hidden = isCD;
+  $("#bsStripWrap").hidden = isCD;
+}
+$("#bsKind").onchange = () => {
+  $("#bsID").value = $("#bsKind").value === "cd" ? "3" : "1";
+  updateBSPreview();
+};
+["#bsID", "#bsLabel", "#bsSrc"].forEach(sel => { $(sel).oninput = updateBSPreview; });
+updateBSPreview();
+
+async function runBlueSCSI(ev) {
+  ev.preventDefault();
+  if (isReadOnly) return;
+  const src = $("#bsSrc").value.trim();
+  if (!src) { bsMsg("Enter a source folder or disk image under the share root."); return; }
+  const kind = $("#bsKind").value;
+  const body = {
+    src,
+    kind,
+    id: parseInt($("#bsID").value, 10),
+  };
+  const outDir = $("#bsOutDir").value.trim();
+  if (outDir) body.out_dir = outDir;
+  const label = $("#bsLabel").value.trim();
+  if (label) body.label = label;
+  if (kind === "hd") {
+    body.size = $("#bsSize").value;
+    body.strip_desktop = $("#bsStripDesktop").checked;
+  }
+  $("#bsBtn").disabled = true;
+  $("#bsOutBox").innerHTML = "";
+  try {
+    const x = await post("/api/hfs/bluescsi", body);
+    const outPath = x.out || x.output || "";
+    bsMsg("Prepared " + outPath + " (" + fmtSize(x.image_size) + ", SCSI ID " + x.scsi_id + ", " + x.sector_size + "B sectors).", true);
+    let h = '<div class="row" style="margin-top:8px"><span class="mono">' + esc(outPath) + '</span>' +
+      '<span class="pill">' + esc(x.kind.toUpperCase()) + ' ID ' + esc(x.scsi_id) + '</span>';
+    if (x.volume_name) h += '<span class="pill">' + esc(x.volume_name) + '</span>';
+    if (x.kind === "hd") h += '<button type="button" class="sec mini" id="bsInspectOut">Inspect Prepared Image</button>';
+    h += '</div>';
+    $("#bsOutBox").innerHTML = h;
+    if ($("#bsInspectOut")) {
+      $("#bsInspectOut").onclick = () => { $("#hfsPath").value = outPath; inspectHFS(); };
+    }
+    loadActivity();
+  } catch (e) {
+    bsMsg("BlueSCSI prep failed: " + e.message);
+  } finally {
+    $("#bsBtn").disabled = isReadOnly;
+  }
+}
+$("#bsForm").onsubmit = runBlueSCSI;
 
 loadStatus(); loadActivity(); loadQuickAudit();
 setInterval(() => { loadStatus(); loadActivity(); }, 5000);

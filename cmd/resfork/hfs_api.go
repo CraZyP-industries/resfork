@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"strconv"
 	"fmt"
 	"io/fs"
 	"net/http"
@@ -395,4 +396,188 @@ func (d *daemon) handleHFSCreate(w http.ResponseWriter, r *http.Request) {
 		"data_bytes":            res.DataBytes,
 		"resource_bytes":        res.ResourceBytes,
 	})
+}
+
+// handleHFSBlueSCSI serves POST /api/hfs/bluescsi.
+// Body: {"src": "<relpath>", "out_dir": "<optional relpath>", "id": 1, "kind": "hd|cd", "label": "<optional>", "name": "<optional>", "size": "auto|20M|40M|...", "strip_desktop": false, "backend": "auto|..."}
+func (d *daemon) handleHFSBlueSCSI(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", "POST")
+		apiError(w, http.StatusMethodNotAllowed, errors.New("method not allowed; use POST"))
+		return
+	}
+	p, err := readParams(r)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	srcReq := strings.TrimSpace(p.str("src"))
+	if srcReq == "" {
+		srcReq = strings.TrimSpace(p.str("path"))
+	}
+	if srcReq == "" {
+		apiError(w, http.StatusBadRequest, errors.New("missing source folder or image path"))
+		return
+	}
+	if hasDotDotSegment(srcReq) {
+		apiError(w, http.StatusForbidden, errOutsideRoot)
+		return
+	}
+	srcFull, err := d.resolve(srcReq)
+	if err != nil {
+		apiError(w, statusFor(err), err)
+		return
+	}
+	st, err := os.Stat(srcFull)
+	if err != nil {
+		apiError(w, statusFor(err), err)
+		return
+	}
+	if !st.IsDir() && !st.Mode().IsRegular() {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("%s is neither a directory nor a regular file", d.relPath(srcFull)))
+		return
+	}
+
+	kind := strings.ToLower(strings.TrimSpace(p.str("kind")))
+	if kind == "" {
+		kind = hfs.BlueSCSIKindHD
+	}
+	if kind != hfs.BlueSCSIKindHD && kind != hfs.BlueSCSIKindCD {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("unknown kind %q (want hd or cd)", kind))
+		return
+	}
+
+	var scsiID int
+	idSet := false
+	if hasKey(p, "id") && strings.TrimSpace(p.str("id")) != "" {
+		idStr := strings.TrimSpace(p.str("id"))
+		n, perr := strconv.Atoi(idStr)
+		if perr != nil {
+			apiError(w, http.StatusBadRequest, fmt.Errorf("invalid SCSI ID %q (must be integer 0..6)", idStr))
+			return
+		}
+		if err := hfs.ValidateBlueSCSIID(n); err != nil {
+			apiError(w, http.StatusBadRequest, err)
+			return
+		}
+		scsiID = n
+		idSet = true
+	} else if kind == hfs.BlueSCSIKindCD {
+		scsiID = 3
+		idSet = true
+	} else {
+		scsiID = 1
+		idSet = true
+	}
+
+	backend := strings.TrimSpace(p.str("backend"))
+	switch backend {
+	case "":
+		backend = "auto"
+	case "auto", "xattr", "appledouble", "dotunderscore", "plain":
+	default:
+		apiError(w, http.StatusBadRequest, fmt.Errorf("unknown backend %q (want auto, xattr, appledouble, dotunderscore, or plain)", backend))
+		return
+	}
+
+	outDirReq := strings.TrimSpace(p.str("out_dir"))
+	var outDirFull string
+	if outDirReq != "" {
+		if hasDotDotSegment(outDirReq) {
+			apiError(w, http.StatusForbidden, errOutsideRoot)
+			return
+		}
+		outDirFull, err = d.resolve(outDirReq)
+		if err != nil {
+			apiError(w, statusFor(err), err)
+			return
+		}
+	} else {
+		parent := filepath.Dir(filepath.Clean(srcFull))
+		if !within(d.root, parent) {
+			parent = d.root
+		}
+		outDirFull, err = d.resolve(d.relPath(parent))
+		if err != nil {
+			apiError(w, statusFor(err), err)
+			return
+		}
+	}
+	if !within(d.root, outDirFull) {
+		apiError(w, http.StatusForbidden, errOutsideRoot)
+		return
+	}
+	if ost, serr := os.Stat(outDirFull); serr == nil && !ost.IsDir() {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("out_dir %s exists and is not a directory", d.relPath(outDirFull)))
+		return
+	} else if serr != nil && !errors.Is(serr, fs.ErrNotExist) {
+		apiError(w, statusFor(serr), serr)
+		return
+	}
+	if st.IsDir() && (outDirFull == srcFull || within(srcFull, outDirFull)) {
+		apiError(w, http.StatusBadRequest, errors.New("output directory cannot be inside the source folder"))
+		return
+	}
+
+	label := strings.TrimSpace(p.str("label"))
+	volName := strings.TrimSpace(p.str("name"))
+	sizeSpec := strings.TrimSpace(p.str("size"))
+	stripDesktop := p.boolean("strip_desktop")
+
+	d.opMu.Lock()
+	res, berr := hfs.PrepareBlueSCSI(srcFull, hfs.BlueSCSIOptions{
+		OutDir:       outDirFull,
+		Kind:         kind,
+		SCSIID:       scsiID,
+		SCSIIDSet:    idSet,
+		Label:        label,
+		VolumeName:   volName,
+		Size:         sizeSpec,
+		StripDesktop: stripDesktop,
+		Backend:      backend,
+	})
+	d.opMu.Unlock()
+	if berr != nil {
+		apiError(w, http.StatusBadRequest, d.hfsRelErr(srcFull, berr))
+		return
+	}
+	if !within(d.root, res.Output) {
+		_ = os.Remove(res.Output)
+		apiError(w, http.StatusForbidden, errOutsideRoot)
+		return
+	}
+
+	srcRel := d.relPath(srcFull)
+	outRel := d.relPath(res.Output)
+	if d.events != nil {
+		d.events.add("info", "hfs-bluescsi", outRel, fmt.Sprintf("prepared %s from %s (%s, ID %d, %d bytes)",
+			res.Filename, srcRel, res.Kind, res.SCSIID, res.ImageSize))
+	}
+
+	resp := map[string]any{
+		"ok":               true,
+		"src":              srcRel,
+		"out":              outRel,
+		"output":           outRel,
+		"filename":         res.Filename,
+		"kind":             res.Kind,
+		"scsi_id":          res.SCSIID,
+		"sector_size":      res.SectorSize,
+		"label":            res.Label,
+		"source_type":      res.SourceType,
+		"source_container": res.SourceContainer,
+		"image_size":       res.ImageSize,
+	}
+	if res.Kind == hfs.BlueSCSIKindHD {
+		resp["volume_name"] = res.VolumeName
+		resp["allocation_block_size"] = res.AllocationBlockSize
+		resp["allocation_blocks"] = res.AllocationBlocks
+		resp["free_blocks"] = res.FreeBlocks
+		resp["files"] = res.Files
+		resp["folders"] = res.Folders
+		resp["data_bytes"] = res.DataBytes
+		resp["resource_bytes"] = res.ResourceBytes
+		resp["strip_desktop"] = res.StripDesktop
+	}
+	writeAPIJSON(w, http.StatusOK, resp)
 }

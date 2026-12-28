@@ -200,12 +200,12 @@ func TestPhase4RsrcCLIAndAPI(t *testing.T) {
 		t.Fatalf("GET /api/rsrc status=%d", resp.StatusCode)
 	}
 	var apiRes struct {
-		OK              bool              `json:"ok"`
-		HasResourceFork bool              `json:"has_resource_fork"`
-		Count           int               `json:"count"`
+		OK              bool               `json:"ok"`
+		HasResourceFork bool               `json:"has_resource_fork"`
+		Count           int                `json:"count"`
 		Versions        []rsrc.VersionInfo `json:"versions"`
-		Bundles         []rsrc.BundleInfo `json:"bundles"`
-		Icons           []rsrc.IconInfo   `json:"icons"`
+		Bundles         []rsrc.BundleInfo  `json:"bundles"`
+		Icons           []rsrc.IconInfo    `json:"icons"`
 	}
 	if err := json.NewDecoder(resp.Body).Decode(&apiRes); err != nil {
 		t.Fatal(err)
@@ -243,10 +243,10 @@ func TestPhase4RulesAPIGetPutAndReload(t *testing.T) {
 		t.Fatal(err)
 	}
 	var got struct {
-		OK           bool   `json:"ok"`
-		Writable     bool   `json:"writable"`
-		BuiltinCount int    `json:"builtin_count"`
-		Rules        []any  `json:"rules"`
+		OK           bool  `json:"ok"`
+		Writable     bool  `json:"writable"`
+		BuiltinCount int   `json:"builtin_count"`
+		Rules        []any `json:"rules"`
 	}
 	_ = json.NewDecoder(r.Body).Decode(&got)
 	r.Body.Close()
@@ -425,5 +425,173 @@ func TestPhase4ReadOnlyAndAuthMiddleware(t *testing.T) {
 		if resp.StatusCode != 200 {
 			t.Errorf("read-only safe POST %s: got %d want 200", tc.path, resp.StatusCode)
 		}
+	}
+}
+
+func buildRsrcForkWithAV() []byte {
+	// Format 1 stdSH 8-bit 22254.54 Hz sound (222 samples)
+	var snd bytes.Buffer
+	_ = binary.Write(&snd, binary.BigEndian, uint16(1))
+	_ = binary.Write(&snd, binary.BigEndian, uint16(0))
+	_ = binary.Write(&snd, binary.BigEndian, uint16(1))
+	_ = binary.Write(&snd, binary.BigEndian, uint16(0x8051))
+	_ = binary.Write(&snd, binary.BigEndian, uint16(0))
+	_ = binary.Write(&snd, binary.BigEndian, uint32(14))
+	_ = binary.Write(&snd, binary.BigEndian, uint32(0))
+	_ = binary.Write(&snd, binary.BigEndian, uint32(222))
+	_ = binary.Write(&snd, binary.BigEndian, uint32(0x56EE8BA3))
+	_ = binary.Write(&snd, binary.BigEndian, uint32(0))
+	_ = binary.Write(&snd, binary.BigEndian, uint32(0))
+	snd.WriteByte(0x00)
+	snd.WriteByte(60)
+	snd.Write(bytes.Repeat([]byte{0x80}, 222))
+
+	items := []rsrc.Resource{
+		{Type: "snd ", ID: 128, Name: "Beep", Data: snd.Bytes()},
+		{Type: "TEXT", ID: 128, Name: "ReadMe", Data: []byte("Caf\x8e\rWelcome")},
+		{Type: "styl", ID: 128, Data: []byte{0x00, 0x01}},
+	}
+
+	const dataOff = 256
+	var dataBuf, nameBuf bytes.Buffer
+	type refRec struct {
+		typ     string
+		id      int16
+		nameOff uint16
+		dataOff uint32
+	}
+	var refs []refRec
+	for _, it := range items {
+		do := uint32(dataBuf.Len())
+		_ = binary.Write(&dataBuf, binary.BigEndian, uint32(len(it.Data)))
+		dataBuf.Write(it.Data)
+		no := uint16(0xFFFF)
+		if it.Name != "" {
+			no = uint16(nameBuf.Len())
+			nameBuf.WriteByte(byte(len(it.Name)))
+			nameBuf.WriteString(it.Name)
+		}
+		refs = append(refs, refRec{typ: it.Type, id: it.ID, nameOff: no, dataOff: do})
+	}
+	const typeListOff = 28
+	var tl, rb bytes.Buffer
+	_ = binary.Write(&tl, binary.BigEndian, uint16(len(refs)-1))
+	refBase := uint16(2 + len(refs)*8)
+	for _, rr := range refs {
+		tl.WriteString(rr.typ)
+		_ = binary.Write(&tl, binary.BigEndian, uint16(0))
+		_ = binary.Write(&tl, binary.BigEndian, refBase+uint16(rb.Len()))
+		_ = binary.Write(&rb, binary.BigEndian, rr.id)
+		_ = binary.Write(&rb, binary.BigEndian, rr.nameOff)
+		rb.WriteByte(0)
+		rb.WriteByte(byte(rr.dataOff >> 16))
+		rb.WriteByte(byte(rr.dataOff >> 8))
+		rb.WriteByte(byte(rr.dataOff))
+		_ = binary.Write(&rb, binary.BigEndian, uint32(0))
+	}
+	tl.Write(rb.Bytes())
+	nameListOff := uint16(typeListOff + tl.Len())
+
+	var mb bytes.Buffer
+	mb.Write(make([]byte, 16))
+	_ = binary.Write(&mb, binary.BigEndian, uint32(0))
+	_ = binary.Write(&mb, binary.BigEndian, uint16(0))
+	_ = binary.Write(&mb, binary.BigEndian, uint16(0))
+	_ = binary.Write(&mb, binary.BigEndian, uint16(typeListOff))
+	_ = binary.Write(&mb, binary.BigEndian, nameListOff)
+	mb.Write(tl.Bytes())
+	mb.Write(nameBuf.Bytes())
+
+	mapOff := uint32(dataOff + dataBuf.Len())
+	dataLen := uint32(dataBuf.Len())
+	mapLen := uint32(mb.Len())
+
+	var hdr [16]byte
+	binary.BigEndian.PutUint32(hdr[0:4], dataOff)
+	binary.BigEndian.PutUint32(hdr[4:8], mapOff)
+	binary.BigEndian.PutUint32(hdr[8:12], dataLen)
+	binary.BigEndian.PutUint32(hdr[12:16], mapLen)
+	copy(mb.Bytes()[:16], hdr[:])
+
+	var out bytes.Buffer
+	out.Write(hdr[:])
+	out.Write(make([]byte, dataOff-16))
+	out.Write(dataBuf.Bytes())
+	out.Write(mb.Bytes())
+	return out.Bytes()
+}
+
+func TestPhase4RsrcSoundsTextsAndCSP(t *testing.T) {
+	dir := t.TempDir()
+	mb := codec.EncodeMacBinary(&codec.File{
+		Name:         "SoundDoc",
+		Type:         "APPL",
+		Creator:      "RFRK",
+		HasFinder:    true,
+		DataFork:     []byte("data"),
+		ResourceFork: buildRsrcForkWithAV(),
+	})
+	binPath := filepath.Join(dir, "SoundDoc.bin")
+	if err := os.WriteFile(binPath, mb, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// CLI: resfork rsrc ls --json includes sounds and texts
+	var out, errb bytes.Buffer
+	if rc := run([]string{"rsrc", "ls", "--json", binPath}, &out, &errb); rc != 0 {
+		t.Fatalf("rsrc ls --json rc=%d stderr=%s", rc, errb.String())
+	}
+	var cliRes struct {
+		Inspect *rsrc.InspectResult `json:"inspect"`
+	}
+	if err := json.Unmarshal(out.Bytes(), &cliRes); err != nil {
+		t.Fatalf("json unmarshal: %v", err)
+	}
+	if cliRes.Inspect == nil || len(cliRes.Inspect.Sounds) != 1 || len(cliRes.Inspect.Texts) != 1 {
+		t.Fatalf("unexpected CLI inspect sounds/texts: %+v", cliRes.Inspect)
+	}
+
+	// HTTP: GET /api/rsrc + CSP media-src header
+	cfg := defaultServerConfig()
+	cfg.Root = dir
+	cfg.Backend = "appledouble"
+	d, err := newDaemon(cfg, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	ts := httptest.NewServer(d.routes())
+	defer ts.Close()
+
+	resp, err := http.Get(ts.URL + "/api/rsrc?path=SoundDoc.bin")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		t.Fatalf("GET /api/rsrc status=%d", resp.StatusCode)
+	}
+	csp := resp.Header.Get("Content-Security-Policy")
+	if !strings.Contains(csp, "media-src 'self' data:") {
+		t.Fatalf("CSP header missing media-src 'self' data:: %q", csp)
+	}
+
+	var apiRes struct {
+		OK     bool             `json:"ok"`
+		Sounds []rsrc.SoundInfo `json:"sounds"`
+		Texts  []rsrc.TextInfo  `json:"texts"`
+	}
+	if err := json.NewDecoder(resp.Body).Decode(&apiRes); err != nil {
+		t.Fatal(err)
+	}
+	if !apiRes.OK || len(apiRes.Sounds) != 1 || len(apiRes.Texts) != 1 {
+		t.Fatalf("unexpected /api/rsrc sounds/texts: %+v", apiRes)
+	}
+	s := apiRes.Sounds[0]
+	if s.SampleRate != 22255 || s.Channels != 1 || s.BitsPerSample != 8 || !strings.HasPrefix(s.WAVDataURL, "data:audio/wav;base64,") {
+		t.Fatalf("unexpected sound payload: %+v", s)
+	}
+	tx := apiRes.Texts[0]
+	if tx.Text != "Café\nWelcome" || !tx.HasStyl || tx.Truncated {
+		t.Fatalf("unexpected text payload: %+v", tx)
 	}
 }
