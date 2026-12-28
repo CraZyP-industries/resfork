@@ -93,6 +93,7 @@ func cmdMigrate(args []string, stdout, stderr io.Writer) error {
 	to := fs.String("to", "xattr", "destination: xattr or appledouble")
 	cleanup := fs.Bool("cleanup", false, "remove source sidecars after a successful migration")
 	dry := fs.Bool("dry-run", false, "show what would be migrated")
+	asJSON := fs.Bool("json", false, "output JSON")
 	rec := fs.Bool("r", false, "recurse into directories")
 	fs.BoolVar(rec, "recursive", false, "recurse into directories")
 	paths, err := parseFlags(fs, args)
@@ -118,6 +119,8 @@ func cmdMigrate(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("bad --to %q", *to)
 	}
 	var errs []error
+	var results []migrateResult
+	note := func(r migrateResult) { results = append(results, r) }
 	for _, root := range paths {
 		refs, err := findSidecars(root, *rec, *from)
 		if err != nil {
@@ -128,7 +131,11 @@ func cmdMigrate(args []string, stdout, stderr io.Writer) error {
 		migratedDirs := map[string]bool{}
 		for _, r := range refs {
 			if _, err := os.Lstat(r.Target); err != nil {
-				fmt.Fprintf(stdout, "skip orphan %s (no matching file %s)\n", r.Path, r.Target)
+				if *asJSON {
+					note(migrateResult{Sidecar: r.Path, Target: r.Target, Action: "skipped", Reason: "orphan: no matching file", DryRun: *dry})
+				} else {
+					fmt.Fprintf(stdout, "skip orphan %s (no matching file %s)\n", r.Path, r.Target)
+				}
 				continue
 			}
 			ad, err := fork.ReadSidecar(r.Path)
@@ -146,7 +153,11 @@ func cmdMigrate(args []string, stdout, stderr io.Writer) error {
 				m.HasResource = true
 			}
 			if !m.HasFinder && !m.HasResource {
-				fmt.Fprintf(stdout, "skip %s: no Finder info or resource fork\n", r.Path)
+				if *asJSON {
+					note(migrateResult{Sidecar: r.Path, Target: r.Target, Action: "skipped", Reason: "no Finder info or resource fork", DryRun: *dry})
+				} else {
+					fmt.Fprintf(stdout, "skip %s: no Finder info or resource fork\n", r.Path)
+				}
 				continue
 			}
 			dest := *to
@@ -154,10 +165,19 @@ func cmdMigrate(args []string, stdout, stderr io.Writer) error {
 				dest = toStyle
 			}
 			if toStyle != "" && toStyle == r.Style {
-				fmt.Fprintf(stdout, "skip %s: already %s\n", r.Path, r.Style)
+				if *asJSON {
+					note(migrateResult{Sidecar: r.Path, Target: r.Target, Action: "skipped", Reason: "already " + r.Style, DryRun: *dry})
+				} else {
+					fmt.Fprintf(stdout, "skip %s: already %s\n", r.Path, r.Style)
+				}
 				continue
 			}
 			if *dry {
+				if *asJSON {
+					note(migrateResult{Sidecar: r.Path, Target: r.Target, Action: "would_migrate", Backend: dest,
+						Type: code(m.FinderInfo.Type()), Creator: code(m.FinderInfo.Creator()), ResourceForkSize: len(m.ResourceFork), DryRun: true})
+					continue
+				}
 				fmt.Fprintf(stdout, "would migrate %s -> %s [%s] (type %s creator %s, resource %d bytes)\n",
 					r.Path, r.Target, dest, code(m.FinderInfo.Type()), code(m.FinderInfo.Creator()), len(m.ResourceFork))
 				continue
@@ -170,8 +190,13 @@ func cmdMigrate(args []string, stdout, stderr io.Writer) error {
 				errs = append(errs, err)
 				continue
 			}
-			fmt.Fprintf(stdout, "migrated %s -> %s [%s] (type %s creator %s, resource %d bytes)\n",
-				r.Path, r.Target, dest, code(m.FinderInfo.Type()), code(m.FinderInfo.Creator()), len(m.ResourceFork))
+			if *asJSON {
+				note(migrateResult{Sidecar: r.Path, Target: r.Target, Action: "migrated", Backend: dest,
+					Type: code(m.FinderInfo.Type()), Creator: code(m.FinderInfo.Creator()), ResourceForkSize: len(m.ResourceFork)})
+			} else {
+				fmt.Fprintf(stdout, "migrated %s -> %s [%s] (type %s creator %s, resource %d bytes)\n",
+					r.Path, r.Target, dest, code(m.FinderInfo.Type()), code(m.FinderInfo.Creator()), len(m.ResourceFork))
+			}
 			if *cleanup {
 				if err := os.Remove(r.Path); err != nil {
 					errs = append(errs, err)
@@ -201,7 +226,27 @@ func cmdMigrate(args []string, stdout, stderr io.Writer) error {
 			}
 		}
 	}
+	if *asJSON {
+		if results == nil {
+			results = []migrateResult{}
+		}
+		if err := writeJSON(stdout, results); err != nil {
+			return err
+		}
+	}
 	return errors.Join(errs...)
+}
+
+type migrateResult struct {
+	Sidecar          string `json:"sidecar"`
+	Target           string `json:"target"`
+	Action           string `json:"action"`
+	Backend          string `json:"backend,omitempty"`
+	Type             string `json:"type,omitempty"`
+	Creator          string `json:"creator,omitempty"`
+	ResourceForkSize int    `json:"resource_fork_size"`
+	Reason           string `json:"reason,omitempty"`
+	DryRun           bool   `json:"dry_run"`
 }
 
 // ---------- audit ----------

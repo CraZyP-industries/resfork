@@ -116,6 +116,7 @@ func cmdSetTC(args []string, stdout, stderr io.Writer) error {
 	flags := fs.String("flags", "", "Finder flags, e.g. 0x2000")
 	backend := fs.String("backend", "auto", "where to store: auto, xattr, appledouble, dotunderscore")
 	dry := fs.Bool("dry-run", false, "show changes without writing")
+	asJSON := fs.Bool("json", false, "output JSON")
 	rec := fs.Bool("r", false, "recurse into directories")
 	paths, err := parseFlags(fs, args)
 	if err != nil {
@@ -139,7 +140,8 @@ func cmdSetTC(args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 	}
-	return walk(paths, *rec, func(p string) error {
+	var results []setTCResult
+	werr := walk(paths, *rec, func(p string) error {
 		obj, err := fork.Load(p)
 		if err != nil {
 			return err
@@ -173,10 +175,34 @@ func cmdSetTC(args []string, stdout, stderr io.Writer) error {
 				return err
 			}
 		}
+		if *asJSON {
+			results = append(results, setTCResult{Path: p, Type: code(fi.Type()), Creator: code(fi.Creator()),
+				FinderFlags: fmt.Sprintf("0x%04x", fi.Flags()), Backend: be, SidecarStyle: style, DryRun: *dry})
+			return nil
+		}
 		fmt.Fprintf(stdout, "%s %s: type %s creator %s flags 0x%04x [%s]\n", prefix, p,
 			quoteCode(fi.Type()), quoteCode(fi.Creator()), fi.Flags(), where)
 		return nil
 	})
+	if *asJSON {
+		if results == nil {
+			results = []setTCResult{}
+		}
+		if err := writeJSON(stdout, results); err != nil {
+			return err
+		}
+	}
+	return werr
+}
+
+type setTCResult struct {
+	Path         string `json:"path"`
+	Type         string `json:"type"`
+	Creator      string `json:"creator"`
+	FinderFlags  string `json:"finder_flags"`
+	Backend      string `json:"backend"`
+	SidecarStyle string `json:"sidecar_style,omitempty"`
+	DryRun       bool   `json:"dry_run"`
 }
 
 // ---------- fix-tc ----------
@@ -188,6 +214,7 @@ func cmdFixTC(args []string, stdout, stderr io.Writer) error {
 	onlyMissing := fs.Bool("only-missing", false, "only fill missing/blank/???? codes (default)")
 	rules := fs.String("rules", "", "custom JSON rules file (checked before built-in rules)")
 	backend := fs.String("backend", "auto", "where to store: auto, xattr, appledouble, dotunderscore")
+	asJSON := fs.Bool("json", false, "output JSON")
 	rec := fs.Bool("r", false, "recurse into directories")
 	fs.BoolVar(rec, "recursive", false, "recurse into directories")
 	paths, err := parseFlags(fs, args)
@@ -208,7 +235,8 @@ func cmdFixTC(args []string, stdout, stderr io.Writer) error {
 		}
 		det.AddCustom(cr)
 	}
-	return walk(paths, *rec, func(p string) error {
+	var results []fixTCResult
+	werr := walk(paths, *rec, func(p string) error {
 		st, err := os.Stat(p)
 		if err != nil {
 			return err
@@ -231,6 +259,10 @@ func cmdFixTC(args []string, stdout, stderr io.Writer) error {
 		}
 		m, ok := det.Detect(filepath.Base(p), obj.DataFork)
 		if !ok {
+			if *asJSON {
+				results = append(results, fixTCResult{Path: p, Action: "skipped", OldType: code(curT), OldCreator: code(curC), Reason: "no matching rule"})
+				return nil
+			}
 			fmt.Fprintf(stdout, "skip %s: no matching rule\n", p)
 			return nil
 		}
@@ -261,10 +293,41 @@ func cmdFixTC(args []string, stdout, stderr io.Writer) error {
 				return err
 			}
 		}
+		if *asJSON {
+			action := "fixed"
+			if *dry {
+				action = "would_fix"
+			}
+			results = append(results, fixTCResult{Path: p, Action: action, OldType: code(curT), OldCreator: code(curC),
+				NewType: code(newT), NewCreator: code(newC), Rule: m.Rule, By: m.By, DryRun: *dry})
+			return nil
+		}
 		fmt.Fprintf(stdout, "%s %s: %s/%s -> %s/%s (%s by %s)\n", verb, p,
 			code(curT), code(curC), code(newT), code(newC), m.Rule, m.By)
 		return nil
 	})
+	if *asJSON {
+		if results == nil {
+			results = []fixTCResult{}
+		}
+		if err := writeJSON(stdout, results); err != nil {
+			return err
+		}
+	}
+	return werr
+}
+
+type fixTCResult struct {
+	Path       string `json:"path"`
+	Action     string `json:"action"`
+	OldType    string `json:"old_type"`
+	OldCreator string `json:"old_creator"`
+	NewType    string `json:"new_type,omitempty"`
+	NewCreator string `json:"new_creator,omitempty"`
+	Rule       string `json:"rule,omitempty"`
+	By         string `json:"by,omitempty"`
+	Reason     string `json:"reason,omitempty"`
+	DryRun     bool   `json:"dry_run"`
 }
 
 // ---------- unpack ----------
@@ -344,6 +407,7 @@ func cmdUnpack(args []string, stdout, stderr io.Writer) error {
 	style := fs.String("sidecar-style", fork.StyleDotUnderscore, "sidecar style for appledouble backend: dotunderscore or appledouble")
 	dry := fs.Bool("dry-run", false, "show what would be written")
 	force := fs.Bool("force", false, "overwrite existing output files")
+	asJSON := fs.Bool("json", false, "output JSON")
 	paths, err := parseFlags(fs, args)
 	if err != nil {
 		return err
@@ -355,18 +419,45 @@ func cmdUnpack(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("bad --sidecar-style %q", *style)
 	}
 	var errs []error
+	var results []unpackResult
 	for _, p := range paths {
-		if err := unpackOne(p, *outDir, *backend, *style, *dry, *force, stdout); err != nil {
+		res, err := unpackOne(p, *outDir, *backend, *style, *dry, *force, stdout, *asJSON)
+		if err != nil {
 			errs = append(errs, err)
+			res = unpackResult{Path: p, Action: "error", Error: err.Error(), DryRun: *dry}
+		}
+		results = append(results, res)
+	}
+	if *asJSON {
+		if results == nil {
+			results = []unpackResult{}
+		}
+		if err := writeJSON(stdout, results); err != nil {
+			return err
 		}
 	}
 	return errors.Join(errs...)
 }
 
-func unpackOne(p, outDir, backend, style string, dry, force bool, stdout io.Writer) error {
+type unpackResult struct {
+	Path             string `json:"path"`
+	Output           string `json:"output,omitempty"`
+	Action           string `json:"action"`
+	Format           string `json:"format,omitempty"`
+	DataForkSize     int    `json:"data_fork_size"`
+	ResourceForkSize int    `json:"resource_fork_size"`
+	Type             string `json:"type,omitempty"`
+	Creator          string `json:"creator,omitempty"`
+	Backend          string `json:"backend,omitempty"`
+	DryRun           bool   `json:"dry_run"`
+	Error            string `json:"error,omitempty"`
+}
+
+func unpackOne(p, outDir, backend, style string, dry, force bool, stdout io.Writer, quiet bool) (unpackResult, error) {
+	res := unpackResult{Path: p, DryRun: dry}
 	f, name, err := decodeContainer(p)
 	if err != nil {
-		return err
+		return res, err
 	}
 	dir := outDir
 	if dir == "" {
@@ -376,19 +467,28 @@ func unpackOne(p, outDir, backend, style string, dry, force bool, stdout io.Writ
 		}
 	}
 	dst := filepath.Join(dir, name)
+	res.Output = dst
+	res.Format = f.Version
+	res.DataForkSize = len(f.DataFork)
+	res.ResourceForkSize = len(f.ResourceFork)
+	res.Type, res.Creator = code(f.Type), code(f.Creator)
 	if _, err := os.Lstat(dst); err == nil && !force {
-		return fmt.Errorf("%s: output %s already exists (use --force)", p, dst)
+		return res, fmt.Errorf("%s: output %s already exists (use --force)", p, dst)
 	}
 	if dry {
+		res.Action = "would_unpack"
+		if quiet {
+			return res, nil
+		}
 		fmt.Fprintf(stdout, "would unpack %s -> %s (%s, data %d bytes, resource %d bytes, %s/%s)\n",
 			p, dst, f.Version, len(f.DataFork), len(f.ResourceFork), code(f.Type), code(f.Creator))
-		return nil
+		return res, nil
 	}
 	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return err
+		return res, err
 	}
 	if err := fork.WriteFileAtomic(dst, f.DataFork, 0o644); err != nil {
-		return err
+		return res, err
 	}
 	want := backend
 	if want == "" || want == "auto" {
@@ -400,7 +500,7 @@ func unpackOne(p, outDir, backend, style string, dry, force bool, stdout io.Writ
 	}
 	be, st, err := fork.ChooseBackend(dst, want)
 	if err != nil {
-		return err
+		return res, err
 	}
 	var m fork.Meta
 	if f.HasFinder {
@@ -412,15 +512,20 @@ func unpackOne(p, outDir, backend, style string, dry, force bool, stdout io.Writ
 		m.HasResource = true
 	}
 	if err := fork.StoreMeta(dst, be, st, m); err != nil {
-		return err
+		return res, err
 	}
 	where := be
 	if st != "" {
 		where += " (" + st + ")"
 	}
+	res.Action = "unpacked"
+	res.Backend = where
+	if quiet {
+		return res, nil
+	}
 	fmt.Fprintf(stdout, "unpacked %s -> %s (%s, data %d bytes, resource %d bytes, %s/%s) [%s]\n",
 		p, dst, f.Version, len(f.DataFork), len(f.ResourceFork), code(f.Type), code(f.Creator), where)
-	return nil
+	return res, nil
 }
 
 // ---------- pack ----------
@@ -431,6 +536,7 @@ func cmdPack(args []string, stdout, stderr io.Writer) error {
 	format := fs.String("format", "macbinary", "output format: macbinary, binhex, or applesingle")
 	force := fs.Bool("force", false, "overwrite existing output files")
 	dry := fs.Bool("dry-run", false, "show what would be written")
+	asJSON := fs.Bool("json", false, "output JSON")
 	rec := fs.Bool("r", false, "recurse into directories")
 	paths, err := parseFlags(fs, args)
 	if err != nil {
@@ -450,7 +556,8 @@ func cmdPack(args []string, stdout, stderr io.Writer) error {
 	default:
 		return fmt.Errorf("unknown --format %q (want macbinary, binhex, or applesingle)", *format)
 	}
-	return walk(paths, *rec, func(p string) error {
+	var results []packResult
+	werr := walk(paths, *rec, func(p string) error {
 		st, err := os.Stat(p)
 		if err != nil {
 			return err
@@ -494,6 +601,11 @@ func cmdPack(args []string, stdout, stderr io.Writer) error {
 			return fmt.Errorf("%s: output %s already exists (use --force)", p, dst)
 		}
 		if *dry {
+			if *asJSON {
+				results = append(results, packResult{Path: p, Output: dst, Action: "would_pack", Format: *format,
+					OutputSize: len(data), DataForkSize: len(f.DataFork), ResourceForkSize: len(f.ResourceFork), DryRun: true})
+				return nil
+			}
 			fmt.Fprintf(stdout, "would pack %s -> %s (%d bytes)\n", p, dst, len(data))
 			return nil
 		}
@@ -503,8 +615,33 @@ func cmdPack(args []string, stdout, stderr io.Writer) error {
 		if err := fork.WriteFileAtomic(dst, data, 0o644); err != nil {
 			return err
 		}
+		if *asJSON {
+			results = append(results, packResult{Path: p, Output: dst, Action: "packed", Format: *format,
+				OutputSize: len(data), DataForkSize: len(f.DataFork), ResourceForkSize: len(f.ResourceFork)})
+			return nil
+		}
 		fmt.Fprintf(stdout, "packed %s -> %s (%s, data %d bytes, resource %d bytes)\n",
 			p, dst, *format, len(f.DataFork), len(f.ResourceFork))
 		return nil
 	})
+	if *asJSON {
+		if results == nil {
+			results = []packResult{}
+		}
+		if err := writeJSON(stdout, results); err != nil {
+			return err
+		}
+	}
+	return werr
+}
+
+type packResult struct {
+	Path             string `json:"path"`
+	Output           string `json:"output"`
+	Action           string `json:"action"`
+	Format           string `json:"format"`
+	OutputSize       int    `json:"output_size"`
+	DataForkSize     int    `json:"data_fork_size"`
+	ResourceForkSize int    `json:"resource_fork_size"`
+	DryRun           bool   `json:"dry_run"`
 }

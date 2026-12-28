@@ -32,6 +32,7 @@ Commands:
   migrate   Move legacy .AppleDouble/ or ._* metadata into xattrs (or sidecars)
   audit     Scan a share for orphaned sidecars, missing codes, and corrupt metadata
   version   Print the version
+  serve     Run the watch daemon and web UI (alias: watch)
 
 Run "resfork <command> -h" for command options.
 `
@@ -61,7 +62,15 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cmdMigrate(args[1:], stdout, stderr)
 	case "audit":
 		err = cmdAudit(args[1:], stdout, stderr)
+	case "serve", "watch":
+		err = cmdServe(args[0], args[1:], stdout, stderr)
 	case "version", "--version", "-v":
+		for _, a := range args[1:] {
+			if a == "--json" || a == "-json" {
+				_ = writeJSON(stdout, map[string]string{"version": version})
+				return 0
+			}
+		}
 		fmt.Fprintf(stdout, "resfork %s\n", version)
 		return 0
 	case "help", "-h", "--help":
