@@ -14,6 +14,7 @@ const hfsUsage = `Usage:
   resfork hfs ls [--json] <image>
   resfork hfs extract [--out <dir>] [--backend xattr|appledouble|dotunderscore] [--dry-run] [--json] <image>
   resfork hfs create [--name <volname>] [--size auto|400K|800K|1440K|20M|...] [--format raw|dc42] [--backend auto|xattr|appledouble|dotunderscore|plain] [--json] <src-dir> <out-image>
+  resfork hfs fix-icons [--size auto|400K|800K|1440K|20M|...] [--format raw|dc42] [--json] <in-image> <out-image>
 
 Reads Classic Mac OS Standard (HFS) and Mac OS Extended (HFS+/HFSX) disk images
 (raw images, Disk Copy 4.2 .dc42/.img, Apple Partition Map / .toast CD images,
@@ -32,6 +33,8 @@ func cmdHFS(args []string, stdout, stderr io.Writer) error {
 		return cmdHFSExtract(args[1:], stdout, stderr)
 	case "create", "pack":
 		return cmdHFSCreate(args[1:], stdout, stderr)
+	case "fix-icons":
+		return cmdHFSFixIcons(args[1:], stdout, stderr)
 	case "-h", "--help", "help":
 		fmt.Fprint(stdout, hfsUsage)
 		return nil
