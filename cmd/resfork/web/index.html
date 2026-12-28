@@ -26,6 +26,10 @@ th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); 
 th { color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.05em; }
 tr.clickable { cursor:pointer; }
 tr.clickable:hover td { background:rgba(59,110,165,.08); }
+td.code, th.code { white-space:pre; }
+button.mini { border:1px solid var(--line); background:transparent; color:var(--ink); padding:2px 8px; border-radius:6px; cursor:pointer; font:inherit; font-size:12px; margin:1px 2px 1px 0; }
+button.mini:hover { border-color:var(--accent); }
+select { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); max-width:18em; }
 code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 button.act { border:1px solid var(--accent); background:var(--accent); color:#fff; padding:6px 12px; border-radius:8px; cursor:pointer; font:inherit; }
 button.sec { border:1px solid var(--line); background:transparent; color:var(--ink); padding:6px 12px; border-radius:8px; cursor:pointer; font:inherit; }
@@ -55,6 +59,7 @@ pre { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; font-size:13p
     <button data-tab="browse">Share Browser</button>
     <button data-tab="audit">Audit</button>
     <button data-tab="migrate">Migrate</button>
+    <button data-tab="lookup">Lookup</button>
   </nav>
 </header>
 <main>
@@ -99,6 +104,48 @@ pre { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; font-size:13p
       <div id="migOut"></div>
     </div>
   </section>
+  <section id="tab-lookup" hidden>
+    <div class="card">
+      <h2>Type/Creator Lookup</h2>
+      <p class="muted">Search the built-in catalog of 18,984 Classic Mac OS Type/Creator entries. Filters combine: every one you fill in must match.</p>
+      <form class="row" id="lookupForm" autocomplete="off">
+        <label>Search <input type="text" id="lkQ" placeholder="app, description, publisher…" style="width:16em"></label>
+        <label>Type <input type="text" id="lkType" maxlength="4" placeholder="SIT!" style="width:5em" class="mono"></label>
+        <label>Creator <input type="text" id="lkCreator" maxlength="4" placeholder="SIT!" style="width:5em" class="mono"></label>
+        <label>Extension <input type="text" id="lkExt" placeholder=".sit" style="width:6em" class="mono"></label>
+        <label>Group <select id="lkGroup"><option value="">Any group</option>
+        <option value="Applications: Archives &amp; Encodings">Applications: Archives &amp; Encodings</option>
+        <option value="Applications: Audio &amp; Video">Applications: Audio &amp; Video</option>
+        <option value="Applications: Development &amp; Power Tools">Applications: Development &amp; Power Tools</option>
+        <option value="Applications: Disk Images">Applications: Disk Images</option>
+        <option value="Applications: Fonts">Applications: Fonts</option>
+        <option value="Applications: Games &amp; Emulators">Applications: Games &amp; Emulators</option>
+        <option value="Applications: Graphics, DTP &amp; CAD">Applications: Graphics, DTP &amp; CAD</option>
+        <option value="Applications: Internet &amp; Comms">Applications: Internet &amp; Comms</option>
+        <option value="Applications: Other">Applications: Other</option>
+        <option value="Applications: Productivity &amp; Text">Applications: Productivity &amp; Text</option>
+        <option value="Applications: System &amp; OS">Applications: System &amp; OS</option>
+        <option value="Archives &amp; Encodings">Archives &amp; Encodings</option>
+        <option value="Audio &amp; Video">Audio &amp; Video</option>
+        <option value="Development &amp; Power Tools">Development &amp; Power Tools</option>
+        <option value="Disk Images">Disk Images</option>
+        <option value="Fonts">Fonts</option>
+        <option value="Games &amp; Emulators">Games &amp; Emulators</option>
+        <option value="Graphics, DTP &amp; CAD">Graphics, DTP &amp; CAD</option>
+        <option value="Internet &amp; Comms">Internet &amp; Comms</option>
+        <option value="Other / Uncategorized">Other / Uncategorized</option>
+        <option value="Productivity &amp; Text">Productivity &amp; Text</option>
+        <option value="System &amp; OS">System &amp; OS</option>
+        </select></label>
+        <label><input type="checkbox" id="lkIC"> Ignore case for Type/Creator</label>
+        <label>Limit <select id="lkLimit"><option>25</option><option selected>50</option><option>100</option><option>250</option><option>500</option></select></label>
+        <button class="act" type="submit" id="lkSearch">Search</button>
+        <button class="sec" type="button" id="lkClear">Clear</button>
+      </form>
+      <p id="lkSummary" class="muted">Enter a search or pick a filter, then press Search.</p>
+      <div class="scroll" id="lkOut"></div>
+    </div>
+  </section>
 </main>
 <script>
 const $ = (s) => document.querySelector(s);
@@ -118,11 +165,73 @@ const post = (url, data) => api(url, { method: "POST", headers: { "Content-Type"
 const fmtSize = (n) => n >= 1048576 ? (n/1048576).toFixed(1) + " MB" : n >= 1024 ? (n/1024).toFixed(1) + " KB" : n + " B";
 const tc = (e) => e.has_finder_info ? esc(e.type || "") : '<span class="muted">—</span>';
 
-document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
-  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x === b));
-  ["dash","browse","audit","migrate"].forEach(t => $("#tab-" + t).hidden = t !== b.dataset.tab);
-  if (b.dataset.tab === "browse") browse(curDir);
-});
+function showTab(name) {
+  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x.dataset.tab === name));
+  ["dash","browse","audit","migrate","lookup"].forEach(t => $("#tab-" + t).hidden = t !== name);
+  if (name === "browse") browse(curDir);
+  if (name === "lookup") runLookup(); // refresh so "Use in Inspector" reflects the current selection
+}
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+
+// ---------- Type/Creator Lookup ----------
+let lkRows = [];
+const showCode = (c) => c ? '<span class="mono code">' + esc(c) + '</span>' : '<span class="muted">—</span>';
+async function runLookup() {
+  const p = new URLSearchParams();
+  const add = (k, v) => { if (v !== "") p.set(k, v); };
+  add("q", $("#lkQ").value.trim());
+  add("type", $("#lkType").value);
+  add("creator", $("#lkCreator").value);
+  add("ext", $("#lkExt").value.trim());
+  add("group", $("#lkGroup").value);
+  if ($("#lkIC").checked) p.set("ignore_case", "1");
+  p.set("limit", $("#lkLimit").value);
+  const sum = $("#lkSummary");
+  sum.textContent = "Searching…";
+  try {
+    const x = await api("/api/lookup?" + p.toString());
+    lkRows = x.entries || [];
+    if (!x.total_matches) { sum.textContent = "No matches."; $("#lkOut").innerHTML = ""; return; }
+    sum.textContent = "Showing " + x.returned + " of " + x.total_matches + " match" + (x.total_matches === 1 ? "" : "es") +
+      (x.total_matches > x.returned ? " (narrow the search or raise the limit to see more)" : "");
+    $("#lkOut").innerHTML = '<table id="lkTable"><thead><tr><th>Type</th><th>Creator</th><th>Extensions</th><th>App</th><th>Description</th><th>Group</th><th>Actions</th></tr></thead><tbody>' +
+      lkRows.map((e, i) => '<tr><td>' + showCode(e.type) + '</td><td>' + showCode(e.creator) + '</td><td class="mono">' + esc((e.extensions || []).join(", ")) + '</td><td>' +
+        esc(e.app || "") + (e.publisher && e.publisher !== e.app ? ' <span class="muted">(' + esc(e.publisher) + ')</span>' : '') + '</td><td>' + esc(e.description || e.name || "") +
+        (e.category ? ' <span class="pill">' + esc(e.category) + '</span>' : '') + '</td><td>' + esc(e.group || "") + '</td><td style="white-space:nowrap">' +
+        '<button type="button" class="mini" data-use="' + i + '" title="' + (selected ? 'Fill the Set Type/Creator form for ' + esc(selected) : 'Copies TYPE/CREA (no file selected in the inspector yet)') + '">Use in Inspector</button>' +
+        '<button type="button" class="mini" data-copy="' + i + '">Copy</button></td></tr>').join("") + '</tbody></table>';
+    $("#lkOut").querySelectorAll("[data-use]").forEach(b => b.onclick = () => useInInspector(lkRows[+b.dataset.use]));
+    $("#lkOut").querySelectorAll("[data-copy]").forEach(b => b.onclick = () => copyTC(lkRows[+b.dataset.copy]));
+  } catch (e) { sum.textContent = ""; $("#lkOut").innerHTML = ""; showMsg("Lookup failed: " + e.message); }
+}
+$("#lookupForm").onsubmit = (ev) => { ev.preventDefault(); runLookup(); };
+$("#lkGroup").onchange = runLookup;
+$("#lkLimit").onchange = runLookup;
+$("#lkIC").onchange = runLookup;
+$("#lkClear").onclick = () => { ["#lkQ", "#lkType", "#lkCreator", "#lkExt"].forEach(s => $(s).value = ""); $("#lkGroup").value = ""; $("#lkIC").checked = false; $("#lkLimit").value = "50"; runLookup(); };
+const tcText = (e) => (e.type || "") + "/" + (e.creator || "");
+async function copyTC(e) {
+  const text = tcText(e);
+  try {
+    if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(text);
+    else {
+      const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
+      document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
+    }
+    showMsg("Copied " + text, true);
+  } catch (err) { showMsg("Copy failed; the codes are " + text); }
+}
+async function useInInspector(e) {
+  if (!selected) { await copyTC(e); showMsg("No file is selected in the Share Browser inspector, so " + tcText(e) + " was copied instead.", true); return; }
+  const path = selected;
+  showTab("browse");
+  await inspect(path);
+  const t = $("#tcType"), c = $("#tcCreator");
+  if (!t || !c) { showMsg("Could not open " + path + " in the inspector"); return; }
+  t.value = e.type || ""; c.value = e.creator || "";
+  t.focus();
+  showMsg("Filled " + tcText(e) + " for " + path + ". Press Set Type/Creator to save.", true);
+}
 
 async function loadStatus() {
   try {

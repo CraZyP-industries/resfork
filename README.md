@@ -110,6 +110,7 @@ Open `http://<host>:8480/`.
 - **Share Browser & File Inspector**: browse folders under `--root`; click a file to see data fork size, resource fork size, Type, Creator, Finder flags, backend, and a suggested fix when codes are missing.
 - **Actions**: set Type/Creator/flags, preview (`dry_run`) and apply `fix-tc`, preview and run `unpack`, download a file as MacBinary `.bin`, or pack a `.bin` next to the file.
 - **Audit** and **Migrate** tabs: audit any folder under the root; preview a migration (dry run) before applying it.
+- **Lookup** tab: search the built-in 18,984-entry Type/Creator catalog by text, Type, Creator, extension, or group, with a case-insensitive option. Each result can be copied as `TYPE/CREA`, or **Use in Inspector** fills the Set Type/Creator form for the file currently selected in the Share Browser.
 
 ### HTTP API
 
@@ -128,6 +129,7 @@ Paths are relative to `--root`. Anything that escapes the root, including throug
 | `/api/pack` | GET/POST | GET or `{"download":true}` downloads MacBinary `.bin`; POST writes it next to the file |
 | `/api/audit?path=&recursive=true` | GET/POST | Audit report |
 | `/api/migrate` | POST | `{"path":...,"dry_run":true,"cleanup":false,"from":"auto","to":"xattr"}` |
+| `/api/lookup?q=&type=&creator=&ext=&group=&ignore_case=&limit=` | GET | Search the Type/Creator catalog; returns `{"total_matches":...,"returned":...,"entries":[...]}`. `query` is an alias for `q`. `limit` defaults to 50 and is capped at 500 (`0` means 500). A bad `limit` returns 400, and any method other than GET returns 405. |
 
 ### RetroNAS
 
@@ -280,6 +282,8 @@ resfork lookup --creator CARO --json    # JSON: total_matches, returned, entries
 - `--limit` defaults to 25. Use `--limit 0` to show every match.
 - `--json` prints `total_matches`, `returned`, and `entries`.
 - Exit code is 0 on success and 1 on error.
+
+The same catalog search is available in the web UI **Lookup** tab and through `GET /api/lookup` (see [HTTP API](#http-api)).
 
 ### Sources
 
