@@ -13,8 +13,10 @@ import (
 
 type hfsListJSON struct {
 	Volume struct {
-		Container  string `json:"container"`
-		VolumeName string `json:"volume_name"`
+		Container   string `json:"container"`
+		VolumeName  string `json:"volume_name"`
+		FileCount   uint32 `json:"file_count"`
+		FolderCount uint32 `json:"folder_count"`
 	} `json:"volume"`
 	Entries []hfsEntryJSON `json:"entries"`
 }
@@ -44,6 +46,11 @@ func TestHFSListJSON(t *testing.T) {
 		}
 		if !found || len(got.Entries) != 8 {
 			t.Errorf("%s: entries = %d", tc.file, len(got.Entries))
+		}
+		// synth images hold 6 files and 2 folders; the builder leaves the
+		// MDB count fields at zero, so these must come from the catalog.
+		if got.Volume.FileCount != 6 || got.Volume.FolderCount != 2 {
+			t.Errorf("%s: file_count=%d folder_count=%d, want 6/2", tc.file, got.Volume.FileCount, got.Volume.FolderCount)
 		}
 	}
 	if out := mustCLI(t, "hfs", "ls", filepath.Join("testdata", "synth.hfs")); !strings.Contains(out, "Read Me") || !strings.Contains(out, "Synth Vol") {

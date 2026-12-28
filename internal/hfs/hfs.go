@@ -109,6 +109,13 @@ type Volume struct {
 	fileCount  uint32
 	dirCount   uint32
 
+	// Counts recorded in the Master Directory Block. Some image builders
+	// leave these at zero, so the reported counts come from the catalog.
+	mdbFileCount uint32 // drFilCnt
+	mdbDirCount  uint32 // drDirCnt (folders, excluding the root folder)
+	mdbRootFiles uint16 // drNmFls (files in the root folder)
+	mdbRootDirs  uint16 // drNmRtDirs (folders in the root folder)
+
 	extSize    int64
 	extExtents []extent
 	catSize    int64
@@ -433,8 +440,14 @@ func (v *Volume) parseClassicMDB(mdb []byte) error {
 		return fmt.Errorf("corrupt HFS volume name length %d", nl)
 	}
 	v.name = DecodeMacRoman(mdb[37 : 37+nl])
-	v.fileCount = be32(mdb[84:88])
-	v.dirCount = be32(mdb[88:92])
+	// Classic HFS MDB offsets: drNmFls at 12, drNmRtDirs at 82,
+	// drFilCnt at 84, drDirCnt at 88.
+	v.mdbRootFiles = be16(mdb[12:14])
+	v.mdbRootDirs = be16(mdb[82:84])
+	v.mdbFileCount = be32(mdb[84:88])
+	v.mdbDirCount = be32(mdb[88:92])
+	v.fileCount = v.mdbFileCount
+	v.dirCount = v.mdbDirCount
 	v.extSize = int64(be32(mdb[130:134]))
 	v.extExtents = parseExtents(mdb[134:146])
 	v.catSize = int64(be32(mdb[146:150]))
@@ -1052,7 +1065,26 @@ func (v *Volume) finalizeCatalog(items []catItem, dirs map[uint32]catItem) error
 	for i, e := range v.entries {
 		v.byCNID[e.CNID] = i
 	}
+	v.countFromCatalog()
 	return nil
+}
+
+// countFromCatalog sets the volume file and folder counts from the catalog,
+// which lists every file and folder actually present. drFilCnt is the number
+// of files on the volume and drDirCnt is the number of folders excluding the
+// root folder, so both match the catalog. The MDB fields are only a cached
+// total and are often left at zero by disk image tools, so the catalog wins.
+func (v *Volume) countFromCatalog() {
+	var files, dirs uint32
+	for _, e := range v.entries {
+		if e.IsDir {
+			dirs++
+		} else {
+			files++
+		}
+	}
+	v.fileCount = files
+	v.dirCount = dirs
 }
 
 // List returns all folders and files, sorted by path. The root folder is not included.
