@@ -2,11 +2,52 @@
 
 Build spec for the native **ResFork-iOS** (SwiftUI) and **ResFork-Android** (Kotlin + Jetpack Compose) companion apps. Both apps are thin clients of the ResFork HTTP API on the NAS. They do not parse forks, archives, or disk images themselves.
 
-This document is written against the ResFork **v0.3.0** server (`main` at `c8cf388`) plus the planned **v0.4.0** server additions: `POST /api/upload` and Bonjour/mDNS advertising of `_resfork._tcp.local.`.
+This document is written against the ResFork **v0.5.0** server. Upload (`POST /api/upload`) and Bonjour/mDNS advertising of `_resfork._tcp.local.` shipped in **v0.4.0**. **v0.5.0** adds URL fetch with on-the-fly Type/Creator and icon repair, Fix Icons, Finder flags and labels, BlueSCSI/ZuluSCSI image prep, and `snd ` / `TEXT` resource previews.
 
-Sections marked **v0.3.0** describe behavior that exists today. Sections marked **planned v0.4.0** describe the contract the server work is expected to ship. Until v0.4.0 lands, apps must treat upload and discovery as optional and fall back to manual host entry.
+Sections marked **v0.3.0** describe behavior that has existed since that release. Sections marked **v0.4.0** or **v0.5.0** describe endpoints that shipped in those releases. Apps should still fall back to manual host entry when discovery finds nothing, and should treat a missing route as an older server.
 
 There is no PWA and no web wrapper. Both apps are native.
+
+## Publisher, licensing, and store plan
+
+Locked-in plan for the native companion apps, published by **CraZyP Productions** / **CraZyP Industries LLC**. In prose, headings, and store copy, always write **ResFork** and **CraZyP**. Keep lowercase `resfork` only in CLI commands, binary names, code identifiers, repo slugs, and URLs. Do not use the registered-trademark symbol.
+
+### Publisher and identifiers
+
+- **Publisher:** **CraZyP Productions** / **CraZyP Industries LLC**, on both the Apple App Store and Google Play.
+- **Bundle ID / Package Name:** `com.crazypindustries.resfork` on iOS and Android.
+
+### Repos and licensing
+
+- The public MIT repo [`CraZyP-industries/resfork`](https://github.com/CraZyP-industries/resfork) holds the server, CLI, Web UI, Docker image, and RetroNAS module. Those stay 100% free and MIT open source forever.
+- The commercial native companions live in private repos `CraZyP-industries/resfork-ios` and `CraZyP-industries/resfork-android`. They talk to the public MIT server API. They do not parse forks, archives, or disk images themselves.
+- Separate from the MIT code license, the **ResFork** name, **CraZyP** branding, and official ResFork app icon artwork are reserved to **CraZyP Industries LLC**.
+
+### Pricing
+
+**Straight Paid Upfront — $7.99 one-time.** Family Sharing ON. Zero subscriptions, zero ads, and zero tracking.
+
+The pitch is simple: the Web UI is free and open source, and the native app is a one-time purchase.
+
+### Support and privacy
+
+- Support: `https://crazypproductions.com/resfork` and `support@crazypproductions.com`
+- Privacy: `https://crazypproductions.com/privacy`
+- App Privacy: **Data Not Collected**
+- iOS `Info.plist`: `NSLocalNetworkUsageDescription` and `NSBonjourServices`
+
+### Rollout and testing
+
+- Launch **US-first**. Exclude EU/EEA/UK until **CraZyP Industries LLC** formation completes.
+- Bundle an offline **Demo Mode** with a sample HFS+/`.dmg` and the offline Type/Creator catalog (18,984 entries, about 19k), so Apple and Google reviewers can test every screen without a live ResFork NAS on their LAN.
+- Before publishing, run the full automated unit tests and XCUITest on Paul's iMac iOS Simulator.
+
+### Store-listing guardrails
+
+- Market the apps strictly as a **self-hosted Classic Mac NAS, HFS/HFS+/`.dmg`, and resource-fork manager**.
+- Never market them as a third-party software or game downloader.
+- Do not name third-party archive sites in store metadata.
+- Keep mentions of voluntary quarterly server-hosting sponsorships on `https://crazypproductions.com/resfork` and GitHub, not in App Store or Google Play listings.
 
 ## 1. Shared server contract
 
@@ -50,7 +91,7 @@ Exceptions that still work in read-only mode:
 
 Apps should hide or disable write actions when `GET /api/status` returns `"read_only": true`.
 
-### 1.4 Bonjour / mDNS (planned v0.4.0)
+### 1.4 Bonjour / mDNS (v0.4.0)
 
 | Item | Value |
 |---|---|
@@ -63,14 +104,14 @@ TXT record keys (all values are UTF-8 strings):
 
 | Key | Meaning |
 |---|---|
-| `version` | Server version, for example `0.4.0` |
-| `api` | API contract level. `1` for the v0.4.0 contract in this document |
+| `version` | Server version, for example `0.5.0` |
+| `api` | API path prefix advertised by the server. The shipped value is `/api` |
 | `auth` | `true` if `/api/*` requires a token, otherwise `false` |
 | `readonly` | `true` if the server is in read-only mode, otherwise `false` |
 
 Clients must not trust TXT flags as authorization. After connecting, confirm with `GET /api/status`.
 
-If discovery finds nothing (guest Wi-Fi, multicast blocked, or a v0.3.0 server), the user enters host and port by hand. Default port `8480`.
+If discovery finds nothing (guest Wi-Fi, multicast blocked, or mDNS turned off with `--no-mdns`), the user enters host and port by hand. Default port `8480`.
 
 ### 1.5 Endpoint map
 
@@ -95,7 +136,12 @@ v0.3.0 does **not** have `/api/list` or `/api/typecreator`. Use the routes below
 | `/api/hfs/extract` | POST | v0.3.0 | Extract an image into a folder |
 | `/api/hfs/create` | POST | v0.3.0 | Pack a folder into a Classic HFS image |
 | `/api/rules` | GET, PUT | v0.3.0 | Read or replace custom Type/Creator rules |
-| `/api/upload` | POST | planned v0.4.0 | Upload a file from the phone into the drop folder |
+| `/api/upload` | POST | v0.4.0 | Upload a file from the phone into the drop folder |
+| `/api/set-flags` | POST | v0.5.0 | Set Finder label color and Finder flags |
+| `/api/fix-icons` | POST | v0.5.0 | Audit and repair icon flags on the share |
+| `/api/hfs/fix-icons` | POST | v0.5.0 | Repair icon flags inside a disk image and repack it |
+| `/api/hfs/bluescsi` | POST | v0.5.0 | Prepare a BlueSCSI / ZuluSCSI `.hda` or `.iso` |
+| `/api/fetch` | POST | v0.5.0 | Download a URL onto the share, with optional unpack and auto-fix |
 
 ### 1.6 `GET /healthz`
 
@@ -310,7 +356,7 @@ No resource fork:
 {"ok":true,"path":"Read Me","backend":"plain","has_resource_fork":false,"size":0,"count":0,"types":[],"resources":[],"icons":[]}
 ```
 
-With a resource fork, the response also includes `attributes`, `versions`, `strings`, `string_lists`, `bundles`, and `file_refs` when those resources exist.
+With a resource fork, the response also includes `attributes`, `versions`, `strings`, `string_lists`, `bundles`, `file_refs`, `sounds`, and `texts` when those resources exist.
 
 - `types`: `{"type":"ICN#","count":1}`
 - `resources`: `type`, `id`, `size`, `attributes`, optional `name`, optional `preview`
@@ -320,6 +366,8 @@ With a resource fork, the response also includes `attributes`, `versions`, `stri
 - `bundles` (`BNDL`): `id`, `owner`, `owner_id`, `types` (`type` plus `mappings` of `local_id` / `resource_id`), optional `file_types`
 - `file_refs` (`FREF`): `id`, `file_type`, `local_id`, optional `file_name`
 - `icons`: `type` (`ICN#`, `ics#`, `icl8`), `id`, `width`, `height`, `data_url`, optional `name`
+- `sounds` (`snd `, v0.5.0): `id`, `sample_rate`, `channels`, `bits_per_sample`, `duration_ms`, optional `name`, optional `wav_data_url`, optional `note`. `wav_data_url` is a WAV data URL (`data:audio/wav;base64,...`) for uncompressed Sound Manager Format 1 or 2 audio. Compressed or oversized sounds omit it and set `note`.
+- `texts` (`TEXT`, v0.5.0): `id`, `text` (MacRoman decoded to UTF-8, line endings normalized to LF), `length`, `truncated`, `has_styl`, optional `name`
 
 `data_url` is a PNG data URL (`data:image/png;base64,...`). Decode it locally and show it. Do not fetch it as a separate URL.
 
@@ -417,31 +465,114 @@ If no rules file is configured, PUT returns 400. PUT is blocked in read-only mod
 
 Mobile v1 does not need a rules editor. If added later, use these two calls.
 
-### 1.23 `POST /api/upload` (planned v0.4.0)
+### 1.23 `POST /api/upload` (v0.4.0)
 
-Not present in v0.3.0. A v0.3.0 server returns 404 or 405 for this path. Apps must detect that and tell the user the server needs v0.4.0.
+Shipped in v0.4.0. A v0.3.0 server returns 404 or 405 for this path. Apps must detect that and tell the user the server needs v0.4.0 or later.
 
-Planned request, matching the share-extension design:
+Request, matching the share-extension design:
 
 - Method: `POST`
 - Body: the raw file bytes (`Content-Type: application/octet-stream`)
 - Header `X-Filename`: the original file name, required. The server must reject names that contain `/`, `\`, or `..`, and must not write outside the drop folder.
 - Query `unpack=true`: optional. After the file is stored, run the same unpack used by `POST /api/unpack` when the file is a supported container or archive.
-- Query `path=`: optional destination folder relative to the root. When omitted, store in the watch directory (`watch_dir`) if one is configured, otherwise in the share root.
+- Query `dir=`: optional destination folder relative to the root. When omitted, the file is stored in the share root.
 - Auth: same `Authorization: Bearer <token>` as other `/api/*` routes.
 - Read-only servers reject the upload with 403.
 
-Planned success response (shape to confirm against the v0.4.0 implementation before the apps ship):
+Success response:
 
 ```json
-{"ok":true,"path":"incoming/Game.sit","filename":"Game.sit","size":12345,"unpack":false}
+{"ok":true,"uploaded":"incoming/Game.sit","name":"Game.sit","size":12345}
 ```
 
-When `unpack=true` succeeds, include the unpack result under `result`, using the same object as `POST /api/unpack`.
+The stored path is `uploaded`, not `path`. When `unpack=true` succeeds, the unpack result is included under `unpack`.
 
-If the destination name already exists, return **409** unless a future `force` flag is added. Do not overwrite silently.
+If unpack fails after the file was stored, the server returns **422** with `ok: false`, the `uploaded` path, and an `error` string.
 
-Stream the body to disk. Do not require the phone to wrap the file as multipart unless the v0.4.0 implementation chooses multipart and documents it. Until that implementation lands, clients should send the raw body plus `X-Filename`.
+`force` applies to unpack, not to replacing an existing upload. An existing destination file is replaced. The server refuses to overwrite a symlink (**403**) and refuses a destination that is a directory (**400**).
+
+The body may be the raw file bytes with `X-Filename`, or `multipart/form-data` with a `file` part. Multipart may also send `dir`, `unpack`, `force`, `backend`, and `filename`.
+
+
+### 1.24 `POST /api/set-flags` (v0.5.0)
+
+Sets Classic Mac Finder label color and Finder flags on a live file or folder.
+
+Body fields, all optional except that at least one flag field is required:
+
+- `path`: file or folder under `--root`
+- `label`: `0`..`7`, or a label name
+- `has_bundle`, `has_custom_icon`, `invisible`, `stationery`, `inited`: booleans
+- `dry_run`: preview without writing
+- `backend`: optional storage backend
+
+Success includes `ok`, `path`, `finder_flags`, `label`, `label_name`, `has_bundle`, `has_custom_icon`, `invisible`, `stationery`, `inited`, `backend`, `sidecar_style`, and `dry_run`.
+
+In read-only mode, this call is allowed only when `dry_run` is true.
+
+### 1.25 `POST /api/fix-icons` (v0.5.0)
+
+Audits and repairs Classic Mac icon flags on the share: `BNDL` / `HasBundle`, `-16455` / `HasCustomIcon`, folder `Icon\r`, and stale `Desktop DB` / `Desktop DF`.
+
+Body: `{"path":"...","recursive":true,"dry_run":true,"strip_desktop_db":false,"backend":"xattr"}`.
+
+Success includes `ok`, `path`, `dry_run`, `strip_desktop_db`, `scanned`, `changed`, `deleted`, and `results`. Each result has `path`, `action`, and optional `is_dir`, `old_flags`, `new_flags`, `changes`, `backend`, and `reason`.
+
+In read-only mode, this call is allowed only when `dry_run` is true.
+
+### 1.26 `POST /api/hfs/fix-icons` (v0.5.0)
+
+Extracts an HFS, HFS+, UDIF, or NDIF disk image, repairs Finder icon flags, strips stale Desktop DB/DF, and repacks a clean Classic HFS image.
+
+Body: `{"path":"images/Games.dsk","out":"images/Games-fixed.dsk","format":"raw","size":"auto"}`.
+
+- `path` is the image under `--root`.
+- `out` defaults to `<image>-fixed.dsk`, or `<image>-fixed.dc42` when `format` is `dc42`.
+- `format`: `raw` (default) or `dc42`.
+- `size`: `auto` by default.
+
+Success includes `ok`, `input`, `output`, `out`, `volume_name`, `format`, `image_size`, `files`, `folders`, `scanned`, `changed`, `deleted`, and `results`.
+
+This writes a new image, so read-only mode rejects it with **403**.
+
+### 1.27 `POST /api/hfs/bluescsi` (v0.5.0)
+
+Prepares a canonically named BlueSCSI / ZuluSCSI image from a folder or an existing disk image: `HD<id>0_512_<Label>.hda` or `CD<id>0_2048_<Label>.iso`.
+
+Body: `{"src":"incoming/Game","out_dir":"images","id":1,"kind":"hd","label":"Game","size":"auto","strip_desktop":false,"backend":"auto"}`.
+
+- `src` is the folder or image. `path` is accepted as an alias.
+- `kind`: `hd` (default) or `cd`.
+- `id`: SCSI ID `0`..`6`. Default is `1` for `hd` and `3` for `cd`.
+- `out_dir` defaults to the parent of the source.
+- `label` and `name` are optional. `size` defaults to `auto`.
+- `backend`: `auto`, `xattr`, `appledouble`, `dotunderscore`, or `plain`.
+
+Success includes `ok`, `src`, `out`, `output`, `filename`, `kind`, `scsi_id`, `sector_size`, `label`, `source_type`, `source_container`, and `image_size`. Hard-disk images also include `volume_name`, allocation counts, `files`, `folders`, `data_bytes`, `resource_bytes`, and `strip_desktop`.
+
+This writes a new image, so read-only mode rejects it with **403**.
+
+### 1.28 `POST /api/fetch` (v0.5.0)
+
+Downloads a URL onto the share, with SSRF protection, a size cap, and an atomic write. Optional unpack and auto-fix repair missing Type/Creator codes and Finder icon flags as the file arrives.
+
+Body: `{"url":"https://example.com/Game.sit","dir":"incoming","filename":"Game.sit","unpack":true,"auto_fix":true,"force":false,"backend":"xattr"}`.
+
+- `url` is required. Only `http` and `https` are accepted.
+- `dir` is optional and must stay inside `--root`. When omitted, the file is stored in the share root.
+- `filename` is optional.
+- `unpack` unpacks a supported container or archive after download.
+- `auto_fix`, or `fix`, repairs missing Type/Creator codes and Finder icon flags after download and unpack.
+- `force` overwrites an existing destination file. Without it, an existing name returns **409**.
+- `backend`: `xattr`, `appledouble`, or `dotunderscore`.
+
+Private, loopback, and link-local addresses are refused with **403** unless the server was started with `--allow-private-fetch` or `allow_private_fetch: true`. A download larger than the size cap returns **413**. A remote failure returns **502**.
+
+Success includes `ok`, `url`, `final_url`, `fetched`, `name`, `size`, and `content_type`. When unpack runs, the result is under `unpack`. When auto-fix runs, `fix` has `scanned`, `fixed`, and optional `paths`, and `fixed` is also copied to the top level.
+
+If unpack fails after the download, the server returns **422** with `ok: false` and the fetched file details.
+
+This writes to the share, so read-only mode rejects it with **403**.
 
 ## 2. Native iOS companion (`ResFork-iOS`)
 
@@ -457,7 +588,7 @@ SwiftUI, iOS 17+. Plain HTTP to the LAN server. No PWA.
 
 Shared storage:
 
-- App Group, for example `group.com.crazyp.resfork`, holding the selected server host, port, and non-secret preferences in the group's `UserDefaults`.
+- App Group, for example `group.com.crazypindustries.resfork`, holding the selected server host, port, and non-secret preferences in the group's `UserDefaults`.
 - Keychain access group shared by the app and the extension, holding the auth token. Do not store the token in `UserDefaults`.
 
 Info.plist requirements:
@@ -490,15 +621,15 @@ Flow:
 2. Load the selected server and token from the App Group and Keychain.
 3. `POST /api/upload` with `Content-Type: application/octet-stream`, `X-Filename` set to the original name, and `Authorization: Bearer <token>` when a token is stored.
 4. Offer an **Unpack after upload** toggle that adds `unpack=true`.
-5. Show success with the returned `path`, or a clear error (401 token, 403 read-only, 409 name exists, or upload not supported on this server).
+5. Show success with the returned `uploaded` path, or a clear error (401 token, 403 read-only, or upload not supported on this server).
 
 Use a background `URLSession` only if large uploads need to continue after the extension closes. Otherwise a normal upload task is enough for the first release.
 
 ### 2.4 Screens
 
 1. **Servers.** Discovered `_resfork._tcp` services plus manual entries. Show version, auth, and read-only badges from TXT, then refresh from `/api/status`.
-2. **Share Browser & Inspector.** `GET /api/browse`. Tap a file for `GET /api/inspect`. Show data fork size, resource fork size, Type, Creator, Finder flags, backend, and `suggested` when present. Actions: set Type/Creator (`POST /api/set-tc`), preview and apply fix (`POST /api/fix-tc`), unpack (`POST /api/unpack`), download packed file (`GET /api/pack?path=&format=`). Resource section calls `GET /api/rsrc` and renders `icons[].data_url` PNG previews for `ICN#`, `ics#`, and `icl8`, plus `vers`, `STR `, `STR#`, `BNDL`, and `FREF` summaries.
-3. **HFS Disk Images.** Pick an image from the browser. `GET /api/hfs/ls?path=` shows volume info and entries. Extract with `POST /api/hfs/extract` (dry run first). Pack a folder with `POST /api/hfs/create`.
+2. **Share Browser & Inspector.** `GET /api/browse`. Tap a file for `GET /api/inspect`. Show data fork size, resource fork size, Type, Creator, Finder flags, backend, and `suggested` when present. Actions: set Type/Creator (`POST /api/set-tc`), preview and apply fix (`POST /api/fix-tc`), unpack (`POST /api/unpack`), download packed file (`GET /api/pack?path=&format=`). Resource section calls `GET /api/rsrc` and renders `icons[].data_url` PNG previews for `ICN#`, `ics#`, and `icl8`, plus `vers`, `STR `, `STR#`, `BNDL`, and `FREF` summaries. v0.5.0 also returns `sounds` (`snd `) with a playable `wav_data_url`, and `texts` (`TEXT`) decoded from MacRoman. The inspector can also call `POST /api/set-flags` and `POST /api/fix-icons`.
+3. **HFS Disk Images.** Pick an image from the browser. `GET /api/hfs/ls?path=` shows volume info and entries. Extract with `POST /api/hfs/extract` (dry run first). Pack a folder with `POST /api/hfs/create`. v0.5.0 can also repair icons inside an image with `POST /api/hfs/fix-icons` and prepare a BlueSCSI / ZuluSCSI image with `POST /api/hfs/bluescsi`.
 4. **Type/Creator Lookup.** `GET /api/lookup` with `q`, `type`, `creator`, `ext`, `group`, `ignore_case`, and `limit`. Show catalog fields and allow copying `TYPE/CREA`.
 5. **Upload / Watch Activity.** `GET /api/activity`, newest first, plus the result of uploads started from the app or the Share Extension.
 
@@ -563,9 +694,9 @@ Same read-only and 401 handling as iOS.
 
 ### Phase A — MVP
 
-- Server: ship `POST /api/upload` and `_resfork._tcp` with the four TXT keys.
+- Server: `POST /api/upload` and `_resfork._tcp` shipped in v0.4.0. v0.5.0 adds the fetch, icon, flags, BlueSCSI, and sound/text preview endpoints above.
 - iOS and Android: manual server entry, discovery, `/healthz`, `/api/status`, token prompt, share browser (`/api/browse`), inspector (`/api/inspect`), lookup (`/api/lookup`).
-- No share extension yet. Upload can be added inside the app once the endpoint exists.
+- No share extension yet. In-app upload can use `POST /api/upload`, which shipped in v0.4.0.
 
 ### Phase B — Share extensions
 
@@ -581,9 +712,11 @@ Same read-only and 401 handling as iOS.
 
 ### Phase D — Release
 
-- Confirm the upload response shape against the merged v0.4.0 server.
+- Confirm the upload response shape against the shipped v0.4.0+ server (`uploaded`, not `path`).
 - Test auth on, auth off, read-only, discovery blocked, and a v0.3.0 server that has no upload route.
-- TestFlight / Play internal testing. No PWA.
+- Include the offline Demo Mode so store reviewers can test every screen without a live NAS.
+- Run full automated unit tests and XCUITest on Paul's iMac iOS Simulator before publishing.
+- TestFlight / Play internal testing, US-first. No PWA.
 
 ## 5. Client rules
 
