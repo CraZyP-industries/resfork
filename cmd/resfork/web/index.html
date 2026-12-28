@@ -49,11 +49,17 @@ label { margin-right:10px; }
 .scroll { overflow-x:auto; }
 pre { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; font-size:13px; }
 .lvl-error { color:var(--err); } .lvl-warn { color:var(--warn); }
+.pill-warn { background:rgba(168,101,26,.14); color:var(--warn); border-color:var(--warn); font-weight:600; }
+.icon-grid { display:flex; flex-wrap:wrap; gap:10px; margin:8px 0 12px; }
+.icon-tile { display:flex; flex-direction:column; align-items:center; gap:4px; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:var(--bg); min-width:86px; }
+.mac-icon { image-rendering:pixelated; display:block; }
+.rsrc-meta { margin:6px 0 10px; font-size:13px; }
+.rsrc-meta div { margin:3px 0; }
 </style>
 </head>
 <body>
 <header>
-  <h1>ResFork</h1><span class="sub">Classic Mac files, resource forks &amp; Type/Creator</span>
+  <h1>ResFork</h1><span class="sub">Classic Mac files, resource forks &amp; Type/Creator</span><span id="roBadge" class="pill pill-warn" hidden>Read-Only Mode</span>
   <nav>
     <button data-tab="dash" class="active">Dashboard</button>
     <button data-tab="browse">Share Browser</button>
@@ -61,10 +67,20 @@ pre { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; font-size:13p
     <button data-tab="migrate">Migrate</button>
     <button data-tab="lookup">Lookup</button>
     <button data-tab="hfs">HFS Images</button>
+    <button data-tab="rules">Rules</button>
+    <button id="authOut" type="button" hidden>Sign out</button>
   </nav>
 </header>
 <main>
   <div id="msg" class="msg"></div>
+  <div id="authCard" class="card" hidden>
+    <h2>Authentication required</h2>
+    <p class="muted">This ResFork server requires an auth token to access the API.</p>
+    <form class="row" id="authForm" autocomplete="off">
+      <label>Token <input type="password" id="authInput" style="width:20em;font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)" placeholder="Enter auth token"></label>
+      <button class="act" type="submit">Sign in</button>
+    </form>
+  </div>
 
   <section id="tab-dash">
     <div class="grid" id="status"></div>
@@ -172,32 +188,230 @@ pre { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; font-size:13p
       <div id="hfsExtractOut"></div>
     </div>
   </section>
+  <section id="tab-rules" hidden>
+    <div class="card">
+      <h2>Custom Type/Creator Rules</h2>
+      <p id="rulesMeta" class="muted">Loading rules…</p>
+      <div id="rulesMsg" class="msg"></div>
+      <div class="scroll" id="rulesTableWrap"></div>
+      <div class="row" style="margin-top:12px">
+        <button class="act" id="rulesSave" disabled>Save Rules</button>
+        <button class="sec" id="rulesReload">Reload</button>
+      </div>
+    </div>
+    <div class="card">
+      <h2 id="ruleFormTitle">Add custom rule</h2>
+      <form id="ruleForm" autocomplete="off">
+        <div class="row">
+          <label>Name <input type="text" id="rlName" placeholder="My Format" style="width:14em"></label>
+          <label>Type <input type="text" id="rlType" maxlength="4" placeholder="TEXT" style="width:5em" class="mono" required></label>
+          <label>Creator <input type="text" id="rlCreator" maxlength="4" placeholder="ttxt" style="width:5em" class="mono" required></label>
+        </div>
+        <div class="row">
+          <label>Extensions <input type="text" id="rlExt" placeholder=".foo, .bar" style="width:14em" class="mono"></label>
+          <label>Magic (ASCII) <input type="text" id="rlMagic" placeholder="SIT!" style="width:10em" class="mono"></label>
+          <label>Magic Hex <input type="text" id="rlHex" placeholder="53495421" style="width:12em" class="mono"></label>
+          <label>Offset <input type="text" id="rlOffset" value="0" style="width:5em" class="mono"></label>
+        </div>
+        <div class="row">
+          <button class="act" type="submit" id="ruleAddBtn">Add rule</button>
+          <button class="sec" type="button" id="ruleCancelBtn" hidden>Cancel edit</button>
+        </div>
+      </form>
+    </div>
+  </section>
 </main>
 <script>
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 let curDir = "";
 let selected = null;
+let isReadOnly = false;
+let authToken = sessionStorage.getItem("resfork_token") || "";
+if (authToken) $("#authOut").hidden = false;
 
 function showMsg(text, ok) { const m = $("#msg"); m.textContent = text; m.className = "msg show " + (ok ? "ok" : "err"); if (ok) setTimeout(() => m.className = "msg", 4000); }
 async function api(url, opts) {
-  const r = await fetch(url, opts);
+  const o = Object.assign({}, opts || {});
+  const hdrs = new Headers(o.headers || {});
+  if (authToken) hdrs.set("Authorization", "Bearer " + authToken);
+  o.headers = hdrs;
+  const r = await fetch(url, o);
+  if (r.status === 401) {
+    $("#authCard").hidden = false;
+    $("#authInput").focus();
+    throw new Error("Authentication required");
+  }
   const ct = r.headers.get("content-type") || "";
   const body = ct.includes("json") ? await r.json() : await r.text();
   if (!r.ok) throw new Error((body && body.error) || ("HTTP " + r.status));
+  $("#authCard").hidden = true;
   return body;
 }
+const put = (url, data) => api(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data || {}) });
 const post = (url, data) => api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data || {}) });
 const fmtSize = (n) => n >= 1048576 ? (n/1048576).toFixed(1) + " MB" : n >= 1024 ? (n/1024).toFixed(1) + " KB" : n + " B";
 const tc = (e) => e.has_finder_info ? esc(e.type || "") : '<span class="muted">—</span>';
 
 function showTab(name) {
-  document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x.dataset.tab === name));
-  ["dash","browse","audit","migrate","lookup","hfs"].forEach(t => $("#tab-" + t).hidden = t !== name);
+  document.querySelectorAll("nav button[data-tab]").forEach(x => x.classList.toggle("active", x.dataset.tab === name));
+  ["dash","browse","audit","migrate","lookup","hfs","rules"].forEach(t => $("#tab-" + t).hidden = t !== name);
   if (name === "browse") browse(curDir);
-  if (name === "lookup") runLookup(); // refresh so "Use in Inspector" reflects the current selection
+  if (name === "lookup") runLookup();
+  if (name === "rules") loadRules();
 }
-document.querySelectorAll("nav button").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+document.querySelectorAll("nav button[data-tab]").forEach(b => b.onclick = () => showTab(b.dataset.tab));
+$("#authForm").onsubmit = async (ev) => {
+  ev.preventDefault();
+  authToken = $("#authInput").value.trim();
+  if (authToken) { sessionStorage.setItem("resfork_token", authToken); $("#authOut").hidden = false; }
+  $("#authInput").value = "";
+  await // ---------- Resource Fork & Icons ----------
+async function loadRsrc(path) {
+  const box = $("#rsrcBox");
+  if (!box) return;
+  box.innerHTML = '<h2 style="margin-top:14px">Resources &amp; Icons</h2><p class="muted">Loading resource fork…</p>';
+  try {
+    const x = await api("/api/rsrc?path=" + encodeURIComponent(path));
+    if (!x.has_resource_fork) { box.innerHTML = ""; return; }
+    let h = '<h2 style="margin-top:14px">Resources &amp; Icons</h2>';
+    const pills = (x.types || []).map(t => '<span class="pill mono">' + esc(t.type) + ': ' + t.count + '</span>').join(" ");
+    h += '<p class="muted"><b>' + x.count + '</b> resource' + (x.count === 1 ? '' : 's') + ' (' + fmtSize(x.size) + ')</p><div class="row">' + pills + '</div>';
+    if (x.icons && x.icons.length) {
+      h += '<div class="icon-grid">' + x.icons.map(ic =>
+        '<div class="icon-tile"><img class="mac-icon" src="' + esc(ic.data_url) + '" width="' + (ic.width * 2) + '" height="' + (ic.height * 2) + '" alt="' + esc(ic.type + ' #' + ic.id) + '">' +
+        '<span class="mono" style="font-size:11px">' + esc(ic.type) + ' #' + ic.id + '</span>' +
+        (ic.name ? '<span class="muted" style="font-size:11px">' + esc(ic.name) + '</span>' : '') + '</div>'
+      ).join("") + '</div>';
+    }
+    const meta = [];
+    (x.versions || []).forEach(v => meta.push('<div><b>vers #' + v.id + ':</b> ' + esc(v.long || v.short || (v.major + "." + v.minor + "." + v.bugfix)) + ' <span class="muted">(' + esc(v.stage) + ')</span></div>'));
+    (x.bundles || []).forEach(b => meta.push('<div><b>BNDL #' + b.id + ':</b> owner <span class="mono">' + esc(b.owner) + '</span>' + (b.file_types && b.file_types.length ? ' — types: <span class="mono">' + esc(b.file_types.join(", ")) + '</span>' : '') + '</div>'));
+    if (meta.length) h += '<div class="rsrc-meta">' + meta.join("") + '</div>';
+    if (x.resources && x.resources.length) {
+      h += '<div class="scroll" style="max-height:260px;overflow-y:auto"><table><thead><tr><th>Type</th><th>ID</th><th>Name</th><th>Size</th><th>Preview</th></tr></thead><tbody>' +
+        x.resources.map(r => '<tr><td class="mono code">' + esc(r.type) + '</td><td class="mono">' + r.id + '</td><td>' + esc(r.name || "") + '</td><td>' + fmtSize(r.size) + '</td><td>' + esc(r.preview || "") + '</td></tr>').join("") +
+        '</tbody></table></div>';
+    }
+    box.innerHTML = h;
+  } catch (e) {
+    box.innerHTML = '<h2 style="margin-top:14px">Resources &amp; Icons</h2><p class="muted">Could not parse resource fork: ' + esc(e.message) + '</p>';
+  }
+}
+
+// ---------- Custom Rules Editor ----------
+let customRules = [];
+let rulesWritable = false;
+let editingRuleIdx = -1;
+function rulesMsg(text, ok) { const m = $("#rulesMsg"); m.textContent = text; m.className = text ? ("msg show " + (ok ? "ok" : "err")) : "msg"; }
+function renderRulesTable() {
+  const wrap = $("#rulesTableWrap");
+  if (!customRules.length) {
+    wrap.innerHTML = '<p class="muted">No custom rules yet. Add one below and press Save Rules.</p>';
+  } else {
+    wrap.innerHTML = '<table><thead><tr><th>Name</th><th>Type</th><th>Creator</th><th>Extensions</th><th>Magic / Hex</th><th>Offset</th><th>Actions</th></tr></thead><tbody>' +
+      customRules.map((r, i) => '<tr><td>' + esc(r.name || "") + '</td><td class="mono code">' + esc(r.type) + '</td><td class="mono code">' + esc(r.creator) + '</td>' +
+        '<td class="mono">' + esc((r.extensions || []).join(", ")) + '</td><td class="mono">' + esc(r.magic || (r.magic_hex ? "0x" + r.magic_hex : "")) + '</td>' +
+        '<td class="mono">' + (r.offset || 0) + '</td><td style="white-space:nowrap">' +
+        '<button type="button" class="mini" data-redit="' + i + '">Edit</button>' +
+        '<button type="button" class="mini" data-rdel="' + i + '"' + (isReadOnly ? ' disabled' : '') + '>Delete</button></td></tr>').join("") +
+      '</tbody></table>';
+    wrap.querySelectorAll("[data-redit]").forEach(b => b.onclick = () => startEditRule(+b.dataset.redit));
+    wrap.querySelectorAll("[data-rdel]").forEach(b => b.onclick = () => {
+      customRules.splice(+b.dataset.rdel, 1);
+      if (editingRuleIdx >= 0) cancelEditRule();
+      renderRulesTable();
+      $("#rulesSave").disabled = isReadOnly || !rulesWritable;
+    });
+  }
+  applyReadOnlyUI();
+}
+function startEditRule(i) {
+  const r = customRules[i];
+  if (!r) return;
+  editingRuleIdx = i;
+  $("#ruleFormTitle").textContent = "Edit rule #" + (i + 1);
+  $("#ruleAddBtn").textContent = "Update rule";
+  $("#ruleCancelBtn").hidden = false;
+  $("#rlName").value = r.name || "";
+  $("#rlType").value = r.type || "";
+  $("#rlCreator").value = r.creator || "";
+  $("#rlExt").value = (r.extensions || []).join(", ");
+  $("#rlMagic").value = r.magic || "";
+  $("#rlHex").value = r.magic_hex || "";
+  $("#rlOffset").value = String(r.offset || 0);
+}
+function cancelEditRule() {
+  editingRuleIdx = -1;
+  $("#ruleFormTitle").textContent = "Add custom rule";
+  $("#ruleAddBtn").textContent = "Add rule";
+  $("#ruleCancelBtn").hidden = true;
+  ["#rlName", "#rlType", "#rlCreator", "#rlExt", "#rlMagic", "#rlHex"].forEach(s => $(s).value = "");
+  $("#rlOffset").value = "0";
+}
+async function loadRules() {
+  rulesMsg("");
+  try {
+    const x = await api("/api/rules");
+    customRules = x.rules || [];
+    rulesWritable = !!x.writable;
+    $("#rulesMeta").innerHTML = 'Built-in rules: <b>' + x.builtin_count + '</b> &nbsp;|&nbsp; Custom rules file: <span class="mono">' +
+      esc(x.rules_file || "(not configured — start with --rules /etc/retronas/resfork/rules.json)") + '</span>';
+    $("#rulesSave").disabled = isReadOnly || !rulesWritable;
+    renderRulesTable();
+  } catch (e) { rulesMsg("Failed to load rules: " + e.message); }
+}
+$("#ruleCancelBtn").onclick = cancelEditRule;
+$("#rulesReload").onclick = loadRules;
+$("#ruleForm").onsubmit = (ev) => {
+  ev.preventDefault();
+  rulesMsg("");
+  const typ = $("#rlType").value;
+  const cre = $("#rlCreator").value;
+  if (typ.length !== 4 || cre.length !== 4) { rulesMsg("Type and Creator must be exactly 4 characters."); return; }
+  const exts = $("#rlExt").value.split(",").map(s => s.trim()).filter(Boolean).map(s => s.startsWith(".") ? s : "." + s);
+  const magic = $("#rlMagic").value;
+  const magicHex = $("#rlHex").value.trim();
+  const offset = parseInt($("#rlOffset").value || "0", 10) || 0;
+  if (!exts.length && !magic && !magicHex) { rulesMsg("Provide at least one extension, magic string, or magic hex."); return; }
+  const rule = { type: typ, creator: cre };
+  if ($("#rlName").value.trim()) rule.name = $("#rlName").value.trim();
+  if (exts.length) rule.extensions = exts;
+  if (magic) rule.magic = magic;
+  if (magicHex) rule.magic_hex = magicHex;
+  if (offset) rule.offset = offset;
+  if (editingRuleIdx >= 0) { customRules[editingRuleIdx] = rule; cancelEditRule(); }
+  else { customRules.push(rule); cancelEditRule(); }
+  renderRulesTable();
+  if (rulesWritable && !isReadOnly) $("#rulesSave").disabled = false;
+  rulesMsg("Rule staged. Press Save Rules to write to disk and reload.", true);
+};
+$("#rulesSave").onclick = async () => {
+  rulesMsg("");
+  try {
+    const x = await put("/api/rules", { rules: customRules });
+    customRules = x.rules || [];
+    renderRulesTable();
+    rulesMsg("Saved " + x.count + " custom rule(s) and reloaded matcher.", true);
+  } catch (e) { rulesMsg("Save failed: " + e.message); }
+};
+
+loadStatus(); loadActivity(); loadQuickAudit();
+};
+$("#authOut").onclick = () => {
+  authToken = "";
+  sessionStorage.removeItem("resfork_token");
+  $("#authOut").hidden = true;
+  loadStatus();
+};
+function applyReadOnlyUI() {
+  $("#roBadge").hidden = !isReadOnly;
+  ["#btnSet", "#btnFix", "#btnUnpack", "#btnPack", "#migApply", "#hfsExtract", "#ruleAddBtn"].forEach(sel => {
+    const el = $(sel);
+    if (el && isReadOnly) el.disabled = true;
+  });
+  if ($("#rulesSave") && (isReadOnly || !rulesWritable)) $("#rulesSave").disabled = true;
+}
 
 // ---------- Type/Creator Lookup ----------
 let lkRows = [];
@@ -263,7 +477,10 @@ async function loadStatus() {
   try {
     const s = await api("/api/status");
     const items = [["Status", s.status], ["Version", s.version], ["Backend", s.backend], ["Watched dir", s.watch_enabled ? s.watch_dir : "(disabled)"],
-      ["Share root", s.root], ["Auto fix-tc", s.auto_fix_tc ? "on" : "off"], ["Poll interval", s.poll_interval], ["Uptime", s.uptime], ["Listen", s.listen]];
+      ["Share root", s.root], ["Auto fix-tc", s.auto_fix_tc ? "on" : "off"], ["Poll interval", s.poll_interval], ["Uptime", s.uptime], ["Listen", s.listen],
+      ["Mode", s.read_only ? "Read-Only" : "Read/Write"], ["Auth", s.auth_enabled ? "Enabled" : "Off"]];
+    isReadOnly = !!s.read_only;
+    applyReadOnlyUI();
     $("#status").innerHTML = items.map(([k,v]) => '<div class="card"><div class="k">' + esc(k) + '</div><div class="v mono">' + esc(v) + '</div></div>').join("");
   } catch (e) { showMsg("Status failed: " + e.message); }
 }
@@ -326,7 +543,7 @@ async function inspect(path) {
       '<tr><th>Finder flags</th><td class="mono">' + esc(f.finder_flags) + '</td></tr>' +
       '<tr><th>Backend</th><td>' + esc(f.backend) + (f.format ? " / " + esc(f.format) : "") + '</td></tr>' +
       (f.sidecar ? '<tr><th>Sidecar</th><td class="mono">' + esc(f.sidecar) + '</td></tr>' : '') +
-      '</tbody></table>' + sug +
+      '</tbody></table>' + sug + '<div id="rsrcBox"></div>' +
       '<h2 style="margin-top:14px">Actions</h2>' +
       '<div class="row"><label>Type <input type="text" id="tcType" maxlength="4" value="' + esc(f.has_finder_info ? f.type : (r.suggested ? r.suggested.type : "")) + '"></label>' +
       '<label>Creator <input type="text" id="tcCreator" maxlength="4" value="' + esc(f.has_finder_info ? f.creator : (r.suggested ? r.suggested.creator : "")) + '"></label>' +
@@ -363,6 +580,22 @@ async function inspect(path) {
       try { const x = await post("/api/pack", { path }); showMsg("Packed to " + x.output, true); browse(curDir); }
       catch (e) { showMsg("pack failed: " + e.message); }
     };
+    $("#btnDownload").onclick = async (ev) => {
+      if (!authToken) return;
+      ev.preventDefault();
+      try {
+        const r = await fetch($("#btnDownload").href, { headers: { "Authorization": "Bearer " + authToken } });
+        if (!r.ok) throw new Error("HTTP " + r.status);
+        const blob = await r.blob();
+        const a = document.createElement("a");
+        a.href = URL.createObjectURL(blob);
+        a.download = (f.name || "file") + ".bin";
+        a.click();
+        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+      } catch (e) { showMsg("Download failed: " + e.message); }
+    };
+    applyReadOnlyUI();
+    if (f.resource_fork_size > 0) loadRsrc(path);
   } catch (e) { box.innerHTML = '<h2>File Inspector</h2><p class="msg show err">' + esc(e.message) + '</p>'; }
 }
 function fixHTML(x) {

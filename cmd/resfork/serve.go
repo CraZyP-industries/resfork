@@ -15,6 +15,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/CraZyP-industries/resfork/internal/typecreator"
 )
 
 const defaultConfigPath = "/etc/retronas/resfork/config.yaml"
@@ -29,6 +31,8 @@ func cmdServe(name string, args []string, stdout, stderr io.Writer) error {
 	autoFix := fs.Bool("auto-fix-tc", false, "run fix-tc on new and unpacked files in the watch directory")
 	rules := fs.String("rules", "", "custom Type/Creator rules JSON file")
 	poll := fs.Duration("poll-interval", 0, "watch polling interval (default 5s)")
+	readOnly := fs.Bool("read-only", false, "disable all mutating HTTP API operations and watch writes")
+	authToken := fs.String("auth-token", "", "require Bearer or Basic auth token on /api/* (or RESFORK_AUTH_TOKEN env)")
 	if _, err := parseFlags(fs, args); err != nil {
 		return err
 	}
@@ -43,6 +47,9 @@ func cmdServe(name string, args []string, stdout, stderr io.Writer) error {
 		if err := loadConfigFile(path, &cfg); err != nil {
 			return err
 		}
+	}
+	if envTok := os.Getenv("RESFORK_AUTH_TOKEN"); envTok != "" {
+		cfg.AuthToken = envTok
 	}
 	set := map[string]bool{}
 	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
@@ -66,6 +73,12 @@ func cmdServe(name string, args []string, stdout, stderr io.Writer) error {
 	}
 	if set["poll-interval"] {
 		cfg.PollInterval = *poll
+	}
+	if set["read-only"] {
+		cfg.ReadOnly = *readOnly
+	}
+	if set["auth-token"] {
+		cfg.AuthToken = *authToken
 	}
 	if err := validateServerConfig(&cfg); err != nil {
 		return err
@@ -122,6 +135,8 @@ type daemon struct {
 	opMu    sync.Mutex
 	started time.Time
 	root    string // resolved share root
+	detMu   sync.RWMutex
+	det     *typecreator.Detector
 }
 
 func newDaemon(cfg serverConfig, logger *slog.Logger) (*daemon, error) {
@@ -129,11 +144,22 @@ func newDaemon(cfg serverConfig, logger *slog.Logger) (*daemon, error) {
 	if err != nil {
 		return nil, err
 	}
-	d := &daemon{cfg: cfg, logger: logger, events: newEventLog(200, logger), started: time.Now(), root: rootReal}
+	det := typecreator.New()
+	if cfg.Rules != "" {
+		cr, err := typecreator.LoadRules(cfg.Rules)
+		if err != nil && !errors.Is(err, os.ErrNotExist) {
+			return nil, err
+		}
+		if len(cr) > 0 {
+			det.AddCustom(cr)
+		}
+	}
+	d := &daemon{cfg: cfg, logger: logger, events: newEventLog(200, logger), started: time.Now(), root: rootReal, det: det}
 	w, err := newWatcher(cfg, d.events, &d.opMu)
 	if err != nil {
 		return nil, err
 	}
+	w.setDetector(det)
 	d.watcher = w
 	return d, nil
 }
@@ -160,7 +186,7 @@ func (d *daemon) serve(ctx context.Context, ln net.Listener) error {
 	}()
 	d.logger.Info("resfork serve started", "version", version, "listen", ln.Addr().String(),
 		"root", d.cfg.Root, "watch", d.cfg.Watch, "backend", d.cfg.Backend,
-		"auto_fix_tc", d.cfg.AutoFixTC, "poll_interval", d.cfg.PollInterval.String())
+		"auto_fix_tc", d.cfg.AutoFixTC, "poll_interval", d.cfg.PollInterval.String(), "read_only", d.cfg.ReadOnly, "auth_enabled", d.cfg.AuthToken != "")
 	d.events.add("info", "start", d.cfg.Watch, "listening on "+ln.Addr().String())
 
 	errc := make(chan error, 1)

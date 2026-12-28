@@ -61,3 +61,9 @@ func DefaultRules() ([]Rule, error) {
 	})
 	return defaultRules, defaultErr
 }
+
+// ParseRules decodes and validates rules in the --rules JSON format
+// ({"rules": [...]} or a bare array).
+func ParseRules(b []byte, label string) ([]Rule, error) {
+	return parseRules(b, label)
+}

@@ -18,6 +18,8 @@ type serverConfig struct {
 	AutoFixTC    bool
 	Rules        string
 	PollInterval time.Duration
+	ReadOnly     bool
+	AuthToken    string
 }
 
 func defaultServerConfig() serverConfig {
@@ -123,6 +125,14 @@ func setConfigValue(cfg *serverConfig, key, val string) error {
 			return fmt.Errorf("poll_interval must be positive")
 		}
 		cfg.PollInterval = d
+	case "read_only", "readonly":
+		b, err := parseBool(val)
+		if err != nil {
+			return err
+		}
+		cfg.ReadOnly = b
+	case "auth_token", "token":
+		cfg.AuthToken = val
 	default:
 		return fmt.Errorf("unknown config key %q", key)
 	}
