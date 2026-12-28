@@ -122,7 +122,7 @@ func (d *daemon) handleHFSList(w http.ResponseWriter, r *http.Request) {
 		OK:   true,
 		Path: rel,
 		Volume: hfsVolumeJSON{
-			Image: rel, Container: info.Container, VolumeName: info.VolumeName,
+			Image: rel, Container: info.Container, Filesystem: info.Filesystem, VolumeName: info.VolumeName,
 			Created: timeStr(info.Created), Modified: timeStr(info.Modified),
 			AllocationBlockSize: info.AllocationBlockSize, AllocationBlocks: info.AllocationBlocks,
 			FreeBlocks: info.FreeBlocks, FileCount: info.FileCount, FolderCount: info.FolderCount,
@@ -261,5 +261,138 @@ func (d *daemon) handleHFSExtract(w http.ResponseWriter, r *http.Request) {
 		"backend": backend, "dry_run": dry, "volume": v.Info().VolumeName,
 		"files": nFiles, "dirs": nDirs, "file_count": nFiles, "dir_count": nDirs,
 		"entries": files,
+	})
+}
+
+// handleHFSCreate serves POST /api/hfs/create.
+// Body: {"src": "<relpath>", "out": "<optional relpath>", "name": "<optional>", "size": "auto|1440K|20M|...", "format": "raw|dc42", "backend": "auto|..."}
+func (d *daemon) handleHFSCreate(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", "POST")
+		apiError(w, http.StatusMethodNotAllowed, errors.New("method not allowed; use POST"))
+		return
+	}
+	p, err := readParams(r)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	srcReq := strings.TrimSpace(p.str("src"))
+	if srcReq == "" {
+		srcReq = strings.TrimSpace(p.str("path"))
+	}
+	if srcReq == "" {
+		apiError(w, http.StatusBadRequest, errors.New("missing source folder path"))
+		return
+	}
+	srcFull, err := d.resolve(srcReq)
+	if err != nil {
+		apiError(w, statusFor(err), err)
+		return
+	}
+	st, err := os.Stat(srcFull)
+	if err != nil {
+		apiError(w, statusFor(err), err)
+		return
+	}
+	if !st.IsDir() {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("%s is not a directory", d.relPath(srcFull)))
+		return
+	}
+
+	format := strings.ToLower(strings.TrimSpace(p.str("format")))
+	if format == "" {
+		format = hfs.FormatRaw
+	}
+	if format != hfs.FormatRaw && format != hfs.FormatDC42 {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("unknown format %q (want raw or dc42)", format))
+		return
+	}
+
+	backend := strings.TrimSpace(p.str("backend"))
+	switch backend {
+	case "":
+		backend = "auto"
+	case "auto", "xattr", "appledouble", "dotunderscore", "plain":
+	default:
+		apiError(w, http.StatusBadRequest, fmt.Errorf("unknown backend %q (want auto, xattr, appledouble, dotunderscore, or plain)", backend))
+		return
+	}
+
+	ext := ".dsk"
+	if format == hfs.FormatDC42 {
+		ext = ".dc42"
+	}
+	outReq := strings.TrimSpace(p.str("out"))
+	var outFull string
+	if outReq != "" {
+		outFull, err = d.resolve(outReq)
+		if err != nil {
+			apiError(w, statusFor(err), err)
+			return
+		}
+	} else {
+		if srcFull == d.root {
+			apiError(w, http.StatusBadRequest, errors.New("output image path is required when packing the share root"))
+			return
+		}
+		defOut := filepath.Clean(srcFull) + ext
+		outFull, err = d.resolve(d.relPath(defOut))
+		if err != nil {
+			apiError(w, statusFor(err), err)
+			return
+		}
+	}
+	if !within(d.root, outFull) {
+		apiError(w, http.StatusForbidden, errOutsideRoot)
+		return
+	}
+	if outFull == d.root {
+		apiError(w, http.StatusBadRequest, errors.New("output image path cannot be the share root"))
+		return
+	}
+	if outFull == srcFull || within(srcFull, outFull) {
+		apiError(w, http.StatusBadRequest, errors.New("output image cannot be inside the source folder"))
+		return
+	}
+	if ost, err := os.Stat(outFull); err == nil && ost.IsDir() {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("output %s exists and is a directory", d.relPath(outFull)))
+		return
+	}
+
+	d.opMu.Lock()
+	res, cerr := hfs.Create(srcFull, outFull, hfs.CreateOptions{
+		VolumeName: strings.TrimSpace(p.str("name")),
+		Size:       strings.TrimSpace(p.str("size")),
+		Format:     format,
+		Backend:    backend,
+	})
+	d.opMu.Unlock()
+	if cerr != nil {
+		apiError(w, http.StatusBadRequest, cerr)
+		return
+	}
+
+	srcRel := d.relPath(srcFull)
+	outRel := d.relPath(outFull)
+	if d.events != nil {
+		d.events.add("info", "hfs-create", outRel, fmt.Sprintf("packed %s (%d file(s), %d folder(s), %d bytes, %s)",
+			srcRel, res.Files, res.Folders, res.ImageSize, res.Format))
+	}
+	writeAPIJSON(w, http.StatusOK, map[string]any{
+		"ok":                    true,
+		"src":                   srcRel,
+		"out":                   outRel,
+		"output":                outRel,
+		"volume_name":           res.VolumeName,
+		"format":                res.Format,
+		"image_size":            res.ImageSize,
+		"allocation_block_size": res.AllocationBlockSize,
+		"allocation_blocks":     res.AllocationBlocks,
+		"free_blocks":           res.FreeBlocks,
+		"files":                 res.Files,
+		"folders":               res.Folders,
+		"data_bytes":            res.DataBytes,
+		"resource_bytes":        res.ResourceBytes,
 	})
 }

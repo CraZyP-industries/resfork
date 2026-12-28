@@ -150,7 +150,7 @@ pre { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; font-size:13p
   <section id="tab-hfs" hidden>
     <div class="card">
       <h2>HFS Disk Images</h2>
-      <p class="muted">Browse Classic Mac OS HFS disk images stored under the share root (raw HFS, Disk Copy 4.2 <code>.dc42</code>/<code>.img</code>, and Apple Partition Map disks). HFS+ images are not supported.</p>
+      <p class="muted">Browse Classic Mac OS HFS and Mac OS Extended (HFS+/HFSX) disk images stored under the share root (raw, Disk Copy 4.2 <code>.dc42</code>/<code>.img</code>, Apple Partition Map / <code>.toast</code>, and wrapped HFS+), or pack a folder into a Classic HFS image.</p>
       <form class="row" id="hfsForm" autocomplete="off">
         <label>Image path <input type="text" id="hfsPath" placeholder="images/disk.dsk" style="width:22em" class="mono" list="hfsImages"></label>
         <datalist id="hfsImages"></datalist>
@@ -170,6 +170,25 @@ pre { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; font-size:13p
       </div>
       <div class="row"><button class="sec" id="hfsPreview">Preview Extract (Dry Run)</button><button class="act" id="hfsExtract" disabled>Extract Image</button></div>
       <div id="hfsExtractOut"></div>
+    </div>
+    <div class="card" id="hfsCreateCard">
+      <h2>Pack Folder to HFS Image</h2>
+      <p class="muted">Create a Classic Mac OS Standard (HFS) disk image (<code>.dsk</code>/<code>.img</code> or Disk Copy 4.2 <code>.dc42</code>) from a folder under the share root, preserving data forks, resource forks, Type/Creator codes, and Finder flags.</p>
+      <form id="hfsCreateForm" autocomplete="off">
+        <div class="row">
+          <label>Source folder <input type="text" id="hfsCreateSrc" placeholder="folder/to/pack" style="width:20em" class="mono"></label>
+          <label>Output image <input type="text" id="hfsCreateOut" placeholder="(default: &lt;folder&gt;.dsk)" style="width:20em" class="mono"></label>
+        </div>
+        <div class="row">
+          <label>Volume name <input type="text" id="hfsCreateName" placeholder="(default: folder name)" style="width:16em" maxlength="27"></label>
+          <label>Size <select id="hfsCreateSize"><option value="auto">auto</option><option value="400K">400K (floppy)</option><option value="800K">800K (floppy)</option><option value="1440K">1440K (HD floppy)</option><option value="20M">20M (BlueSCSI)</option><option value="40M">40M (BlueSCSI)</option><option value="100M">100M (BlueSCSI)</option></select></label>
+          <label>Format <select id="hfsCreateFmt"><option value="raw">raw (.dsk / .img)</option><option value="dc42">Disk Copy 4.2 (.dc42)</option></select></label>
+          <label>Metadata <select id="hfsCreateBackend"><option value="auto">auto</option><option value="xattr">xattr</option><option value="appledouble">appledouble</option><option value="dotunderscore">dotunderscore</option><option value="plain">plain</option></select></label>
+          <button class="act" type="submit" id="hfsCreateBtn">Pack Folder to HFS Image</button>
+        </div>
+      </form>
+      <div id="hfsCreateMsg" class="msg"></div>
+      <div id="hfsCreateOutBox"></div>
     </div>
   </section>
 </main>
@@ -423,7 +442,7 @@ async function inspectHFS() {
     const x = await api("/api/hfs/ls?path=" + encodeURIComponent(path));
     hfsCurrent = x.path;
     const v = x.volume || {};
-    const items = [["Volume", v.volume_name], ["Container", v.container], ["Image", x.path], ["Created", v.created || "—"], ["Modified", v.modified || "—"],
+    const items = [["Volume", v.volume_name], ["Filesystem", v.filesystem || "hfs"], ["Container", v.container], ["Image", x.path], ["Created", v.created || "—"], ["Modified", v.modified || "—"],
       ["Block size", (v.allocation_block_size || 0) + " bytes"], ["Blocks", (v.allocation_blocks || 0) + " (" + (v.free_blocks || 0) + " free)"],
       ["Files", v.file_count], ["Folders", v.folder_count]];
     $("#hfsVol").innerHTML = '<div class="grid" style="margin:10px 0">' + items.map(([k, val]) => '<div><div class="k">' + esc(k) + '</div><div class="v mono">' + esc(val ?? "") + '</div></div>').join("") + '</div>';
@@ -504,6 +523,38 @@ $("#hfsPreview").onclick = () => runHFSExtract(true);
 $("#hfsExtract").onclick = () => { if (confirm("Extract " + hfsCurrent + " now?")) runHFSExtract(false); };
 $("#hfsOut").oninput = () => { $("#hfsExtract").disabled = true; };
 $("#hfsBackend").onchange = () => { $("#hfsExtract").disabled = true; };
+function hfsCreateMsg(text, ok) { const m = $("#hfsCreateMsg"); m.textContent = text; m.className = "msg show " + (ok ? "ok" : "err"); }
+async function runHFSCreate(ev) {
+  ev.preventDefault();
+  const src = $("#hfsCreateSrc").value.trim();
+  if (!src) { hfsCreateMsg("Enter a source folder under the share root."); return; }
+  const body = {
+    src,
+    size: $("#hfsCreateSize").value,
+    format: $("#hfsCreateFmt").value,
+    backend: $("#hfsCreateBackend").value,
+  };
+  const out = $("#hfsCreateOut").value.trim();
+  if (out) body.out = out;
+  const name = $("#hfsCreateName").value.trim();
+  if (name) body.name = name;
+  $("#hfsCreateBtn").disabled = true;
+  $("#hfsCreateOutBox").innerHTML = "";
+  try {
+    const x = await post("/api/hfs/create", body);
+    const createdPath = x.out || x.output || "";
+    hfsCreateMsg("Created " + createdPath + " (" + fmtSize(x.image_size) + ", " + x.files + " file(s), " + x.folders + " folder(s)).", true);
+    $("#hfsCreateOutBox").innerHTML = '<div class="row" style="margin-top:8px"><span class="mono">' + esc(createdPath) + '</span>' +
+      '<span class="pill">' + esc(x.volume_name) + '</span><span class="pill">' + esc(x.format) + '</span>' +
+      '<button type="button" class="sec mini" id="hfsInspectCreated">Inspect Created Image</button></div>';
+    $("#hfsInspectCreated").onclick = () => { $("#hfsPath").value = createdPath; inspectHFS(); };
+  } catch (e) {
+    hfsCreateMsg("Create failed: " + e.message);
+  } finally {
+    $("#hfsCreateBtn").disabled = false;
+  }
+}
+$("#hfsCreateForm").onsubmit = runHFSCreate;
 
 loadStatus(); loadActivity(); loadQuickAudit();
 setInterval(() => { loadStatus(); loadActivity(); }, 5000);

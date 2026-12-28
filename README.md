@@ -144,8 +144,9 @@ Paths are relative to `--root`. Anything that escapes the root, including throug
 | `/api/audit?path=&recursive=true` | GET/POST | Audit report |
 | `/api/migrate` | POST | `{"path":...,"dry_run":true,"cleanup":false,"from":"auto","to":"xattr"}` |
 | `/api/lookup?q=&type=&creator=&ext=&group=&ignore_case=&limit=` | GET | Search the Type/Creator catalog; returns `{"total_matches":...,"returned":...,"entries":[...]}`. `query` is an alias for `q`. `limit` defaults to 50 and is capped at 500 (`0` means 500). A bad `limit` returns 400, and any method other than GET returns 405. |
-| `/api/hfs/ls?path=` | GET | List a Classic HFS disk image under `--root`; returns `{"ok":true,"path":...,"volume":{...},"entries":[...]}` with the volume name, container format, dates, block size, file/folder counts, and every entry (`path`, `is_dir`, `type`, `creator`, `finder_flags`, `data_size`, `rsrc_size`). A missing file returns 404, a path outside `--root` (including through symlinks) returns 403, a non-HFS or HFS+ file returns 400, and any method other than GET returns 405. |
+| `/api/hfs/ls?path=` | GET | List a Classic HFS disk image under `--root`; returns `{"ok":true,"path":...,"volume":{...},"entries":[...]}` with the volume name, container format, dates, block size, file/folder counts, and every entry (`path`, `is_dir`, `type`, `creator`, `finder_flags`, `data_size`, `rsrc_size`). Supports Classic HFS, HFS+, and HFSX images (raw, Disk Copy 4.2, APM/`.toast`, and wrapped HFS+). A missing file returns 404, a path outside `--root` (including through symlinks) returns 403, a non-HFS or compressed NDIF/UDIF file returns 400, and any method other than GET returns 405. |
 | `/api/hfs/extract` | POST | `{"path":"...","out":"...","backend":"xattr\|appledouble\|dotunderscore","dry_run":true}`. `out` defaults to `<image>-extracted` beside the image; `backend` defaults to the server backend. Both `path` and `out` must stay inside `--root` (403 otherwise). Returns `{"ok":true,"path":...,"out":...,"backend":...,"dry_run":...,"files":N,"dirs":N,"entries":[...]}`. |
+| `/api/hfs/create` | POST | `{"src":"...","out":"...","name":"...","size":"auto\|400K\|800K\|1440K\|20M","format":"raw\|dc42","backend":"auto\|xattr\|appledouble\|dotunderscore\|plain"}`. Packs a folder under `--root` into a Classic HFS disk image. Both `src` and `out` must stay inside `--root` (403 otherwise). |
 
 ### RetroNAS
 
@@ -321,7 +322,7 @@ One extension maps to one typical Type/Creator pair, so the creator in a rule is
 - Disk Copy 4.2 images (`.dc42`, and `.img` files with the 84-byte Disk Copy header).
 - Apple Partition Map disks (driver descriptor `ER`, then the `Apple_HFS` partition).
 
-HFS+ and HFSX volumes, including HFS+ wrapped inside an HFS volume, are rejected with: `HFS+ volume detected; only Classic HFS (Mac OS Standard) is supported`.
+Classic HFS (`BD`), HFS+ (`H+`), and HFSX (`HX`) volumes are supported for reading and extraction—including HFS+-wrapped-in-HFS embedded volumes and 2048-byte-block `.toast` APM CD images. Compressed Disk Copy 6 NDIF/UDIF (`.dmg` `koly`) images return a clear error explaining how to convert them to raw first. Classic HFS images can also be created from a host directory with `resfork hfs create`.
 
 ```sh
 resfork hfs ls disk.img
@@ -346,7 +347,7 @@ The same listing and extraction are available in the web UI **HFS Images** tab a
 - Files are processed in memory (data forks up to 2 GiB).
 - Resource forks in xattrs are limited by the file system's xattr size (about 64 KiB on ext4). Larger forks fail with an error from the kernel; use a sidecar backend for those.
 - Only Linux stores the Netatalk xattrs. On other systems the sidecar backends still work.
-- HFS disk images are read-only: `hfs ls` and `hfs extract` do not modify the image. Only Classic HFS (Mac OS Standard) is supported, not HFS+.
+- `hfs ls` and `hfs extract` are read-only and support Classic HFS, HFS+, and HFSX; `hfs create` writes new Classic HFS (Mac OS Standard) images in raw or Disk Copy 4.2 format.
 
 ## Test
 
