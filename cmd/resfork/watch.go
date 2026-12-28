@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/CraZyP-industries/resfork/internal/archive"
 	"github.com/CraZyP-industries/resfork/internal/fork"
 	"github.com/CraZyP-industries/resfork/internal/typecreator"
 )
@@ -130,7 +131,7 @@ func (w *watcher) run(ctx context.Context) {
 
 func isContainerName(base string) bool {
 	lower := strings.ToLower(base)
-	for _, ext := range []string{".bin", ".hqx", ".as"} {
+	for _, ext := range []string{".bin", ".hqx", ".as", ".sit", ".sitx", ".sea", ".cpt"} {
 		if strings.HasSuffix(lower, ext) && len(base) > len(ext) {
 			return true
 		}
@@ -250,11 +251,72 @@ func (w *watcher) process(path string) {
 	switch {
 	case isSidecarPath(path):
 		w.processSidecar(path)
+	case w.isArchive(path):
+		w.processArchive(path)
 	case isContainerName(path) || w.contentIsContainer(path):
 		w.processContainer(path)
 	default:
 		if w.cfg.AutoFixTC {
 			w.fixTC(path)
+		}
+	}
+}
+
+// isArchive reports whether path is a StuffIt or Compact Pro archive.
+func (w *watcher) isArchive(path string) bool {
+	if strings.HasPrefix(filepath.Base(path), ".") {
+		return false
+	}
+	_, ok := archive.Detect(path)
+	return ok
+}
+
+// processArchive unpacks a .sit/.sitx/.sea/.cpt archive next to itself.
+// If any top-level output already exists the archive is left alone, which
+// also stops re-unpacking on later scans (loop prevention).
+func (w *watcher) processArchive(path string) {
+	dir := filepath.Dir(path)
+	archiveUnar = w.cfg.Unar
+	preview, err := unpackArchive(path, "", dir, w.cfg.Backend, sidecarStyleFor(w.cfg.Backend), true, true, io.Discard, true)
+	if err != nil {
+		w.events.add("error", "unpack", path, err.Error())
+		return
+	}
+	tops := map[string]bool{}
+	for _, e := range preview.Entries {
+		top := e.Path
+		if i := strings.IndexByte(top, '/'); i >= 0 {
+			top = top[:i]
+		}
+		tops[top] = true
+	}
+	for top := range tops {
+		if _, err := os.Lstat(filepath.Join(dir, top)); err == nil {
+			w.events.add("info", "skip", path, "output "+top+" already exists")
+			return
+		}
+	}
+	res, err := unpackArchive(path, preview.Format, dir, w.cfg.Backend, sidecarStyleFor(w.cfg.Backend), false, false, io.Discard, true)
+	if err != nil {
+		w.events.add("error", "unpack", path, err.Error())
+		return
+	}
+	w.events.add("info", "unpack", path, fmt.Sprintf("-> %s (%s, %d file(s), %d folder(s))", dir, res.Format, res.Files, res.Folders))
+	if w.cfg.AutoFixTC {
+		for _, e := range res.Entries {
+			if e.IsDir {
+				continue
+			}
+			w.fixTC(e.Output)
+			w.markDone(e.Output)
+			w.markSidecarsDone(e.Output)
+		}
+	}
+	for _, e := range res.Entries {
+		// Remember plain outputs so they are not re-examined as arrivals,
+		// but leave nested archives eligible for unpacking.
+		if _, ok := archive.Detect(e.Output); !ok && !isContainerName(e.Output) {
+			w.markDone(e.Output)
 		}
 	}
 }
@@ -363,6 +425,14 @@ func (w *watcher) processSidecar(path string) {
 		}
 	}
 	if err := fork.StoreMeta(target, be, style, m); err != nil {
+		if be == fork.BackendXattr && archive.IsXattrTooBig(err) {
+			// The resource fork does not fit in an xattr on this filesystem
+			// (ext4 caps one value at 4 KiB). Leave the sidecar in place; it
+			// still carries the fork.
+			w.events.add("info", "skip", path, "resource fork too large for xattr; keeping AppleDouble sidecar for "+filepath.Base(target))
+			w.markDone(path)
+			return
+		}
 		w.events.add("error", "merge", path, err.Error())
 		return
 	}

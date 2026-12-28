@@ -6,7 +6,13 @@ COPY . .
 ARG VERSION=0.2.0
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/resfork ./cmd/resfork
 
-FROM scratch
+# Runtime image: debian-slim (not scratch) so the "unar" tool can be installed.
+# unar (The Unarchiver) is used to unpack StuffIt (.sit/.sitx/.sea) and
+# Compact Pro (.cpt) archives.
+FROM debian:bookworm-slim
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends unar \
+ && rm -rf /var/lib/apt/lists/*
 COPY --from=build /out/resfork /usr/local/bin/resfork
 # Share data is mounted at /data. The web UI and daemon listen on 8480.
 WORKDIR /data
