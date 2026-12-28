@@ -685,3 +685,88 @@ func TestExtractDryRun(t *testing.T) {
 		t.Fatal("dry run created output")
 	}
 }
+
+// setMDBCounts writes the Master Directory Block count fields of a raw image.
+func setMDBCounts(img []byte, rootFiles, rootDirs uint16, files, dirs uint32) {
+	mdb := img[mdbOffset : mdbOffset+sectorSize]
+	binary.BigEndian.PutUint16(mdb[12:14], rootFiles)
+	binary.BigEndian.PutUint16(mdb[82:84], rootDirs)
+	binary.BigEndian.PutUint32(mdb[84:88], files)
+	binary.BigEndian.PutUint32(mdb[88:92], dirs)
+}
+
+func TestVolumeCountsFromCatalog(t *testing.T) {
+	// sampleNodes: 6 files (Read Me, Letter, Café, Big Frag, a/b, ..) and
+	// 2 folders (Apps, Apps/Docs). The root folder is not counted.
+	const wantFiles, wantDirs = 6, 2
+	raw := buildImage("Synth Vol", sampleNodes())
+	for _, tc := range []struct {
+		name      string
+		img       []byte
+		container string
+	}{
+		{"raw", raw, ContainerRaw},
+		{"diskcopy42", wrapDiskCopy(raw), ContainerDiskCopy},
+		{"apm", wrapAPM(raw), ContainerAPM},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			v := openBytes(t, tc.img)
+			info := v.Info()
+			if info.Container != tc.container {
+				t.Errorf("container = %q, want %q", info.Container, tc.container)
+			}
+			// The synthetic builder leaves the MDB count fields at zero.
+			if v.mdbFileCount != 0 || v.mdbDirCount != 0 {
+				t.Errorf("synthetic MDB counts = %d/%d, want 0/0", v.mdbFileCount, v.mdbDirCount)
+			}
+			if info.FileCount != wantFiles || info.FolderCount != wantDirs {
+				t.Errorf("counts = files %d folders %d, want %d/%d", info.FileCount, info.FolderCount, wantFiles, wantDirs)
+			}
+			var files, dirs uint32
+			for _, e := range v.List() {
+				if e.IsDir {
+					dirs++
+				} else {
+					files++
+				}
+			}
+			if info.FileCount != files || info.FolderCount != dirs {
+				t.Errorf("counts %d/%d do not match listing %d/%d", info.FileCount, info.FolderCount, files, dirs)
+			}
+		})
+	}
+}
+
+func TestVolumeCountsMDBFieldsParsed(t *testing.T) {
+	// A volume whose MDB records the totals, as Mac OS writes them.
+	img := buildImage("Synth Vol", sampleNodes())
+	setMDBCounts(img, 4, 1, 6, 2)
+	v := openBytes(t, img)
+	if v.mdbRootFiles != 4 || v.mdbRootDirs != 1 || v.mdbFileCount != 6 || v.mdbDirCount != 2 {
+		t.Errorf("MDB fields = root files %d root dirs %d files %d dirs %d, want 4/1/6/2",
+			v.mdbRootFiles, v.mdbRootDirs, v.mdbFileCount, v.mdbDirCount)
+	}
+	if info := v.Info(); info.FileCount != 6 || info.FolderCount != 2 {
+		t.Errorf("counts = %d/%d, want 6/2", info.FileCount, info.FolderCount)
+	}
+
+	// A stale MDB total must not override what the catalog lists.
+	stale := buildImage("Synth Vol", sampleNodes())
+	setMDBCounts(stale, 0, 0, 99, 77)
+	v = openBytes(t, stale)
+	if v.mdbFileCount != 99 || v.mdbDirCount != 77 {
+		t.Errorf("MDB fields = %d/%d, want 99/77", v.mdbFileCount, v.mdbDirCount)
+	}
+	if info := v.Info(); info.FileCount != 6 || info.FolderCount != 2 {
+		t.Errorf("stale MDB counts = %d/%d, want catalog 6/2", info.FileCount, info.FolderCount)
+	}
+}
+
+func TestVolumeCountsEmptyVolume(t *testing.T) {
+	img := buildImage("Synth Vol", nil)
+	setMDBCounts(img, 0, 0, 5, 3)
+	v := openBytes(t, img)
+	if info := v.Info(); info.FileCount != 0 || info.FolderCount != 0 {
+		t.Errorf("empty volume counts = %d/%d, want 0/0", info.FileCount, info.FolderCount)
+	}
+}
