@@ -93,7 +93,14 @@ pre { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; font-size:13p
   <section id="tab-browse" hidden>
     <div class="cols">
       <div class="card">
-        <div class="row crumb" id="crumbs"></div>
+        <div class="row" style="justify-content:space-between;align-items:center">
+          <div class="row crumb" id="crumbs" style="margin:0"></div>
+          <div class="row" style="margin:0">
+            <input type="file" id="uploadInput" hidden>
+            <label class="muted" style="font-size:12px"><input type="checkbox" id="uploadUnpack"> Auto-unpack</label>
+            <button class="act" type="button" id="btnUpload">Upload File</button>
+          </div>
+        </div>
         <div class="scroll"><table id="files"><thead><tr><th>Name</th><th>Data</th><th>Resource</th><th>Type</th><th>Creator</th><th>Backend</th></tr></thead><tbody></tbody></table></div>
       </div>
       <div class="card" id="inspector"><h2>File Inspector</h2><p class="muted">Select a file to inspect it.</p></div>
@@ -285,7 +292,34 @@ $("#authForm").onsubmit = async (ev) => {
   authToken = $("#authInput").value.trim();
   if (authToken) { sessionStorage.setItem("resfork_token", authToken); $("#authOut").hidden = false; }
   $("#authInput").value = "";
-  await loadStatus(); loadActivity(); loadQuickAudit();
+  await // ---------- File Upload ----------
+async function uploadFile(file) {
+  if (!file || isReadOnly) return;
+  const btn = $("#btnUpload");
+  btn.disabled = true;
+  btn.textContent = "Uploading…";
+  try {
+    const fd = new FormData();
+    fd.append("dir", curDir);
+    fd.append("unpack", $("#uploadUnpack").checked ? "true" : "false");
+    fd.append("file", file, file.name);
+    const x = await api("/api/upload", { method: "POST", body: fd });
+    const msg = x.unpack ? ("Uploaded " + x.uploaded + " & unpacked -> " + x.unpack.output) : ("Uploaded " + x.uploaded + " (" + fmtSize(x.size) + ")");
+    showMsg(msg, true);
+    browse(curDir);
+    loadActivity();
+  } catch (e) {
+    showMsg("Upload failed: " + e.message);
+  } finally {
+    btn.textContent = "Upload File";
+    btn.disabled = isReadOnly;
+    $("#uploadInput").value = "";
+  }
+}
+$("#btnUpload").onclick = () => { if (!isReadOnly) $("#uploadInput").click(); };
+$("#uploadInput").onchange = (ev) => { const f = ev.target.files && ev.target.files[0]; if (f) uploadFile(f); };
+
+loadStatus(); loadActivity(); loadQuickAudit();
 };
 $("#authOut").onclick = () => {
   authToken = "";
@@ -295,7 +329,7 @@ $("#authOut").onclick = () => {
 };
 function applyReadOnlyUI() {
   $("#roBadge").hidden = !isReadOnly;
-  ["#btnSet", "#btnFix", "#btnUnpack", "#btnPack", "#migApply", "#hfsExtract", "#hfsCreateBtn", "#ruleAddBtn"].forEach(sel => {
+  ["#btnSet", "#btnFix", "#btnUnpack", "#btnPack", "#btnUpload", "#uploadUnpack", "#migApply", "#hfsExtract", "#hfsCreateBtn", "#ruleAddBtn"].forEach(sel => {
     const el = $(sel);
     if (el && isReadOnly) el.disabled = true;
   });
