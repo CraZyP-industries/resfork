@@ -322,7 +322,7 @@ One extension maps to one typical Type/Creator pair, so the creator in a rule is
 - Disk Copy 4.2 images (`.dc42`, and `.img` files with the 84-byte Disk Copy header).
 - Apple Partition Map disks (driver descriptor `ER`, then the `Apple_HFS` partition).
 
-Classic HFS (`BD`), HFS+ (`H+`), and HFSX (`HX`) volumes are supported for reading and extraction—including HFS+-wrapped-in-HFS embedded volumes and 2048-byte-block `.toast` APM CD images. Compressed Disk Copy 6 NDIF/UDIF (`.dmg` `koly`) images return a clear error explaining how to convert them to raw first. Classic HFS images can also be created from a host directory with `resfork hfs create`.
+Classic HFS (`BD`), HFS+ (`H+`), and HFSX (`HX`) volumes are supported for reading and extraction—including raw, Disk Copy 4.2, APM / 2048-byte-block `.toast` CD images, HFS+-wrapped-in-HFS embedded volumes, compressed UDIF `.dmg` images (zero-fill, raw, ADC, zlib, and bzip2 in pure Go), and Disk Copy 6 NDIF images (raw, zero-fill, and ADC via their `bcem` resource fork). Newer proprietary codecs (LZFSE, LZMA, KenCode) or bare NDIF files missing their `bcem` resource fork return a clear error. Classic HFS images can also be created from a host directory with `resfork hfs create`.
 
 ```sh
 resfork hfs ls disk.img
