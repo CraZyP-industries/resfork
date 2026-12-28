@@ -20,6 +20,7 @@ type serverConfig struct {
 	PollInterval time.Duration
 	ReadOnly     bool
 	AuthToken    string
+	Unar         string // path or command name of unar for .sit/.sea/.cpt archives
 }
 
 func defaultServerConfig() serverConfig {
@@ -133,6 +134,8 @@ func setConfigValue(cfg *serverConfig, key, val string) error {
 		cfg.ReadOnly = b
 	case "auth_token", "token":
 		cfg.AuthToken = val
+	case "unar", "unar_path":
+		cfg.Unar = val
 	default:
 		return fmt.Errorf("unknown config key %q", key)
 	}

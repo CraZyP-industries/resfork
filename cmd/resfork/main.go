@@ -27,7 +27,7 @@ Commands:
   inspect   Show forks, Type/Creator, Finder flags, and storage backend
   set-tc    Set Type/Creator/Finder flags on live files
   fix-tc    Auto-detect and repair missing or broken Type/Creator codes
-  unpack    Unpack .bin, .hqx, .as, ._* or .AppleDouble files into live forked files
+  unpack    Unpack .bin, .hqx, .as, ._*, .AppleDouble, .sit, .sitx, .sea, or .cpt files
   pack      Pack live forked files into MacBinary III .bin files
   migrate   Move legacy .AppleDouble/ or ._* metadata into xattrs (or sidecars)
   audit     Scan a share for orphaned sidecars, missing codes, and corrupt metadata

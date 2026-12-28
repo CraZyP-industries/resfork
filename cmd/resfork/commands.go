@@ -9,6 +9,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/CraZyP-industries/resfork/internal/archive"
 	"github.com/CraZyP-industries/resfork/internal/codec"
 	"github.com/CraZyP-industries/resfork/internal/fork"
 	"github.com/CraZyP-industries/resfork/internal/typecreator"
@@ -408,6 +409,7 @@ func cmdUnpack(args []string, stdout, stderr io.Writer) error {
 	dry := fs.Bool("dry-run", false, "show what would be written")
 	force := fs.Bool("force", false, "overwrite existing output files")
 	asJSON := fs.Bool("json", false, "output JSON")
+	unarPath := fs.String("unar", "", "path to the unar tool used for .sit/.sitx/.sea/.cpt archives (default: unar in PATH)")
 	paths, err := parseFlags(fs, args)
 	if err != nil {
 		return err
@@ -415,6 +417,7 @@ func cmdUnpack(args []string, stdout, stderr io.Writer) error {
 	if len(paths) == 0 {
 		return errors.New("unpack needs at least one path")
 	}
+	archiveUnar = *unarPath
 	if *style != fork.StyleDotUnderscore && *style != fork.StyleAppleDouble {
 		return fmt.Errorf("bad --sidecar-style %q", *style)
 	}
@@ -451,10 +454,73 @@ type unpackResult struct {
 	Backend          string `json:"backend,omitempty"`
 	DryRun           bool   `json:"dry_run"`
 	Error            string `json:"error,omitempty"`
+	// Archive unpacks (.sit, .sitx, .sea, .cpt) list every extracted entry.
+	Files   int             `json:"files,omitempty"`
+	Folders int             `json:"folders,omitempty"`
+	Entries []archive.Entry `json:"entries,omitempty"`
+}
+
+// archiveUnar is the unar path from "unpack --unar" (empty: PATH / RESFORK_UNAR).
+var archiveUnar string
+
+// archiveUnarDefault is the unar path from the serve config ("unar: ...").
+var archiveUnarDefault string
+
+// unpackArchive extracts a StuffIt or Compact Pro archive into outDir.
+func unpackArchive(p, format, outDir, backend, style string, dry, force bool, stdout io.Writer, quiet bool) (unpackResult, error) {
+	res := unpackResult{Path: p, DryRun: dry, Format: format}
+	dir := outDir
+	if dir == "" {
+		dir = filepath.Dir(p)
+	}
+	res.Output = dir
+	unar := archiveUnar
+	if unar == "" {
+		unar = archiveUnarDefault
+	}
+	r, err := archive.Unpack(p, archive.Options{
+		OutDir: dir, Backend: backend, SidecarStyle: style,
+		DryRun: dry, Force: force, Unar: unar,
+	})
+	if err != nil {
+		return res, err
+	}
+	res.Format = r.Format
+	res.Files = r.Files
+	res.Folders = r.Folders
+	res.Entries = r.Entries
+	if dry {
+		res.Action = "would_unpack"
+	} else {
+		res.Action = "unpacked"
+	}
+	if quiet {
+		return res, nil
+	}
+	verb := "unpacked"
+	if dry {
+		verb = "would unpack"
+	}
+	fmt.Fprintf(stdout, "%s %s (%s) -> %s: %d file(s), %d folder(s)\n", verb, p, format, dir, r.Files, r.Folders)
+	for _, e := range r.Entries {
+		if e.IsDir {
+			fmt.Fprintf(stdout, "  %-13s %s/\n", e.Action, e.Path)
+			continue
+		}
+		tc := ""
+		if e.Type != "" || e.Creator != "" {
+			tc = fmt.Sprintf(", %s/%s", e.Type, e.Creator)
+		}
+		fmt.Fprintf(stdout, "  %-13s %s (data %d bytes, resource %d bytes%s)\n", e.Action, e.Path, e.DataForkSize, e.ResourceForkSize, tc)
+	}
+	return res, nil
 }
 
 func unpackOne(p, outDir, backend, style string, dry, force bool, stdout io.Writer, quiet bool) (unpackResult, error) {
 	res := unpackResult{Path: p, DryRun: dry}
+	if format, ok := archive.Detect(p); ok {
+		return unpackArchive(p, format, outDir, backend, style, dry, force, stdout, quiet)
+	}
 	f, name, err := decodeContainer(p)
 	if err != nil {
 		return res, err

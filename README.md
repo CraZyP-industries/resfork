@@ -21,7 +21,7 @@ go build -o resfork ./cmd/resfork
 ./resfork version
 ```
 
-Docker (static binary, scratch image):
+Docker (static binary plus the `unar` tool, debian-slim image):
 
 ```sh
 docker build -t resfork .
@@ -40,7 +40,7 @@ Mount the share read-write if you want the container to change files.
 | `resfork inspect [--json] [-r] <path...>` | Show data fork size, resource fork size, Type, Creator, Finder flags, and backend (`xattr`, `appledouble`, `macbinary`, `binhex`, `applesingle`, `plain`) |
 | `resfork set-tc --type XXXX --creator YYYY [--flags 0xNNNN] [--backend ...] [--dry-run] <path...>` | Set Type, Creator, and Finder flags on live files |
 | `resfork fix-tc [--dry-run] [--force] [--only-missing] [--rules file.json] [-r] <path...>` | Detect and repair missing Type/Creator codes |
-| `resfork unpack [--out dir] [--backend xattr\|appledouble\|dotunderscore] [--dry-run] [--force] <path...>` | Unpack `.bin`, `.hqx`, `.as`, `._*`, or `.AppleDouble/<name>` into live forked files |
+| `resfork unpack [--out dir] [--backend xattr\|appledouble\|dotunderscore] [--dry-run] [--force] [--unar path] <path...>` | Unpack `.bin`, `.hqx`, `.as`, `._*`, or `.AppleDouble/<name>` into live forked files, or extract StuffIt `.sit`/`.sitx`/`.sea` and Compact Pro `.cpt` archives |
 | `resfork pack [--out dir] [--format macbinary\|binhex\|applesingle] [--force] [-r] <path...>` | Pack live forked files into MacBinary III `.bin` (default) for FAT, HTTP, or Windows transfer |
 | `resfork migrate [--from auto\|appledouble\|dotunderscore] [--to xattr\|appledouble\|dotunderscore] [--cleanup] [--dry-run] [-r] <dir>` | Move legacy sidecar metadata into Netatalk 4 / vfs_fruit xattrs (or the other sidecar style) |
 | `resfork audit [--json] [-r] <dir>` | Report orphaned sidecars, missing Type/Creator, zero-byte resource forks, corrupt AppleDouble headers, duplicate metadata, and file name encoding issues |
@@ -53,6 +53,16 @@ Mount the share read-write if you want the container to change files.
 Every command accepts `--json` for machine-readable output (RetroNAS shell/dialog wrappers). Exit codes: `0` on success, `1` on an error, `2` for an unknown command.
 
 Flags may go before or after the paths.
+
+## StuffIt and Compact Pro archives
+
+`resfork unpack` also extracts Classic Mac archives: StuffIt (`.sit`, including StuffIt 5), StuffIt X (`.sitx`), StuffIt self-extracting archives (`.sea`), and Compact Pro (`.cpt`). Archives are recognised by magic bytes (`SIT!`, `StuffIt (c)1997-`, `StuffIt!`, or the Compact Pro header) or by extension.
+
+This uses the external `unar` tool from The Unarchiver. Install it with `apt install unar` or `brew install unar`, or point ResFork at it with `unpack --unar /path/to/unar`, the `RESFORK_UNAR` environment variable, or `unar: /path/to/unar` in the serve config file. Without `unar`, archive unpacking fails with a clear error; everything else keeps working. The Docker image includes `unar`.
+
+Extracted files are written into `--out` (default: the archive's folder). Resource forks and Finder info (Type, Creator, Finder flags) come from the AppleDouble `._*` files that `unar -forks hidden` writes, and are stored in the chosen backend. Modification dates are kept. Resource-fork-only files (such as some images) become empty data files with their resource fork attached. Paths that would escape the output folder, symlinks, and writes through existing symlinks are refused. If `--backend xattr` is used but a resource fork is too large for an extended attribute on that file system (ext4 limits one attribute to 4 KiB), that file's metadata is kept in a `._*` AppleDouble sidecar instead.
+
+`--dry-run` lists what would be extracted, and `--json` adds `files`, `folders`, and an `entries` list to the result. The web UI unpack action handles these archives too.
 
 ## Watch daemon and web UI (`serve` / `watch`)
 
@@ -99,6 +109,7 @@ The daemon logs structured key=value lines to stdout (journald-friendly), handle
 - The watch folder is scanned every `--poll-interval`.
 - A file is only handled once its size and modification time are unchanged between two scans, so a file that is still being copied is not unpacked mid-transfer. Temporary names (`.resfork-*`, `*.part`, `*.partial`, `*.tmp`) are ignored.
 - `.bin`, `.hqx`, `.as` containers, `._*` sidecars without a data file, and files inside `.AppleDouble/` are unpacked into the configured backend next to the container. If the output file already exists it is left alone.
+- StuffIt `.sit`/`.sitx`/`.sea` and Compact Pro `.cpt` archives (detected by magic bytes or extension) are extracted next to the archive with `unar`. If any top-level output already exists, the archive is skipped, so it is not unpacked again on later scans.
 - An AppleDouble pair (`._name` + `name`, or `.AppleDouble/name` + `name`) has its Finder info and resource fork merged into `name` using the configured backend.
 - With `--auto-fix-tc`, missing Type/Creator codes are filled on new and unpacked files.
 - Each file version (path + size + mtime) is handled once, and files the daemon writes itself are marked as done, so it never loops.
@@ -133,8 +144,9 @@ Paths are relative to `--root`. Anything that escapes the root, including throug
 | `/api/audit?path=&recursive=true` | GET/POST | Audit report |
 | `/api/migrate` | POST | `{"path":...,"dry_run":true,"cleanup":false,"from":"auto","to":"xattr"}` |
 | `/api/lookup?q=&type=&creator=&ext=&group=&ignore_case=&limit=` | GET | Search the Type/Creator catalog; returns `{"total_matches":...,"returned":...,"entries":[...]}`. `query` is an alias for `q`. `limit` defaults to 50 and is capped at 500 (`0` means 500). A bad `limit` returns 400, and any method other than GET returns 405. |
-| `/api/hfs/ls?path=` | GET | List a Classic HFS disk image under `--root`; returns `{"ok":true,"path":...,"volume":{...},"entries":[...]}` with the volume name, container format, dates, block size, file/folder counts, and every entry (`path`, `is_dir`, `type`, `creator`, `finder_flags`, `data_size`, `rsrc_size`). A missing file returns 404, a path outside `--root` (including through symlinks) returns 403, a non-HFS or HFS+ file returns 400, and any method other than GET returns 405. |
+| `/api/hfs/ls?path=` | GET | List a Classic HFS disk image under `--root`; returns `{"ok":true,"path":...,"volume":{...},"entries":[...]}` with the volume name, container format, dates, block size, file/folder counts, and every entry (`path`, `is_dir`, `type`, `creator`, `finder_flags`, `data_size`, `rsrc_size`). Supports Classic HFS, HFS+, and HFSX images (raw, Disk Copy 4.2, APM/`.toast`, and wrapped HFS+). A missing file returns 404, a path outside `--root` (including through symlinks) returns 403, a non-HFS or compressed NDIF/UDIF file returns 400, and any method other than GET returns 405. |
 | `/api/hfs/extract` | POST | `{"path":"...","out":"...","backend":"xattr\|appledouble\|dotunderscore","dry_run":true}`. `out` defaults to `<image>-extracted` beside the image; `backend` defaults to the server backend. Both `path` and `out` must stay inside `--root` (403 otherwise). Returns `{"ok":true,"path":...,"out":...,"backend":...,"dry_run":...,"files":N,"dirs":N,"entries":[...]}`. |
+| `/api/hfs/create` | POST | `{"src":"...","out":"...","name":"...","size":"auto\|400K\|800K\|1440K\|20M","format":"raw\|dc42","backend":"auto\|xattr\|appledouble\|dotunderscore\|plain"}`. Packs a folder under `--root` into a Classic HFS disk image. Both `src` and `out` must stay inside `--root` (403 otherwise). |
 
 ### RetroNAS
 
@@ -310,7 +322,7 @@ One extension maps to one typical Type/Creator pair, so the creator in a rule is
 - Disk Copy 4.2 images (`.dc42`, and `.img` files with the 84-byte Disk Copy header).
 - Apple Partition Map disks (driver descriptor `ER`, then the `Apple_HFS` partition).
 
-HFS+ and HFSX volumes, including HFS+ wrapped inside an HFS volume, are rejected with: `HFS+ volume detected; only Classic HFS (Mac OS Standard) is supported`.
+Classic HFS (`BD`), HFS+ (`H+`), and HFSX (`HX`) volumes are supported for reading and extraction—including HFS+-wrapped-in-HFS embedded volumes and 2048-byte-block `.toast` APM CD images. Compressed Disk Copy 6 NDIF/UDIF (`.dmg` `koly`) images return a clear error explaining how to convert them to raw first. Classic HFS images can also be created from a host directory with `resfork hfs create`.
 
 ```sh
 resfork hfs ls disk.img
@@ -335,7 +347,7 @@ The same listing and extraction are available in the web UI **HFS Images** tab a
 - Files are processed in memory (data forks up to 2 GiB).
 - Resource forks in xattrs are limited by the file system's xattr size (about 64 KiB on ext4). Larger forks fail with an error from the kernel; use a sidecar backend for those.
 - Only Linux stores the Netatalk xattrs. On other systems the sidecar backends still work.
-- HFS disk images are read-only: `hfs ls` and `hfs extract` do not modify the image. Only Classic HFS (Mac OS Standard) is supported, not HFS+.
+- `hfs ls` and `hfs extract` are read-only and support Classic HFS, HFS+, and HFSX; `hfs create` writes new Classic HFS (Mac OS Standard) images in raw or Disk Copy 4.2 format.
 
 ## Test
 

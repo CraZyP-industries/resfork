@@ -33,6 +33,7 @@ func cmdServe(name string, args []string, stdout, stderr io.Writer) error {
 	poll := fs.Duration("poll-interval", 0, "watch polling interval (default 5s)")
 	readOnly := fs.Bool("read-only", false, "disable all mutating HTTP API operations and watch writes")
 	authToken := fs.String("auth-token", "", "require Bearer or Basic auth token on /api/* (or RESFORK_AUTH_TOKEN env)")
+	unarPath := fs.String("unar", "", "path to the unar tool used for .sit/.sitx/.sea/.cpt archives (default: unar in PATH)")
 	if _, err := parseFlags(fs, args); err != nil {
 		return err
 	}
@@ -80,6 +81,10 @@ func cmdServe(name string, args []string, stdout, stderr io.Writer) error {
 	if set["auth-token"] {
 		cfg.AuthToken = *authToken
 	}
+	if set["unar"] {
+		cfg.Unar = *unarPath
+	}
+	archiveUnarDefault = cfg.Unar
 	if err := validateServerConfig(&cfg); err != nil {
 		return err
 	}

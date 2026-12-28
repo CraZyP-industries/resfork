@@ -13,21 +13,25 @@ import (
 const hfsUsage = `Usage:
   resfork hfs ls [--json] <image>
   resfork hfs extract [--out <dir>] [--backend xattr|appledouble|dotunderscore] [--dry-run] [--json] <image>
+  resfork hfs create [--name <volname>] [--size auto|400K|800K|1440K|20M|...] [--format raw|dc42] [--backend auto|xattr|appledouble|dotunderscore|plain] [--json] <src-dir> <out-image>
 
-Reads Classic Mac OS Standard (HFS) disk images: raw images, Disk Copy 4.2
-(.dc42 / .img), and Apple Partition Map disks. HFS+ images are rejected.
+Reads Classic Mac OS Standard (HFS) and Mac OS Extended (HFS+/HFSX) disk images
+(raw images, Disk Copy 4.2 .dc42/.img, Apple Partition Map / .toast CD images,
+and HFS+-wrapped volumes) and creates Classic HFS disk images (.dsk/.img/.dc42).
 `
 
 func cmdHFS(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, hfsUsage)
-		return errors.New("hfs needs a subcommand: ls or extract")
+		return errors.New("hfs needs a subcommand: ls, extract, or create")
 	}
 	switch args[0] {
 	case "ls", "list":
 		return cmdHFSList(args[1:], stdout, stderr)
 	case "extract":
 		return cmdHFSExtract(args[1:], stdout, stderr)
+	case "create", "pack":
+		return cmdHFSCreate(args[1:], stdout, stderr)
 	case "-h", "--help", "help":
 		fmt.Fprint(stdout, hfsUsage)
 		return nil
@@ -54,12 +58,13 @@ type hfsEntryJSON struct {
 type hfsVolumeJSON struct {
 	Image               string `json:"image"`
 	Container           string `json:"container"`
+	Filesystem          string `json:"filesystem,omitempty"`
 	VolumeName          string `json:"volume_name"`
 	Created             string `json:"created,omitempty"`
 	Modified            string `json:"modified,omitempty"`
 	AllocationBlockSize uint32 `json:"allocation_block_size"`
-	AllocationBlocks    uint16 `json:"allocation_blocks"`
-	FreeBlocks          uint16 `json:"free_blocks"`
+	AllocationBlocks    uint32 `json:"allocation_blocks"`
+	FreeBlocks          uint32 `json:"free_blocks"`
 	FileCount           uint32 `json:"file_count"`
 	FolderCount         uint32 `json:"folder_count"`
 	PartitionOffset     int64  `json:"partition_offset"`
@@ -98,7 +103,7 @@ func cmdHFSList(args []string, stdout, stderr io.Writer) error {
 			Entries []hfsEntryJSON `json:"entries"`
 		}{
 			Volume: hfsVolumeJSON{
-				Image: paths[0], Container: info.Container, VolumeName: info.VolumeName,
+				Image: paths[0], Container: info.Container, Filesystem: info.Filesystem, VolumeName: info.VolumeName,
 				Created: timeStr(info.Created), Modified: timeStr(info.Modified),
 				AllocationBlockSize: info.AllocationBlockSize, AllocationBlocks: info.AllocationBlocks,
 				FreeBlocks: info.FreeBlocks, FileCount: info.FileCount, FolderCount: info.FolderCount,
@@ -121,6 +126,7 @@ func cmdHFSList(args []string, stdout, stderr io.Writer) error {
 		return writeJSON(stdout, out)
 	}
 	fmt.Fprintf(stdout, "volume:      %s\n", info.VolumeName)
+	fmt.Fprintf(stdout, "filesystem:  %s\n", info.Filesystem)
 	fmt.Fprintf(stdout, "container:   %s\n", info.Container)
 	fmt.Fprintf(stdout, "created:     %s\n", timeStr(info.Created))
 	fmt.Fprintf(stdout, "modified:    %s\n", timeStr(info.Modified))
@@ -190,4 +196,39 @@ func cmdHFSExtract(args []string, stdout, stderr io.Writer) error {
 			r.Action, r.Path, r.Output, r.DataForkSize, r.ResourceForkSize, code(r.Type), code(r.Creator))
 	}
 	return err
+}
+
+func cmdHFSCreate(args []string, stdout, stderr io.Writer) error {
+	fs := newFlags("hfs create", stderr)
+	name := fs.String("name", "", "HFS volume name (max 27 Mac OS Roman bytes; default: source folder name)")
+	size := fs.String("size", "auto", "image size: auto, 400K, 800K, 1440K, 20M, etc.")
+	format := fs.String("format", "raw", "image format: raw (.dsk/.img) or dc42 (Disk Copy 4.2)")
+	backend := fs.String("backend", "auto", "metadata source: auto, xattr, appledouble, dotunderscore, plain")
+	asJSON := fs.Bool("json", false, "output JSON")
+	paths, err := parseFlags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(paths) != 2 {
+		return errors.New("hfs create needs <src-dir> and <out-image>")
+	}
+	res, err := hfs.Create(paths[0], paths[1], hfs.CreateOptions{
+		VolumeName: *name,
+		Size:       *size,
+		Format:     *format,
+		Backend:    *backend,
+	})
+	if err != nil {
+		return err
+	}
+	if *asJSON {
+		return writeJSON(stdout, res)
+	}
+	fmt.Fprintf(stdout, "created:     %s (%d bytes, %s)\n", res.Output, res.ImageSize, res.Format)
+	fmt.Fprintf(stdout, "volume:      %s\n", res.VolumeName)
+	fmt.Fprintf(stdout, "contents:    %d file(s), %d folder(s) (data %d bytes, resource %d bytes)\n",
+		res.Files, res.Folders, res.DataBytes, res.ResourceBytes)
+	fmt.Fprintf(stdout, "blocks:      %d x %d bytes (%d free)\n",
+		res.AllocationBlocks, res.AllocationBlockSize, res.FreeBlocks)
+	return nil
 }
