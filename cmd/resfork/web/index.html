@@ -60,6 +60,7 @@ pre { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; font-size:13p
     <button data-tab="audit">Audit</button>
     <button data-tab="migrate">Migrate</button>
     <button data-tab="lookup">Lookup</button>
+    <button data-tab="hfs">HFS Images</button>
   </nav>
 </header>
 <main>
@@ -146,6 +147,31 @@ pre { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; font-size:13p
       <div class="scroll" id="lkOut"></div>
     </div>
   </section>
+  <section id="tab-hfs" hidden>
+    <div class="card">
+      <h2>HFS Disk Images</h2>
+      <p class="muted">Browse Classic Mac OS HFS disk images stored under the share root (raw HFS, Disk Copy 4.2 <code>.dc42</code>/<code>.img</code>, and Apple Partition Map disks). HFS+ images are not supported.</p>
+      <form class="row" id="hfsForm" autocomplete="off">
+        <label>Image path <input type="text" id="hfsPath" placeholder="images/disk.dsk" style="width:22em" class="mono" list="hfsImages"></label>
+        <datalist id="hfsImages"></datalist>
+        <button class="act" type="submit" id="hfsInspect">Inspect</button>
+        <button class="sec" type="button" id="hfsFind">Find images in share</button>
+      </form>
+      <div id="hfsPicker" class="row"></div>
+      <div id="hfsMsg" class="msg"></div>
+      <div id="hfsVol"></div>
+      <div class="scroll" id="hfsList"></div>
+    </div>
+    <div class="card" id="hfsExtractCard" hidden>
+      <h2>Extract image</h2>
+      <div class="row">
+        <label>Output folder <input type="text" id="hfsOut" placeholder="(default: &lt;image&gt;-extracted beside the image)" style="width:26em" class="mono"></label>
+        <label>Backend <select id="hfsBackend"><option value="">(server default)</option><option value="xattr">xattr</option><option value="appledouble">appledouble</option><option value="dotunderscore">dotunderscore</option></select></label>
+      </div>
+      <div class="row"><button class="sec" id="hfsPreview">Preview Extract (Dry Run)</button><button class="act" id="hfsExtract" disabled>Extract Image</button></div>
+      <div id="hfsExtractOut"></div>
+    </div>
+  </section>
 </main>
 <script>
 const $ = (s) => document.querySelector(s);
@@ -167,7 +193,7 @@ const tc = (e) => e.has_finder_info ? esc(e.type || "") : '<span class="muted">�
 
 function showTab(name) {
   document.querySelectorAll("nav button").forEach(x => x.classList.toggle("active", x.dataset.tab === name));
-  ["dash","browse","audit","migrate","lookup"].forEach(t => $("#tab-" + t).hidden = t !== name);
+  ["dash","browse","audit","migrate","lookup","hfs"].forEach(t => $("#tab-" + t).hidden = t !== name);
   if (name === "browse") browse(curDir);
   if (name === "lookup") runLookup(); // refresh so "Use in Inspector" reflects the current selection
 }
@@ -310,7 +336,9 @@ async function inspect(path) {
       '<div class="row"><button class="sec" id="btnUnpackPrev">Preview unpack</button><button class="act" id="btnUnpack">Unpack</button>' +
       '<a id="btnDownload" class="mono" href="/api/pack?download=1&path=' + encodeURIComponent(path) + '">Download MacBinary .bin</a>' +
       '<button class="sec" id="btnPack">Pack .bin next to file</button></div>' +
+      '<div class="row"><button class="sec" id="btnHFS">Inspect HFS Image</button>' + (isHFSImageName(f.name || path) ? ' <span class="pill">disk image</span>' : '') + '</div>' +
       '<div id="actOut"></div>';
+    $("#btnHFS").onclick = () => openHFSImage(path);
     $("#btnSet").onclick = async () => {
       try { const x = await post("/api/set-tc", { path, type: $("#tcType").value, creator: $("#tcCreator").value, flags: $("#tcFlags").value }); showMsg("Set " + x.type + "/" + x.creator, true); inspect(path); browse(curDir); }
       catch (e) { showMsg("set-tc failed: " + e.message); }
@@ -363,6 +391,119 @@ $("#migApply").onclick = async () => {
   try { const x = await post("/api/migrate", { path: $("#migPath").value, dry_run: false, recursive: $("#migRec").checked, cleanup: $("#migClean").checked }); $("#migOut").innerHTML = migHTML(x); $("#migApply").disabled = true; showMsg("Migration done", true); }
   catch (e) { showMsg("Migrate failed: " + e.message); }
 };
+
+// ---------- HFS disk images ----------
+let hfsCurrent = "";
+const hfsExts = [".dsk", ".img", ".dc42", ".toast", ".hfs"];
+function isHFSImageName(name) { const n = String(name || "").toLowerCase(); return hfsExts.some(x => n.endsWith(x)); }
+function hfsMsg(text, ok) { const m = $("#hfsMsg"); if (!text) { m.className = "msg"; m.textContent = ""; return; } m.textContent = text; m.className = "msg show " + (ok ? "ok" : "err"); }
+function defaultHFSOut(p) {
+  const i = p.lastIndexOf("/");
+  const dir = i >= 0 ? p.slice(0, i + 1) : "";
+  let base = i >= 0 ? p.slice(i + 1) : p;
+  const dot = base.lastIndexOf(".");
+  if (dot > 0) base = base.slice(0, dot);
+  return dir + base + "-extracted";
+}
+function openHFSImage(path) {
+  showTab("hfs");
+  $("#hfsPath").value = path;
+  inspectHFS();
+}
+async function inspectHFS() {
+  const path = $("#hfsPath").value.trim();
+  hfsMsg("");
+  $("#hfsExtractOut").innerHTML = "";
+  $("#hfsExtract").disabled = true;
+  if (!path) { hfsMsg("Enter the path of an HFS disk image under the share root."); return; }
+  $("#hfsVol").innerHTML = '<p class="muted">Opening ' + esc(path) + '…</p>';
+  $("#hfsList").innerHTML = "";
+  $("#hfsExtractCard").hidden = true;
+  try {
+    const x = await api("/api/hfs/ls?path=" + encodeURIComponent(path));
+    hfsCurrent = x.path;
+    const v = x.volume || {};
+    const items = [["Volume", v.volume_name], ["Container", v.container], ["Image", x.path], ["Created", v.created || "—"], ["Modified", v.modified || "—"],
+      ["Block size", (v.allocation_block_size || 0) + " bytes"], ["Blocks", (v.allocation_blocks || 0) + " (" + (v.free_blocks || 0) + " free)"],
+      ["Files", v.file_count], ["Folders", v.folder_count]];
+    $("#hfsVol").innerHTML = '<div class="grid" style="margin:10px 0">' + items.map(([k, val]) => '<div><div class="k">' + esc(k) + '</div><div class="v mono">' + esc(val ?? "") + '</div></div>').join("") + '</div>';
+    const rows = (x.entries || []).map(e => {
+      const depth = e.path.split("/").length - 1;
+      const pad = 'style="padding-left:' + (8 + depth * 18) + 'px"';
+      return '<tr><td class="mono" ' + pad + '>' + (e.is_dir ? "📁 " : "📄 ") + esc(e.name || e.path) + (e.is_dir ? "/" : "") + '</td>' +
+        '<td class="mono code">' + (e.is_dir ? "" : esc(e.type || "")) + '</td><td class="mono code">' + (e.is_dir ? "" : esc(e.creator || "")) + '</td>' +
+        '<td class="mono">' + (e.is_dir ? "" : esc(e.finder_flags || "")) + '</td>' +
+        '<td>' + (e.is_dir ? "" : fmtSize(e.data_size)) + '</td><td>' + (e.is_dir ? "" : (e.rsrc_size ? fmtSize(e.rsrc_size) : "0 B")) + '</td></tr>';
+    }).join("");
+    $("#hfsList").innerHTML = '<table id="hfsTable"><thead><tr><th>Path</th><th>Type</th><th>Creator</th><th>Flags</th><th>Data Fork</th><th>Resource Fork</th></tr></thead><tbody>' +
+      (rows || '<tr><td colspan="6" class="muted">The volume is empty.</td></tr>') + '</tbody></table>';
+    $("#hfsExtractCard").hidden = false;
+    $("#hfsOut").value = "";
+    $("#hfsOut").placeholder = defaultHFSOut(x.path) + " (default)";
+  } catch (e) {
+    hfsCurrent = "";
+    $("#hfsVol").innerHTML = "";
+    hfsMsg("Could not open " + path + " as an HFS image: " + e.message);
+  }
+}
+function hfsExtractHTML(x) {
+  let h = '<p>' + (x.dry_run ? '<b>Dry run:</b> would extract ' : '<b>Extracted</b> ') + '<b>' + x.files + '</b> file' + (x.files === 1 ? '' : 's') + ' and <b>' + x.dirs + '</b> folder' + (x.dirs === 1 ? '' : 's') +
+    (x.dry_run ? ' to ' : ' to ') + '<span class="mono">' + esc(x.out || x.output || "") + '</span> <span class="pill">backend: ' + esc(x.backend) + '</span></p>';
+  if (x.entries && x.entries.length) {
+    h += '<div class="scroll"><table><thead><tr><th>Path in image</th><th>Output</th><th>Action</th><th>Type</th><th>Creator</th><th>Data</th><th>Resource</th></tr></thead><tbody>' +
+      x.entries.map(r => '<tr><td class="mono">' + esc(r.path) + (r.is_dir ? "/" : "") + '</td><td class="mono">' + esc(r.output) + '</td><td>' + esc(r.action) + '</td>' +
+        '<td class="mono code">' + (r.is_dir ? "" : esc(r.type || "")) + '</td><td class="mono code">' + (r.is_dir ? "" : esc(r.creator || "")) + '</td>' +
+        '<td>' + (r.is_dir ? "" : fmtSize(r.data_size)) + '</td><td>' + (r.is_dir ? "" : fmtSize(r.rsrc_size)) + '</td></tr>').join("") + '</tbody></table></div>';
+  }
+  return h;
+}
+function hfsExtractBody(dry) {
+  const body = { path: hfsCurrent, dry_run: dry };
+  const out = $("#hfsOut").value.trim();
+  if (out) body.out = out;
+  const be = $("#hfsBackend").value;
+  if (be) body.backend = be;
+  return body;
+}
+async function runHFSExtract(dry) {
+  if (!hfsCurrent) { hfsMsg("Inspect an HFS image first."); return; }
+  try {
+    const x = await post("/api/hfs/extract", hfsExtractBody(dry));
+    $("#hfsExtractOut").innerHTML = hfsExtractHTML(x);
+    if (dry) { $("#hfsExtract").disabled = false; hfsMsg("Dry run finished. Nothing was written.", true); }
+    else { $("#hfsExtract").disabled = true; hfsMsg("Extracted " + x.files + " file(s) to " + (x.out || x.output), true); }
+  } catch (e) {
+    $("#hfsExtractOut").innerHTML = "";
+    hfsMsg((dry ? "Preview" : "Extract") + " failed: " + e.message);
+  }
+}
+async function findHFSImages() {
+  const box = $("#hfsPicker");
+  box.innerHTML = '<span class="muted">Scanning…</span>';
+  const found = [];
+  const queue = [""];
+  let seen = 0;
+  try {
+    while (queue.length && seen < 500 && found.length < 200) {
+      const dir = queue.shift(); seen++;
+      const b = await api("/api/browse?path=" + encodeURIComponent(dir));
+      for (const e of b.entries || []) {
+        if (e.is_dir) { if (!e.name.startsWith(".")) queue.push(e.path); }
+        else if (isHFSImageName(e.name)) found.push(e.path);
+      }
+    }
+  } catch (e) { box.innerHTML = ""; hfsMsg("Scan failed: " + e.message); return; }
+  $("#hfsImages").innerHTML = found.map(p => '<option value="' + esc(p) + '"></option>').join("");
+  box.innerHTML = found.length ? '<span class="muted">Images found:</span>' + found.map(p => '<button type="button" class="mini mono" data-img="' + esc(p) + '">' + esc(p) + '</button>').join("")
+    : '<span class="muted">No .dsk, .img, .dc42, .toast, or .hfs files found. You can still type any path.</span>';
+  box.querySelectorAll("[data-img]").forEach(b => b.onclick = () => { $("#hfsPath").value = b.dataset.img; inspectHFS(); });
+}
+$("#hfsForm").onsubmit = (ev) => { ev.preventDefault(); inspectHFS(); };
+$("#hfsFind").onclick = findHFSImages;
+$("#hfsPreview").onclick = () => runHFSExtract(true);
+$("#hfsExtract").onclick = () => { if (confirm("Extract " + hfsCurrent + " now?")) runHFSExtract(false); };
+$("#hfsOut").oninput = () => { $("#hfsExtract").disabled = true; };
+$("#hfsBackend").onchange = () => { $("#hfsExtract").disabled = true; };
 
 loadStatus(); loadActivity(); loadQuickAudit();
 setInterval(() => { loadStatus(); loadActivity(); }, 5000);
