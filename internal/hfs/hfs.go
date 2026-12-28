@@ -14,9 +14,17 @@ import (
 
 // Container kinds reported by Volume.Info.
 const (
-	ContainerRaw      = "raw"
-	ContainerDiskCopy = "diskcopy42"
-	ContainerAPM      = "apm"
+	ContainerRaw        = "raw"
+	ContainerDiskCopy   = "diskcopy42"
+	ContainerAPM        = "apm"
+	ContainerHFSWrapped = "hfs-wrapped"
+)
+
+// Filesystem kinds reported by Volume.Info.
+const (
+	FilesystemHFS     = "hfs"
+	FilesystemHFSPlus = "hfs+"
+	FilesystemHFSX    = "hfsx"
 )
 
 const (
@@ -46,17 +54,24 @@ const (
 	nodeMap    = 0x02
 	nodeLeaf   = 0xFF
 
+	btAttrBigKeys = 0x0002
+
 	maxForkBytes = 2 << 30
 )
 
-// ErrHFSPlus is returned when the image holds an HFS+ (or HFSX) volume.
-var ErrHFSPlus = errors.New("HFS+ volume detected; only Classic HFS (Mac OS Standard) is supported")
+// ErrHFSPlus is kept for callers that previously checked for HFS+ rejection.
+// HFS+ and HFSX volumes are now supported directly.
+var ErrHFSPlus = errors.New("HFS+ volume")
 
-// ErrNotHFS is returned when no HFS volume can be found in the image.
+// ErrNotHFS is returned when no HFS or HFS+ volume can be found in the image.
 var ErrNotHFS = errors.New("not an HFS disk image")
 
-// hfsEpoch is 1904-01-01 00:00:00 UTC. HFS dates are local time on the Mac
-// that wrote them; ResFork reports them as if they were UTC.
+// ErrCompressedImage is returned for compressed Disk Copy 6 NDIF / UDIF images
+// that use proprietary compression and must be converted to a raw image first.
+var ErrCompressedImage = errors.New("compressed Disk Copy 6 NDIF/UDIF disk image is not supported directly; convert to an uncompressed raw image first (for example with dmg2img or hdiutil convert)")
+
+// hfsEpoch is 1904-01-01 00:00:00 UTC. Classic HFS dates are local time on the
+// Mac that wrote them; HFS+ dates are UTC. ResFork reports both in UTC.
 var hfsEpoch = time.Date(1904, 1, 1, 0, 0, 0, 0, time.UTC)
 
 func hfsTime(sec uint32) time.Time {
@@ -67,28 +82,30 @@ func hfsTime(sec uint32) time.Time {
 }
 
 type extent struct {
-	start uint16
-	count uint16
+	start uint32
+	count uint32
 }
 
-// Volume is an opened Classic HFS volume.
+// Volume is an opened Classic HFS, HFS+, or HFSX volume.
 type Volume struct {
 	r      io.ReaderAt
 	size   int64
 	closer io.Closer
 
 	container string
-	partStart int64 // byte offset of the HFS volume within the image
+	fsType    string
+	isHFSPlus bool
+	partStart int64 // byte offset of the volume within the image
 	partSize  int64
 
 	name       string
 	created    time.Time
 	modified   time.Time
-	attributes uint16
+	attributes uint32
 	allocSize  uint32
-	allocStart uint32 // 512-byte blocks from volume start
-	numAlloc   uint16
-	freeAlloc  uint16
+	allocStart uint32 // 512-byte blocks from volume start (Classic HFS only)
+	numAlloc   uint32
+	freeAlloc  uint32
 	fileCount  uint32
 	dirCount   uint32
 
@@ -99,10 +116,10 @@ type Volume struct {
 	mdbRootFiles uint16 // drNmFls (files in the root folder)
 	mdbRootDirs  uint16 // drNmRtDirs (folders in the root folder)
 
-	extSize    uint32
-	extExtents [3]extent
-	catSize    uint32
-	catExtents [3]extent
+	extSize    int64
+	extExtents []extent
+	catSize    int64
+	catExtents []extent
 
 	extents *btree
 	catalog *btree
@@ -114,12 +131,13 @@ type Volume struct {
 // Info describes the volume.
 type Info struct {
 	Container           string    `json:"container"`
+	Filesystem          string    `json:"filesystem,omitempty"`
 	VolumeName          string    `json:"volume_name"`
 	Created             time.Time `json:"created"`
 	Modified            time.Time `json:"modified"`
 	AllocationBlockSize uint32    `json:"allocation_block_size"`
-	AllocationBlocks    uint16    `json:"allocation_blocks"`
-	FreeBlocks          uint16    `json:"free_blocks"`
+	AllocationBlocks    uint32    `json:"allocation_blocks"`
+	FreeBlocks          uint32    `json:"free_blocks"`
 	FileCount           uint32    `json:"file_count"`
 	FolderCount         uint32    `json:"folder_count"`
 	PartitionOffset     int64     `json:"partition_offset"`
@@ -142,14 +160,14 @@ type Entry struct {
 	Modified   time.Time `json:"modified"`
 	Backup     time.Time `json:"-"`
 
-	dataExt  [3]extent
-	rsrcExt  [3]extent
+	dataExt  []extent
+	rsrcExt  []extent
 	comps    []string // raw path components (names may contain '/')
 	dataPhys int64
 	rsrcPhys int64
 }
 
-// Open opens an HFS disk image file.
+// Open opens an HFS or HFS+ disk image file.
 func Open(path string) (*Volume, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -194,9 +212,15 @@ func (v *Volume) readAt(off int64, n int) ([]byte, error) {
 	return buf, nil
 }
 
-// OpenReader opens an HFS disk image from a random-access reader.
+// OpenReader opens an HFS, HFS+, or HFSX disk image from a random-access reader.
 func OpenReader(r io.ReaderAt, size int64) (*Volume, error) {
 	v := &Volume{r: r, size: size}
+	if size < sectorSize {
+		return nil, fmt.Errorf("%w: image is too small (%d bytes)", ErrNotHFS, size)
+	}
+	if err := v.detectCompressed(); err != nil {
+		return nil, err
+	}
 	if size < mdbOffset+sectorSize {
 		return nil, fmt.Errorf("%w: image is too small (%d bytes)", ErrNotHFS, size)
 	}
@@ -205,22 +229,50 @@ func OpenReader(r io.ReaderAt, size int64) (*Volume, error) {
 		return nil, err
 	}
 	v.partStart, v.partSize, v.container = start, length, container
-	if err := v.readMDB(); err != nil {
+	if err := v.readHeader(); err != nil {
 		return nil, err
 	}
 	if err := v.loadTrees(); err != nil {
 		return nil, err
 	}
-	if err := v.loadCatalog(); err != nil {
-		return nil, err
+	if v.isHFSPlus {
+		if err := v.loadCatalogHFSPlus(); err != nil {
+			return nil, err
+		}
+	} else {
+		if err := v.loadCatalog(); err != nil {
+			return nil, err
+		}
 	}
 	return v, nil
 }
 
 func be16(b []byte) uint16 { return binary.BigEndian.Uint16(b) }
 func be32(b []byte) uint32 { return binary.BigEndian.Uint32(b) }
+func be64(b []byte) uint64 { return binary.BigEndian.Uint64(b) }
 
-// locate finds the HFS volume inside the container.
+// detectCompressed checks for UDIF (koly trailer) or compressed NDIF headers
+// so users get a clear, actionable message instead of a generic "not HFS" error.
+func (v *Volume) detectCompressed() error {
+	if v.size >= sectorSize {
+		tail, err := v.readAt(v.size-sectorSize, 8)
+		if err == nil && string(tail[0:4]) == "koly" && be32(tail[4:8]) == 4 {
+			return fmt.Errorf("%w (UDIF .dmg koly trailer)", ErrCompressedImage)
+		}
+	}
+	if v.size >= 16 {
+		head, err := v.readAt(0, 16)
+		if err == nil {
+			s4 := string(head[0:4])
+			if s4 == "mish" || s4 == "KenC" || s4 == "bcem" || s4 == "xar!" {
+				return fmt.Errorf("%w (header %q)", ErrCompressedImage, s4)
+			}
+		}
+	}
+	return nil
+}
+
+// locate finds the HFS/HFS+ volume inside the container.
 func (v *Volume) locate() (start, length int64, container string, err error) {
 	container = ContainerRaw
 	base := int64(0)
@@ -242,7 +294,8 @@ func (v *Volume) locate() (start, length int64, container string, err error) {
 		}
 	}
 
-	// Apple Partition Map: block 0 is the Driver Descriptor Map "ER".
+	// Apple Partition Map (hard disk images and .toast CD images):
+	// block 0 is the Driver Descriptor Map "ER".
 	if v.size >= base+2*sectorSize {
 		b0, rerr := v.readAt(base, sectorSize)
 		if rerr != nil {
@@ -279,7 +332,6 @@ func (v *Volume) findAPM(base, blkSize int64) (int64, int64, error) {
 	if count <= 0 || count > 256 {
 		count = 256
 	}
-	sawHFSPlus := false
 	for i := 0; i < count; i++ {
 		var pm []byte
 		if i == 0 {
@@ -299,70 +351,90 @@ func (v *Volume) findAPM(base, blkSize int64) (int64, int64, error) {
 		}
 		ptype := strings.TrimRight(string(pm[48:80]), "\x00 ")
 		switch ptype {
-		case "Apple_HFS":
+		case "Apple_HFS", "Apple_HFSX":
 			pstart := int64(be32(pm[8:12]))
 			pcount := int64(be32(pm[12:16]))
 			start := base + pstart*blkSize
 			length := pcount * blkSize
 			if pstart <= 0 || start+mdbOffset+sectorSize > v.size {
-				return 0, 0, fmt.Errorf("Apple_HFS partition %d is outside the image", i)
+				return 0, 0, fmt.Errorf("%s partition %d is outside the image", ptype, i)
 			}
 			if start+length > v.size {
 				length = v.size - start
 			}
-			// Check the signature so an HFS+ partition mislabeled Apple_HFS is reported clearly.
-			sig, serr := v.readAt(start+mdbOffset, 2)
-			if serr != nil {
-				return 0, 0, serr
-			}
-			if s := be16(sig); s == sigHFSP || s == sigHFSX {
-				sawHFSPlus = true
-				continue
-			}
 			return start, length, nil
-		case "Apple_HFSX":
-			sawHFSPlus = true
 		}
 	}
-	if sawHFSPlus {
-		return 0, 0, ErrHFSPlus
-	}
-	return 0, 0, fmt.Errorf("%w: no Apple_HFS partition in the Apple Partition Map", ErrNotHFS)
+	return 0, 0, fmt.Errorf("%w: no Apple_HFS or Apple_HFSX partition in the Apple Partition Map", ErrNotHFS)
 }
 
-func parseExtents(b []byte) [3]extent {
-	var e [3]extent
+func parseExtents(b []byte) []extent {
+	out := make([]extent, 0, 3)
 	for i := 0; i < 3; i++ {
-		e[i] = extent{start: be16(b[i*4 : i*4+2]), count: be16(b[i*4+2 : i*4+4])}
+		e := extent{start: uint32(be16(b[i*4 : i*4+2])), count: uint32(be16(b[i*4+2 : i*4+4]))}
+		if e.count > 0 {
+			out = append(out, e)
+		}
 	}
-	return e
+	return out
 }
 
-func (v *Volume) readMDB() error {
-	mdb, err := v.readAt(v.partStart+mdbOffset, sectorSize)
+func (v *Volume) readHeader() error {
+	hdr, err := v.readAt(v.partStart+mdbOffset, sectorSize)
 	if err != nil {
 		return err
 	}
-	sig := be16(mdb[0:2])
+	sig := be16(hdr[0:2])
 	switch sig {
 	case sigHFSP, sigHFSX:
-		return ErrHFSPlus
+		return v.readHFSPlusHeader(hdr)
 	case sigHFS:
+		// Check for an HFS+ / HFSX volume embedded inside a Classic HFS wrapper.
+		if emb := be16(hdr[124:126]); emb == sigHFSP || emb == sigHFSX {
+			alBlkSiz := be32(hdr[20:24])
+			alBlSt := uint32(be16(hdr[28:30]))
+			embStart := uint32(be16(hdr[126:128]))
+			embCount := uint32(be16(hdr[128:130]))
+			if alBlkSiz < sectorSize || alBlkSiz%sectorSize != 0 || embCount == 0 {
+				return fmt.Errorf("corrupt HFS wrapper for embedded HFS+ volume")
+			}
+			embOff := v.partStart + int64(alBlSt)*sectorSize + int64(embStart)*int64(alBlkSiz)
+			embLen := int64(embCount) * int64(alBlkSiz)
+			if embOff+mdbOffset+sectorSize > v.size {
+				return fmt.Errorf("embedded HFS+ volume at offset %d is outside the image", embOff)
+			}
+			if embOff+embLen > v.size {
+				embLen = v.size - embOff
+			}
+			v.partStart = embOff
+			v.partSize = embLen
+			if v.container == ContainerRaw {
+				v.container = ContainerHFSWrapped
+			}
+			embHdr, err := v.readAt(v.partStart+mdbOffset, sectorSize)
+			if err != nil {
+				return err
+			}
+			return v.readHFSPlusHeader(embHdr)
+		}
+		return v.parseClassicMDB(hdr)
 	case sigMFS:
-		return fmt.Errorf("%w: MFS volume detected; only Classic HFS (Mac OS Standard) is supported", ErrNotHFS)
+		return fmt.Errorf("%w: MFS volume detected; only Classic HFS and HFS+ are supported", ErrNotHFS)
 	default:
-		return fmt.Errorf("%w: no HFS signature at offset %d (found 0x%04x)", ErrNotHFS, v.partStart+mdbOffset, sig)
+		return fmt.Errorf("%w: no HFS/HFS+ signature at offset %d (found 0x%04x)", ErrNotHFS, v.partStart+mdbOffset, sig)
 	}
-	if emb := be16(mdb[124:126]); emb == sigHFSP || emb == sigHFSX {
-		return fmt.Errorf("%w (wrapped in an HFS volume)", ErrHFSPlus)
-	}
+}
+
+func (v *Volume) parseClassicMDB(mdb []byte) error {
+	v.fsType = FilesystemHFS
+	v.isHFSPlus = false
 	v.created = hfsTime(be32(mdb[2:6]))
 	v.modified = hfsTime(be32(mdb[6:10]))
-	v.attributes = be16(mdb[10:12])
-	v.numAlloc = be16(mdb[18:20])
+	v.attributes = uint32(be16(mdb[10:12]))
+	v.numAlloc = uint32(be16(mdb[18:20]))
 	v.allocSize = be32(mdb[20:24])
 	v.allocStart = uint32(be16(mdb[28:30]))
-	v.freeAlloc = be16(mdb[34:36])
+	v.freeAlloc = uint32(be16(mdb[34:36]))
 	nl := int(mdb[36])
 	if nl > 27 {
 		return fmt.Errorf("corrupt HFS volume name length %d", nl)
@@ -376,9 +448,9 @@ func (v *Volume) readMDB() error {
 	v.mdbDirCount = be32(mdb[88:92])
 	v.fileCount = v.mdbFileCount
 	v.dirCount = v.mdbDirCount
-	v.extSize = be32(mdb[130:134])
+	v.extSize = int64(be32(mdb[130:134]))
 	v.extExtents = parseExtents(mdb[134:146])
-	v.catSize = be32(mdb[146:150])
+	v.catSize = int64(be32(mdb[146:150]))
 	v.catExtents = parseExtents(mdb[150:162])
 
 	if v.allocSize < sectorSize || v.allocSize%sectorSize != 0 || v.allocSize > 1<<30 {
@@ -394,6 +466,7 @@ func (v *Volume) readMDB() error {
 func (v *Volume) Info() Info {
 	return Info{
 		Container:           v.container,
+		Filesystem:          v.fsType,
 		VolumeName:          v.name,
 		Created:             v.created,
 		Modified:            v.modified,
@@ -408,17 +481,22 @@ func (v *Volume) Info() Info {
 
 // allocOffset returns the image byte offset of an allocation block.
 func (v *Volume) allocOffset(ab uint32) (int64, error) {
-	if v.numAlloc != 0 && ab >= uint32(v.numAlloc) {
+	if v.numAlloc != 0 && ab >= v.numAlloc {
 		return 0, fmt.Errorf("allocation block %d is beyond the volume (%d blocks)", ab, v.numAlloc)
 	}
-	off := v.partStart + int64(v.allocStart)*sectorSize + int64(ab)*int64(v.allocSize)
-	if off < v.partStart || off >= v.partStart+v.partSize && v.partSize > 0 {
+	var off int64
+	if v.isHFSPlus {
+		off = v.partStart + int64(ab)*int64(v.allocSize)
+	} else {
+		off = v.partStart + int64(v.allocStart)*sectorSize + int64(ab)*int64(v.allocSize)
+	}
+	if off < v.partStart || (v.partSize > 0 && off >= v.partStart+v.partSize) {
 		return 0, fmt.Errorf("allocation block %d is outside the volume", ab)
 	}
 	return off, nil
 }
 
-// readExtents reads logical length bytes from a fork described by extents.
+// readForkExtents reads logical length bytes from a fork described by extents.
 func (v *Volume) readForkExtents(exts []extent, logical int64) ([]byte, error) {
 	if logical < 0 || logical > maxForkBytes {
 		return nil, fmt.Errorf("fork length %d is out of range", logical)
@@ -431,7 +509,7 @@ func (v *Volume) readForkExtents(exts []extent, logical int64) ([]byte, error) {
 		if e.count == 0 {
 			continue
 		}
-		off, err := v.allocOffset(uint32(e.start))
+		off, err := v.allocOffset(e.start)
 		if err != nil {
 			return nil, err
 		}
@@ -439,7 +517,6 @@ func (v *Volume) readForkExtents(exts []extent, logical int64) ([]byte, error) {
 		if int64(len(out))+n > logical {
 			n = logical - int64(len(out))
 		}
-		// The extent must lie inside the volume.
 		if off+int64(e.count)*int64(v.allocSize) > v.partStart+v.partSize {
 			return nil, fmt.Errorf("extent (block %d, count %d) is outside the volume", e.start, e.count)
 		}
@@ -458,7 +535,7 @@ func (v *Volume) readForkExtents(exts []extent, logical int64) ([]byte, error) {
 func extentBlocks(exts []extent) uint32 {
 	var n uint32
 	for _, e := range exts {
-		n += uint32(e.count)
+		n += e.count
 	}
 	return n
 }
@@ -472,16 +549,17 @@ type btree struct {
 	leafHead uint32
 	nodes    uint32
 	depth    uint16
+	bigKeys  bool
 }
 
 type record struct {
-	key  []byte // key bytes including the key length byte
+	key  []byte // key bytes including the key length prefix
 	data []byte
 }
 
 func (v *Volume) loadTrees() error {
 	// Extents overflow file first, since the catalog may itself be fragmented.
-	extData, err := v.readSystemFork(v.extExtents[:], int64(v.extSize), 0, false)
+	extData, err := v.readSystemFork(v.extExtents, v.extSize, 0, false)
 	if err != nil {
 		return fmt.Errorf("extents overflow file: %w", err)
 	}
@@ -491,7 +569,7 @@ func (v *Volume) loadTrees() error {
 			return fmt.Errorf("extents overflow B-tree: %w", err)
 		}
 	}
-	catData, err := v.readSystemFork(v.catExtents[:], int64(v.catSize), 0, true)
+	catData, err := v.readSystemFork(v.catExtents, v.catSize, 0, true)
 	if err != nil {
 		return fmt.Errorf("catalog file: %w", err)
 	}
@@ -502,15 +580,16 @@ func (v *Volume) loadTrees() error {
 	return nil
 }
 
-// readSystemFork reads the extents or catalog file. cnid 0 means the extents
-// file itself cannot be looked up in the overflow tree... it can, CNID 3.
+// readSystemFork reads the extents or catalog file.
 func (v *Volume) readSystemFork(first []extent, size int64, cnid uint32, useOverflow bool) ([]byte, error) {
+	if size == 0 {
+		return nil, nil
+	}
 	exts := append([]extent(nil), first...)
 	need := uint32((size + int64(v.allocSize) - 1) / int64(v.allocSize))
 	if extentBlocks(exts) < need {
 		if !useOverflow || v.extents == nil {
 			if cnid == 0 && !useOverflow {
-				// Extents overflow file fragmented beyond 3 extents: look in itself.
 				more, err := v.overflowExtents(3, forkData, extentBlocks(exts))
 				if err != nil {
 					return nil, err
@@ -539,47 +618,29 @@ func parseBTree(data []byte) (*btree, error) {
 	if hdr[8] != nodeHeader {
 		return nil, fmt.Errorf("node 0 is not a header node (type %d)", hdr[8])
 	}
-	recs, err := nodeRecords(hdr[:min(len(hdr), 512)], 0)
-	if err != nil {
-		// node size unknown yet; header node is at least 512 and node size is stored inside.
-		return nil, err
+	nodeSize := int(be16(hdr[14+18 : 14+20]))
+	if nodeSize < 512 || nodeSize > 32768 || nodeSize&(nodeSize-1) != 0 {
+		return nil, fmt.Errorf("bad B-tree node size %d", nodeSize)
 	}
-	if len(recs) < 1 || len(recs[0]) < 106-0 {
-		// header record is 106 bytes
-	}
-	if len(recs) < 1 {
-		return nil, errors.New("header node has no records")
-	}
-	h := recs[0]
-	if len(h) < 46 {
-		return nil, fmt.Errorf("header record too short (%d bytes)", len(h))
-	}
-	bt := &btree{
-		depth:    be16(h[0:2]),
-		root:     be32(h[2:6]),
-		leafHead: be32(h[10:14]),
-		nodeSize: int(be16(h[18:20])),
-		nodes:    be32(h[22:26]),
-	}
-	if bt.nodeSize < 512 || bt.nodeSize > 32768 || bt.nodeSize&(bt.nodeSize-1) != 0 {
-		return nil, fmt.Errorf("bad B-tree node size %d", bt.nodeSize)
-	}
-	if len(data) < bt.nodeSize {
+	if len(data) < nodeSize {
 		return nil, errors.New("B-tree shorter than one node")
 	}
-	// Re-read header records with the real node size.
-	recs, err = nodeRecords(data[:bt.nodeSize], bt.nodeSize)
+	recs, err := nodeRecords(data[:nodeSize], nodeSize)
 	if err != nil {
 		return nil, err
 	}
 	if len(recs) < 1 || len(recs[0]) < 46 {
 		return nil, errors.New("bad header record")
 	}
-	h = recs[0]
-	bt.depth = be16(h[0:2])
-	bt.root = be32(h[2:6])
-	bt.leafHead = be32(h[10:14])
-	bt.nodes = be32(h[22:26])
+	h := recs[0]
+	bt := &btree{
+		depth:    be16(h[0:2]),
+		root:     be32(h[2:6]),
+		leafHead: be32(h[10:14]),
+		nodeSize: nodeSize,
+		nodes:    be32(h[22:26]),
+		bigKeys:  be32(h[40:44])&btAttrBigKeys != 0,
+	}
 	maxNodes := uint32(len(data) / bt.nodeSize)
 	if bt.nodes == 0 || bt.nodes > maxNodes {
 		bt.nodes = maxNodes
@@ -627,9 +688,21 @@ func nodeRecords(node []byte, nodeSize int) ([][]byte, error) {
 	return out, nil
 }
 
-// splitRecord separates an HFS (8-bit key length) record into key and data.
-// Index records end with a 4-byte child node number; leaf records carry the catalog/extent data.
-func splitRecord(rec []byte) (key, data []byte, err error) {
+// splitRecord separates a B-tree record into key and data.
+// Classic HFS uses an 8-bit key length with even-byte alignment; HFS+ uses
+// a 16-bit big-endian key length (bigKeys == true).
+func splitRecord(rec []byte, bigKeys bool) (key, data []byte, err error) {
+	if bigKeys {
+		if len(rec) < 2 {
+			return nil, nil, errors.New("empty HFS+ B-tree record")
+		}
+		kl := int(be16(rec[0:2]))
+		keyLen := 2 + kl
+		if keyLen > len(rec) {
+			return nil, nil, fmt.Errorf("HFS+ B-tree key length %d exceeds record (%d bytes)", kl, len(rec))
+		}
+		return rec[:keyLen], rec[keyLen:], nil
+	}
 	if len(rec) < 1 {
 		return nil, nil, errors.New("empty B-tree record")
 	}
@@ -659,7 +732,6 @@ func (bt *btree) leaves(fn func(key, data []byte) error) error {
 		if seen[n] {
 			return nil
 		}
-		// follow chain
 		steps := 0
 		for n != 0 {
 			if steps > int(bt.nodes)+1 {
@@ -725,7 +797,7 @@ func (bt *btree) leaves(fn func(key, data []byte) error) error {
 					return err
 				}
 				for i := len(recs) - 1; i >= 0; i-- {
-					_, data, err := splitRecord(recs[i])
+					_, data, err := splitRecord(recs[i], bt.bigKeys)
 					if err != nil {
 						return err
 					}
@@ -754,7 +826,7 @@ func (bt *btree) leaves(fn func(key, data []byte) error) error {
 			return fmt.Errorf("leaf node %d: %w", n, err)
 		}
 		for _, rec := range recs {
-			key, data, err := splitRecord(rec)
+			key, data, err := splitRecord(rec, bt.bigKeys)
 			if err != nil {
 				return fmt.Errorf("leaf node %d: %w", n, err)
 			}
@@ -769,12 +841,15 @@ func (bt *btree) leaves(fn func(key, data []byte) error) error {
 // overflowExtents returns extents for a fork from the extents overflow tree,
 // starting at logical allocation block fabn.
 func (v *Volume) overflowExtents(cnid uint32, forkType byte, fabn uint32) ([]extent, error) {
+	if v.isHFSPlus {
+		return v.overflowExtentsHFSPlus(cnid, forkType, fabn)
+	}
 	if v.extents == nil {
 		return nil, errors.New("file needs the extents overflow file, but it is missing")
 	}
 	type rec struct {
 		fabn uint16
-		ext  [3]extent
+		ext  []extent
 	}
 	var found []rec
 	err := v.extents.leaves(func(key, data []byte) error {
@@ -809,7 +884,7 @@ func (v *Volume) overflowExtents(cnid uint32, forkType byte, fabn uint32) ([]ext
 				continue
 			}
 			out = append(out, e)
-			next += uint32(e.count)
+			next += e.count
 		}
 	}
 	if len(out) == 0 {
@@ -829,11 +904,11 @@ func blocksFor(phys, logical int64, alloc uint32) uint32 {
 	return uint32((n + int64(alloc) - 1) / int64(alloc))
 }
 
-func (v *Volume) forkExtents(cnid uint32, forkType byte, first [3]extent, logical, phys int64) ([]extent, error) {
-	exts := []extent{}
+func (v *Volume) forkExtents(cnid uint32, forkType byte, first []extent, logical, phys int64) ([]extent, error) {
+	exts := make([]extent, 0, len(first))
 	for _, e := range first {
 		if e.count == 0 {
-			break
+			continue
 		}
 		exts = append(exts, e)
 	}
@@ -924,7 +999,10 @@ func (v *Volume) loadCatalog() error {
 	if err != nil {
 		return fmt.Errorf("catalog: %w", err)
 	}
+	return v.finalizeCatalog(items, dirs)
+}
 
+func (v *Volume) finalizeCatalog(items []catItem, dirs map[uint32]catItem) error {
 	// Build paths. Root directory is CNID 2; its own record is keyed by parent 1.
 	pathOf := func(cnid uint32) (string, error) {
 		var parts []string
@@ -957,6 +1035,7 @@ func (v *Volume) loadCatalog() error {
 			continue // the root folder itself is the volume
 		}
 		var dir string
+		var err error
 		if it.parent == rootCNID {
 			dir = ""
 		} else {
@@ -983,7 +1062,6 @@ func (v *Volume) loadCatalog() error {
 		v.entries = append(v.entries, e)
 	}
 	sort.SliceStable(v.entries, func(i, j int) bool { return v.entries[i].Path < v.entries[j].Path })
-	// rebuild index after sort
 	for i, e := range v.entries {
 		v.byCNID[e.CNID] = i
 	}

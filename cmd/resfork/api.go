@@ -117,6 +117,7 @@ func (d *daemon) routes() http.Handler {
 	mux.HandleFunc("/api/lookup", d.handleLookup)
 	mux.HandleFunc("GET /api/hfs/ls", d.handleHFSList)
 	mux.HandleFunc("POST /api/hfs/extract", d.handleHFSExtract)
+	mux.HandleFunc("POST /api/hfs/create", d.handleHFSCreate)
 	return securityHeaders(mux)
 }
 

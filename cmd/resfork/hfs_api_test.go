@@ -413,3 +413,83 @@ func TestAPIHFSIndexTab(t *testing.T) {
 		t.Error("UI references an external URL")
 	}
 }
+
+func TestAPIHFSCreate(t *testing.T) {
+	ts, root, outside := hfsAPIServer(t)
+	srcDir := filepath.Join(root, "packme")
+	if err := os.MkdirAll(srcDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f := filepath.Join(srcDir, "App")
+	if err := os.WriteFile(f, []byte("data"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var fi fork.FinderInfo
+	fi.SetType("APPL")
+	fi.SetCreator("TEST")
+	if err := fork.WriteSidecar(f, fork.StyleDotUnderscore, fork.Meta{
+		FinderInfo:   fi,
+		HasFinder:    true,
+		ResourceFork: []byte("rsrc"),
+		HasResource:  true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	t.Run("happy path and ls roundtrip", func(t *testing.T) {
+		var body map[string]any
+		st := postJSON(t, ts.URL+"/api/hfs/create", map[string]any{
+			"src": "packme", "out": "out.dsk", "name": "PackedVol", "size": "800K", "format": "raw", "backend": "dotunderscore",
+		}, &body)
+		if st != 200 || body["ok"] != true {
+			t.Fatalf("create status %d body=%v", st, body)
+		}
+		if body["volume_name"] != "PackedVol" || body["out"] != "out.dsk" {
+			t.Errorf("unexpected create response: %v", body)
+		}
+		var lbody map[string]any
+		lst := getJSON(t, ts.URL+"/api/hfs/ls?path=out.dsk", &lbody)
+		if lst != 200 || lbody["ok"] != true {
+			t.Fatalf("ls created image status %d body=%v", lst, lbody)
+		}
+	})
+
+	t.Run("outside root and symlink escape rejected", func(t *testing.T) {
+		for _, badOut := range []string{filepath.Join(outside, "escape.dsk"), "escape-dir/escape.dsk"} {
+			var body map[string]any
+			st := postJSON(t, ts.URL+"/api/hfs/create", map[string]any{
+				"src": "packme", "out": badOut,
+			}, &body)
+			if st != 403 {
+				t.Fatalf("out %q: status %d, want 403 (body=%v)", badOut, st, body)
+			}
+		}
+		var body map[string]any
+		if st := postJSON(t, ts.URL+"/api/hfs/create", map[string]any{
+			"src": "escape-dir", "out": "x.dsk",
+		}, &body); st != 403 {
+			t.Fatalf("escape src: status %d, want 403", st)
+		}
+	})
+
+	t.Run("output inside source rejected", func(t *testing.T) {
+		var body map[string]any
+		st := postJSON(t, ts.URL+"/api/hfs/create", map[string]any{
+			"src": "packme", "out": "packme/self.dsk",
+		}, &body)
+		if st != 400 {
+			t.Fatalf("self-pack status %d, want 400", st)
+		}
+	})
+
+	t.Run("wrong method", func(t *testing.T) {
+		resp, err := http.Get(ts.URL + "/api/hfs/create")
+		if err != nil {
+			t.Fatal(err)
+		}
+		resp.Body.Close()
+		if resp.StatusCode != http.StatusMethodNotAllowed {
+			t.Fatalf("GET status %d, want 405", resp.StatusCode)
+		}
+	})
+}

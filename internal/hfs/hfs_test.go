@@ -3,9 +3,9 @@ package hfs
 import (
 	"bytes"
 	"encoding/binary"
+	"errors"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 	"time"
 
@@ -80,7 +80,7 @@ func buildImage(volName string, nodes []synthNode) []byte {
 					p.dataAB = append(p.dataAB, ab)
 				}
 				for _, ab := range p.dataAB {
-					p.dataExt = append(p.dataExt, extent{uint16(ab), 1})
+					p.dataExt = append(p.dataExt, extent{uint32(ab), 1})
 				}
 			} else if len(n.data) > 0 {
 				cnt := (len(n.data) + abSize - 1) / abSize
@@ -90,7 +90,7 @@ func buildImage(volName string, nodes []synthNode) []byte {
 					copy(buf, n.data[i*abSize:])
 					content[ab] = buf
 				}
-				p.dataExt = []extent{{uint16(ab), uint16(cnt)}}
+				p.dataExt = []extent{{uint32(ab), uint32(cnt)}}
 			}
 			if len(n.rsrc) > 0 {
 				cnt := (len(n.rsrc) + abSize - 1) / abSize
@@ -100,7 +100,7 @@ func buildImage(volName string, nodes []synthNode) []byte {
 					copy(buf, n.rsrc[i*abSize:])
 					content[ab] = buf
 				}
-				p.rsrcExt = []extent{{uint16(ab), uint16(cnt)}}
+				p.rsrcExt = []extent{{uint32(ab), uint32(cnt)}}
 			}
 		}
 		files = append(files, p)
@@ -150,12 +150,12 @@ func buildImage(volName string, nodes []synthNode) []byte {
 		binary.BigEndian.PutUint32(f[44:48], synthDate)
 		binary.BigEndian.PutUint32(f[48:52], synthDate+120)
 		for i := 0; i < len(p.dataExt) && i < 3; i++ {
-			binary.BigEndian.PutUint16(f[74+i*4:], p.dataExt[i].start)
-			binary.BigEndian.PutUint16(f[76+i*4:], p.dataExt[i].count)
+			binary.BigEndian.PutUint16(f[74+i*4:], uint16(p.dataExt[i].start))
+			binary.BigEndian.PutUint16(f[76+i*4:], uint16(p.dataExt[i].count))
 		}
 		for i := 0; i < len(p.rsrcExt) && i < 3; i++ {
-			binary.BigEndian.PutUint16(f[86+i*4:], p.rsrcExt[i].start)
-			binary.BigEndian.PutUint16(f[88+i*4:], p.rsrcExt[i].count)
+			binary.BigEndian.PutUint16(f[86+i*4:], uint16(p.rsrcExt[i].start))
+			binary.BigEndian.PutUint16(f[88+i*4:], uint16(p.rsrcExt[i].count))
 		}
 		recs = append(recs, crec{catKey(n.parent, n.name), f})
 		if len(p.dataExt) > 3 {
@@ -172,9 +172,9 @@ func buildImage(volName string, nodes []synthNode) []byte {
 				binary.BigEndian.PutUint16(k[6:8], fabn)
 				d := make([]byte, 12)
 				for i, e := range chunk {
-					binary.BigEndian.PutUint16(d[i*4:], e.start)
-					binary.BigEndian.PutUint16(d[i*4+2:], e.count)
-					fabn += e.count
+					binary.BigEndian.PutUint16(d[i*4:], uint16(e.start))
+					binary.BigEndian.PutUint16(d[i*4+2:], uint16(e.count))
+					fabn += uint16(e.count)
 				}
 				overflow = append(overflow, crec{k, d})
 				rest = rest[len(chunk):]
@@ -534,20 +534,19 @@ func TestOpenFile(t *testing.T) {
 	checkVolume(t, v, ContainerRaw)
 }
 
-func TestHFSPlusRejected(t *testing.T) {
-	for _, sig := range []uint16{sigHFSP, sigHFSX} {
-		img := buildImage("Synth Vol", sampleNodes())
-		binary.BigEndian.PutUint16(img[1024:1026], sig)
-		_, err := OpenReader(bytes.NewReader(img), int64(len(img)))
-		if err == nil || !strings.Contains(err.Error(), "HFS+ volume detected; only Classic HFS (Mac OS Standard) is supported") {
-			t.Errorf("sig %x: err = %v", sig, err)
-		}
+func TestCompressedImageRejected(t *testing.T) {
+	// UDIF .dmg with koly trailer.
+	udif := make([]byte, 4096)
+	copy(udif[len(udif)-512:], "koly")
+	binary.BigEndian.PutUint32(udif[len(udif)-512+4:], 4)
+	if _, err := OpenReader(bytes.NewReader(udif), int64(len(udif))); err == nil || !errors.Is(err, ErrCompressedImage) {
+		t.Errorf("UDIF koly: err = %v, want ErrCompressedImage", err)
 	}
-	// Wrapped HFS+.
-	img := buildImage("Synth Vol", sampleNodes())
-	binary.BigEndian.PutUint16(img[1024+124:1024+126], sigHFSP)
-	if _, err := OpenReader(bytes.NewReader(img), int64(len(img))); err == nil || !strings.Contains(err.Error(), "HFS+ volume detected") {
-		t.Errorf("wrapped HFS+: err = %v", err)
+	// Compressed NDIF header.
+	ndif := make([]byte, 4096)
+	copy(ndif[0:4], "KenC")
+	if _, err := OpenReader(bytes.NewReader(ndif), int64(len(ndif))); err == nil || !errors.Is(err, ErrCompressedImage) {
+		t.Errorf("NDIF KenC: err = %v, want ErrCompressedImage", err)
 	}
 }
 
