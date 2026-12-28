@@ -357,6 +357,10 @@ go test -race -count=1 ./...
 
 Xattr tests run on `/tmp` or the working directory when the file system supports user xattrs, and skip otherwise.
 
+## Mobile companion apps
+
+The native iOS (SwiftUI) and Android (Kotlin/Compose) companion app spec is in [docs/MOBILE_APPS.md](docs/MOBILE_APPS.md).
+
 ## License
 
 MIT. Copyright (c) 2026 Paul Doyle / CraZyP Industries LLC.
