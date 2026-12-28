@@ -41,6 +41,7 @@ func cmdServe(name string, args []string, stdout, stderr io.Writer) error {
 	mdnsFlag := fs.Bool("mdns", true, "advertise service on LAN via Bonjour/mDNS (_resfork._tcp.local.)")
 	noMDNS := fs.Bool("no-mdns", false, "disable Bonjour/mDNS LAN advertisement")
 	mdnsName := fs.String("mdns-name", "", "Bonjour/mDNS service instance name (default ResFork)")
+	allowPrivateFetch := fs.Bool("allow-private-fetch", false, "allow /api/fetch to download from loopback/private/link-local IP addresses")
 	if _, err := parseFlags(fs, args); err != nil {
 		return err
 	}
@@ -101,6 +102,9 @@ func cmdServe(name string, args []string, stdout, stderr io.Writer) error {
 	}
 	if set["mdns-name"] {
 		cfg.MDNSName = *mdnsName
+	}
+	if set["allow-private-fetch"] {
+		cfg.AllowPrivateFetch = *allowPrivateFetch
 	}
 	archiveUnarDefault = cfg.Unar
 	if err := validateServerConfig(&cfg); err != nil {

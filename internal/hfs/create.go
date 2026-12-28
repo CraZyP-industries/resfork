@@ -33,6 +33,9 @@ type CreateOptions struct {
 	// Backend selects how Mac metadata/resource forks are read from srcDir:
 	// "" / "auto", "xattr", "appledouble", "dotunderscore", or "plain".
 	Backend string
+	// ExcludeDesktop skips Classic Mac Desktop DB / Desktop DF / Desktop files
+	// at the root of the volume so Mac OS rebuilds the icon cache cleanly.
+	ExcludeDesktop bool
 }
 
 // CreateResult summarizes a created Classic HFS disk image.
@@ -182,7 +185,7 @@ func Create(srcDir, outPath string, opts CreateOptions) (CreateResult, error) {
 	}
 
 	nowMac := timeToMacSec(time.Now().UTC())
-	items, nextCNID, rootFiles, rootDirs, totalFiles, totalDirs, totalData, totalRsrc, err := collectSourceItems(srcDir, volNameMac, backend, nowMac)
+	items, nextCNID, rootFiles, rootDirs, totalFiles, totalDirs, totalData, totalRsrc, err := collectSourceItems(srcDir, volNameMac, backend, nowMac, opts.ExcludeDesktop)
 	if err != nil {
 		return CreateResult{}, err
 	}
@@ -313,7 +316,11 @@ func metaFromSidecar(ad *fork.AppleDouble) fork.Meta {
 	return m
 }
 
-func collectSourceItems(srcDir string, volNameMac []byte, backend string, nowMac uint32) (
+func isDesktopDatabaseName(name string) bool {
+	return strings.EqualFold(name, "Desktop DB") || strings.EqualFold(name, "Desktop DF") || strings.EqualFold(name, "Desktop")
+}
+
+func collectSourceItems(srcDir string, volNameMac []byte, backend string, nowMac uint32, excludeDesktop bool) (
 	items []*srcItem, nextCNID uint32, rootFiles, rootDirs, totalFiles, totalDirs int, totalData, totalRsrc int64, err error,
 ) {
 	root := &srcItem{
@@ -338,6 +345,9 @@ func collectSourceItems(srcDir string, volNameMac []byte, backend string, nowMac
 		for _, de := range entries {
 			name := de.Name()
 			if fork.IsSidecarName(name) || name == ".DS_Store" {
+				continue
+			}
+			if excludeDesktop && parent.cnid == rootCNID && isDesktopDatabaseName(name) {
 				continue
 			}
 			full := filepath.Join(dirPath, name)

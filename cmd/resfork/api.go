@@ -123,7 +123,9 @@ func (d *daemon) routes() http.Handler {
 	mux.HandleFunc("GET /api/rsrc", d.handleRsrc)
 	mux.HandleFunc("GET /api/rules", d.handleGetRules)
 	mux.HandleFunc("PUT /api/rules", d.handlePutRules)
+	mux.HandleFunc("POST /api/hfs/bluescsi", d.handleHFSBlueSCSI)
 	mux.HandleFunc("POST /api/upload", d.handleUpload)
+	mux.HandleFunc("POST /api/fetch", d.handleFetch)
 	return securityHeaders(d.authMiddleware(d.readOnlyMiddleware(mux)))
 }
 
@@ -230,6 +232,7 @@ func (d *daemon) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"max_upload_mb": d.cfg.MaxUploadMB,
 		"mdns":          d.cfg.MDNS,
 		"mdns_name":     d.mdnsInstanceName(),
+		"allow_private_fetch": d.cfg.AllowPrivateFetch,
 	}
 	if !last.IsZero() {
 		resp["last_scan"] = last

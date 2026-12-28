@@ -46,6 +46,9 @@ Mount the share read-write if you want the container to change files.
 | `resfork audit [--json] [-r] <dir>` | Report orphaned sidecars, missing Type/Creator, zero-byte resource forks, corrupt AppleDouble headers, duplicate metadata, and file name encoding issues |
 | `resfork hfs ls [--json] <image>` | List a Classic HFS disk image: volume name, dates, and every folder and file with path, Type, Creator, Finder flags, and data/resource fork sizes |
 | `resfork hfs extract [--out dir] [--backend xattr\|appledouble\|dotunderscore] [--dry-run] [--json] <image>` | Extract a Classic HFS disk image, keeping data forks, resource forks, Type/Creator, Finder flags, and dates |
+| `resfork hfs create [--name vol] [--size auto\|20M\|...] [--format raw\|dc42] [--json] <src-dir> <out-image>` | Pack a folder into a Classic HFS disk image (`.dsk`/`.img`/`.dc42`) with forks and metadata intact |
+| `resfork hfs bluescsi [--out-dir dir] [--id 0..6] [--kind hd\|cd] [--label name] [--size auto\|40M\|...] [--strip-desktop] [--json] <src>` | Prepare a canonically named BlueSCSI / ZuluSCSI SD-card image (`HD<id>0_512_<Label>.hda` or `CD<id>0_2048_<Label>.iso`) from a folder or existing disk image |
+| `resfork fetch [--dir dir] [--filename name] [--unpack] [--fix] [--force] [--backend ...] [--allow-private-fetch] [--json] <url>` | Download an ad-hoc Classic Mac archive/image URL with SSRF protection, size cap, atomic write, optional auto-unpack, and `--fix` Type/Creator + Finder icon repair |
 | `resfork lookup [--type XXXX] [--creator YYYY] [--ext .xxx] [--group text] [--query text] [--ignore-case] [--limit N] [--json] [text]` | Search the built-in Classic Mac OS Type/Creator catalog |
 | `resfork version [--json]` | Print the version |
 | `resfork serve [options]` (alias `watch`) | Run the watch daemon and embedded web UI (default port 8480) |

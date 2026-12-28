@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"path/filepath"
@@ -14,6 +15,7 @@ const hfsUsage = `Usage:
   resfork hfs ls [--json] <image>
   resfork hfs extract [--out <dir>] [--backend xattr|appledouble|dotunderscore] [--dry-run] [--json] <image>
   resfork hfs create [--name <volname>] [--size auto|400K|800K|1440K|20M|...] [--format raw|dc42] [--backend auto|xattr|appledouble|dotunderscore|plain] [--json] <src-dir> <out-image>
+  resfork hfs bluescsi [--out-dir <dir>] [--id 0..6] [--kind hd|cd] [--label <name>] [--name <volname>] [--size auto|20M|40M|100M|250M|...] [--strip-desktop] [--backend auto|xattr|appledouble|dotunderscore|plain] [--json] <src>
 
 Reads Classic Mac OS Standard (HFS) and Mac OS Extended (HFS+/HFSX) disk images
 (raw images, Disk Copy 4.2 .dc42/.img, Apple Partition Map / .toast CD images,
@@ -23,7 +25,7 @@ and HFS+-wrapped volumes) and creates Classic HFS disk images (.dsk/.img/.dc42).
 func cmdHFS(args []string, stdout, stderr io.Writer) error {
 	if len(args) == 0 {
 		fmt.Fprint(stderr, hfsUsage)
-		return errors.New("hfs needs a subcommand: ls, extract, or create")
+		return errors.New("hfs needs a subcommand: ls, extract, create, or bluescsi")
 	}
 	switch args[0] {
 	case "ls", "list":
@@ -32,6 +34,8 @@ func cmdHFS(args []string, stdout, stderr io.Writer) error {
 		return cmdHFSExtract(args[1:], stdout, stderr)
 	case "create", "pack":
 		return cmdHFSCreate(args[1:], stdout, stderr)
+	case "bluescsi", "zuluscsi":
+		return cmdHFSBlueSCSI(args[1:], stdout, stderr)
 	case "-h", "--help", "help":
 		fmt.Fprint(stdout, hfsUsage)
 		return nil
@@ -230,5 +234,58 @@ func cmdHFSCreate(args []string, stdout, stderr io.Writer) error {
 		res.Files, res.Folders, res.DataBytes, res.ResourceBytes)
 	fmt.Fprintf(stdout, "blocks:      %d x %d bytes (%d free)\n",
 		res.AllocationBlocks, res.AllocationBlockSize, res.FreeBlocks)
+	return nil
+}
+
+func cmdHFSBlueSCSI(args []string, stdout, stderr io.Writer) error {
+	fs := newFlags("hfs bluescsi", stderr)
+	outDir := fs.String("out-dir", "", "output directory (default: same folder as source)")
+	scsiID := fs.Int("id", 1, "SCSI target ID (0..6; default 1 for hd, 3 for cd)")
+	kind := fs.String("kind", hfs.BlueSCSIKindHD, "image kind: hd (.hda, 512B sectors) or cd (.iso, 2048B sectors)")
+	label := fs.String("label", "", "BlueSCSI filename label (sanitized to A-Z, 0-9, -, _)")
+	name := fs.String("name", "", "HFS volume name for hd mode (max 27 Mac OS Roman bytes)")
+	size := fs.String("size", "auto", "HFS image size for hd mode: auto, 20M, 40M, 100M, 250M, etc.")
+	stripDesktop := fs.Bool("strip-desktop", false, "omit stale Desktop DB/DF files at volume root (hd mode)")
+	backend := fs.String("backend", "auto", "metadata source for folder input: auto, xattr, appledouble, dotunderscore, plain")
+	asJSON := fs.Bool("json", false, "output JSON")
+	paths, err := parseFlags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(paths) != 1 {
+		return errors.New("hfs bluescsi needs exactly one <src> folder or disk image")
+	}
+	idSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "id" {
+			idSet = true
+		}
+	})
+	res, err := hfs.PrepareBlueSCSI(paths[0], hfs.BlueSCSIOptions{
+		OutDir:       *outDir,
+		Kind:         *kind,
+		SCSIID:       *scsiID,
+		SCSIIDSet:    idSet,
+		Label:        *label,
+		VolumeName:   *name,
+		Size:         *size,
+		StripDesktop: *stripDesktop,
+		Backend:      *backend,
+	})
+	if err != nil {
+		return err
+	}
+	if *asJSON {
+		return writeJSON(stdout, res)
+	}
+	fmt.Fprintf(stdout, "prepared:    %s (%d bytes, %s, SCSI ID %d, %d-byte sectors)\n",
+		res.Output, res.ImageSize, res.Kind, res.SCSIID, res.SectorSize)
+	if res.VolumeName != "" {
+		fmt.Fprintf(stdout, "volume:      %s\n", res.VolumeName)
+	}
+	if res.Kind == hfs.BlueSCSIKindHD {
+		fmt.Fprintf(stdout, "contents:    %d file(s), %d folder(s) (data %d bytes, resource %d bytes)\n",
+			res.Files, res.Folders, res.DataBytes, res.ResourceBytes)
+	}
 	return nil
 }

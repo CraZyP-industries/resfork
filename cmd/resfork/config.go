@@ -24,7 +24,8 @@ type serverConfig struct {
 	MaxUploadMB    int    // max upload size in MiB (default 512)
 	maxUploadBytes int64  // internal test override when > 0
 	MDNS           bool   // advertise _resfork._tcp.local. via mDNS/Bonjour
-	MDNSName       string // mDNS instance name (default "ResFork")
+	MDNSName          string // mDNS instance name (default "ResFork")
+	AllowPrivateFetch bool   // allow POST /api/fetch to reach loopback/private/link-local IPs
 }
 
 func defaultServerConfig() serverConfig {
@@ -156,6 +157,12 @@ func setConfigValue(cfg *serverConfig, key, val string) error {
 		cfg.MDNS = b
 	case "mdns_name":
 		cfg.MDNSName = val
+	case "allow_private_fetch":
+		b, err := parseBool(val)
+		if err != nil {
+			return err
+		}
+		cfg.AllowPrivateFetch = b
 	default:
 		return fmt.Errorf("unknown config key %q", key)
 	}
