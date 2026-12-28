@@ -10,6 +10,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/CraZyP-industries/resfork/internal/fork"
 )
 
 // Container kinds reported by Volume.Info.
@@ -18,6 +20,8 @@ const (
 	ContainerDiskCopy   = "diskcopy42"
 	ContainerAPM        = "apm"
 	ContainerHFSWrapped = "hfs-wrapped"
+	ContainerUDIF       = "udif"
+	ContainerNDIF       = "ndif"
 )
 
 // Filesystem kinds reported by Volume.Info.
@@ -167,7 +171,7 @@ type Entry struct {
 	rsrcPhys int64
 }
 
-// Open opens an HFS or HFS+ disk image file.
+// Open opens an HFS, HFS+, HFSX, UDIF (.dmg), or Disk Copy 6 NDIF disk image file.
 func Open(path string) (*Volume, error) {
 	f, err := os.Open(path)
 	if err != nil {
@@ -178,9 +182,34 @@ func Open(path string) (*Volume, error) {
 		f.Close()
 		return nil, err
 	}
+
+	// Check if the file has an attached Macintosh resource fork (xattr, ._*, or
+	// .AppleDouble/) containing a Disk Copy 6 NDIF 'bcem' block map.
+	var finderType, finderCreator string
+	if obj, lerr := fork.Load(path); lerr == nil && obj != nil {
+		if obj.Meta.HasFinder {
+			finderType = obj.Meta.FinderInfo.Type()
+			finderCreator = obj.Meta.FinderInfo.Creator()
+		}
+		if len(obj.Meta.ResourceFork) > 0 {
+			if _, hasBCEM, berr := extractRsrcByType(obj.Meta.ResourceFork, "bcem"); berr == nil && hasBCEM {
+				v, nerr := OpenNDIFReader(f, st.Size(), obj.Meta.ResourceFork)
+				if nerr != nil {
+					f.Close()
+					return nil, fmt.Errorf("%s: %w", path, nerr)
+				}
+				v.closer = f
+				return v, nil
+			}
+		}
+	}
+
 	v, err := OpenReader(f, st.Size())
 	if err != nil {
 		f.Close()
+		if !errors.Is(err, ErrCompressedImage) && looksLikeBareNDIF(path, finderType, finderCreator) {
+			return nil, fmt.Errorf("%s: %w (Disk Copy 6 NDIF image is missing its resource fork 'bcem' block map; keep its resource fork intact via xattr/._*/.AppleDouble or convert to a raw image first)", path, ErrCompressedImage)
+		}
 		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	v.closer = f
@@ -212,8 +241,23 @@ func (v *Volume) readAt(off int64, n int) ([]byte, error) {
 	return buf, nil
 }
 
-// OpenReader opens an HFS, HFS+, or HFSX disk image from a random-access reader.
+// OpenReader opens an HFS, HFS+, HFSX, or UDIF (.dmg) disk image from a
+// random-access reader.
 func OpenReader(r io.ReaderAt, size int64) (*Volume, error) {
+	if size < sectorSize {
+		return nil, fmt.Errorf("%w: image is too small (%d bytes)", ErrNotHFS, size)
+	}
+	if isUDIF(r, size) {
+		bmr, err := openUDIF(r, size)
+		if err != nil {
+			return nil, err
+		}
+		return openVolumeReader(bmr, bmr.size, ContainerUDIF)
+	}
+	return openVolumeReader(r, size, "")
+}
+
+func openVolumeReader(r io.ReaderAt, size int64, outerContainer string) (*Volume, error) {
 	v := &Volume{r: r, size: size}
 	if size < sectorSize {
 		return nil, fmt.Errorf("%w: image is too small (%d bytes)", ErrNotHFS, size)
@@ -231,6 +275,9 @@ func OpenReader(r io.ReaderAt, size int64) (*Volume, error) {
 	v.partStart, v.partSize, v.container = start, length, container
 	if err := v.readHeader(); err != nil {
 		return nil, err
+	}
+	if outerContainer != "" {
+		v.container = outerContainer
 	}
 	if err := v.loadTrees(); err != nil {
 		return nil, err
@@ -251,20 +298,19 @@ func be16(b []byte) uint16 { return binary.BigEndian.Uint16(b) }
 func be32(b []byte) uint32 { return binary.BigEndian.Uint32(b) }
 func be64(b []byte) uint64 { return binary.BigEndian.Uint64(b) }
 
-// detectCompressed checks for UDIF (koly trailer) or compressed NDIF headers
-// so users get a clear, actionable message instead of a generic "not HFS" error.
+// detectCompressed checks for unsupported bare NDIF/XAR/mish headers so users
+// get a clear, actionable message instead of a generic "not HFS" error.
 func (v *Volume) detectCompressed() error {
-	if v.size >= sectorSize {
-		tail, err := v.readAt(v.size-sectorSize, 8)
-		if err == nil && string(tail[0:4]) == "koly" && be32(tail[4:8]) == 4 {
-			return fmt.Errorf("%w (UDIF .dmg koly trailer)", ErrCompressedImage)
-		}
-	}
 	if v.size >= 16 {
 		head, err := v.readAt(0, 16)
 		if err == nil {
 			s4 := string(head[0:4])
-			if s4 == "mish" || s4 == "KenC" || s4 == "bcem" || s4 == "xar!" {
+			switch s4 {
+			case "KenC":
+				return fmt.Errorf("%w (Disk Copy 6 NDIF KenCode header %q; requires resource fork or conversion to raw)", ErrCompressedImage, s4)
+			case "bcem":
+				return fmt.Errorf("%w (bare Disk Copy 6 NDIF %q block map without data fork)", ErrCompressedImage, s4)
+			case "mish", "xar!":
 				return fmt.Errorf("%w (header %q)", ErrCompressedImage, s4)
 			}
 		}
