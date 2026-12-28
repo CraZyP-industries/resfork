@@ -55,6 +55,13 @@ pre { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; font-size:13p
 .mac-icon { image-rendering:pixelated; display:block; }
 .rsrc-meta { margin:6px 0 10px; font-size:13px; }
 .rsrc-meta div { margin:3px 0; }
+.sound-list { display:flex; flex-direction:column; gap:8px; margin:8px 0 12px; }
+.sound-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:var(--bg); font-size:13px; }
+.sound-row audio { height:32px; max-width:100%; }
+.text-list { display:flex; flex-direction:column; gap:8px; margin:8px 0 12px; }
+.text-card { border:1px solid var(--line); border-radius:10px; background:var(--bg); padding:8px 10px; font-size:13px; }
+.text-card summary { cursor:pointer; font-weight:600; }
+.text-pre { max-height:220px; overflow:auto; padding:8px; margin-top:8px; border-top:1px solid var(--line); font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; white-space:pre-wrap; word-break:break-word; }
 </style>
 </head>
 <body>
@@ -358,6 +365,30 @@ async function loadRsrc(path) {
     (x.versions || []).forEach(v => meta.push('<div><b>vers #' + v.id + ':</b> ' + esc(v.long || v.short || (v.major + "." + v.minor + "." + v.bugfix)) + ' <span class="muted">(' + esc(v.stage) + ')</span></div>'));
     (x.bundles || []).forEach(b => meta.push('<div><b>BNDL #' + b.id + ':</b> owner <span class="mono">' + esc(b.owner) + '</span>' + (b.file_types && b.file_types.length ? ' — types: <span class="mono">' + esc(b.file_types.join(", ")) + '</span>' : '') + '</div>'));
     if (meta.length) h += '<div class="rsrc-meta">' + meta.join("") + '</div>';
+    if (x.sounds && x.sounds.length) {
+      h += '<div class="sound-list">' + x.sounds.map(s => {
+        const ch = s.channels === 2 ? 'stereo' : (s.channels === 1 ? 'mono' : '');
+        const specs = [s.sample_rate ? (s.sample_rate + ' Hz') : '', s.bits_per_sample ? (s.bits_per_sample + '-bit') : '', ch, s.duration_ms ? (s.duration_ms + ' ms') : ''].filter(Boolean).join(' · ');
+        const player = s.wav_data_url
+          ? '<audio controls preload="none" src="' + esc(s.wav_data_url) + '"></audio>'
+          : '<span class="muted">' + esc(s.note || 'Unavailable') + '</span>';
+        return '<div class="sound-row"><div><span class="mono"><b>snd #' + s.id + '</b></span>' +
+          (s.name ? ' ' + esc(s.name) : '') +
+          (specs ? ' <span class="muted">(' + esc(specs) + ')</span>' : '') +
+          '</div>' + player + '</div>';
+      }).join("") + '</div>';
+    }
+    if (x.texts && x.texts.length) {
+      h += '<div class="text-list">' + x.texts.map(t => {
+        const badges = [fmtSize(t.length)];
+        if (t.has_styl) badges.push('styled');
+        if (t.truncated) badges.push('truncated preview');
+        return '<details class="text-card"><summary><span class="mono">TEXT #' + t.id + '</span>' +
+          (t.name ? ' ' + esc(t.name) : '') +
+          ' <span class="muted">(' + esc(badges.join(', ')) + ')</span></summary>' +
+          '<pre class="text-pre">' + esc(t.text || "") + '</pre></details>';
+      }).join("") + '</div>';
+    }
     if (x.resources && x.resources.length) {
       h += '<div class="scroll" style="max-height:260px;overflow-y:auto"><table><thead><tr><th>Type</th><th>ID</th><th>Name</th><th>Size</th><th>Preview</th></tr></thead><tbody>' +
         x.resources.map(r => '<tr><td class="mono code">' + esc(r.type) + '</td><td class="mono">' + r.id + '</td><td>' + esc(r.name || "") + '</td><td>' + fmtSize(r.size) + '</td><td>' + esc(r.preview || "") + '</td></tr>').join("") +

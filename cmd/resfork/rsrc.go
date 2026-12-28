@@ -137,6 +137,12 @@ func cmdRsrcLS(args []string, stdout, stderr io.Writer) error {
 	if len(insp.Icons) > 0 {
 		fmt.Fprintf(stdout, "  icons: %d rendered (ICN#/ics#/icl8)\n", len(insp.Icons))
 	}
+	if len(insp.Sounds) > 0 {
+		fmt.Fprintf(stdout, "  sounds: %d ('snd ')\n", len(insp.Sounds))
+	}
+	if len(insp.Texts) > 0 {
+		fmt.Fprintf(stdout, "  texts: %d ('TEXT')\n", len(insp.Texts))
+	}
 	fmt.Fprintln(stdout, "  TYPE     ID    SIZE  NAME / PREVIEW")
 	for _, r := range insp.Resources {
 		detail := r.Name
@@ -180,6 +186,8 @@ func (d *daemon) handleRsrc(w http.ResponseWriter, r *http.Request) {
 			"types":             []rsrc.TypeCount{},
 			"resources":         []rsrc.ResourceInfo{},
 			"icons":             []rsrc.IconInfo{},
+			"sounds":            []rsrc.SoundInfo{},
+			"texts":             []rsrc.TextInfo{},
 		})
 		return
 	}
@@ -205,5 +213,7 @@ func (d *daemon) handleRsrc(w http.ResponseWriter, r *http.Request) {
 		"bundles":           insp.Bundles,
 		"file_refs":         insp.FileRefs,
 		"icons":             insp.Icons,
+		"sounds":            insp.Sounds,
+		"texts":             insp.Texts,
 	})
 }
