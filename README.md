@@ -44,6 +44,8 @@ Mount the share read-write if you want the container to change files.
 | `resfork pack [--out dir] [--format macbinary\|binhex\|applesingle] [--force] [-r] <path...>` | Pack live forked files into MacBinary III `.bin` (default) for FAT, HTTP, or Windows transfer |
 | `resfork migrate [--from auto\|appledouble\|dotunderscore] [--to xattr\|appledouble\|dotunderscore] [--cleanup] [--dry-run] [-r] <dir>` | Move legacy sidecar metadata into Netatalk 4 / vfs_fruit xattrs (or the other sidecar style) |
 | `resfork audit [--json] [-r] <dir>` | Report orphaned sidecars, missing Type/Creator, zero-byte resource forks, corrupt AppleDouble headers, duplicate metadata, and file name encoding issues |
+| `resfork hfs ls [--json] <image>` | List a Classic HFS disk image: volume name, dates, and every folder and file with path, Type, Creator, Finder flags, and data/resource fork sizes |
+| `resfork hfs extract [--out dir] [--backend xattr\|appledouble\|dotunderscore] [--dry-run] [--json] <image>` | Extract a Classic HFS disk image, keeping data forks, resource forks, Type/Creator, Finder flags, and dates |
 | `resfork lookup [--type XXXX] [--creator YYYY] [--ext .xxx] [--group text] [--query text] [--ignore-case] [--limit N] [--json] [text]` | Search the built-in Classic Mac OS Type/Creator catalog |
 | `resfork version [--json]` | Print the version |
 | `resfork serve [options]` (alias `watch`) | Run the watch daemon and embedded web UI (default port 8480) |
@@ -297,6 +299,26 @@ The default rules and the catalog were compiled from:
 
 One extension maps to one typical Type/Creator pair, so the creator in a rule is the most common one, not the only possible one.
 
+## HFS disk images (`hfs`)
+
+`resfork hfs` reads Classic Mac OS Standard (HFS) disk images in pure Go. It understands:
+
+- Raw HFS images (Master Directory Block at offset 1024, signature `BD`).
+- Disk Copy 4.2 images (`.dc42`, and `.img` files with the 84-byte Disk Copy header).
+- Apple Partition Map disks (driver descriptor `ER`, then the `Apple_HFS` partition).
+
+HFS+ and HFSX volumes, including HFS+ wrapped inside an HFS volume, are rejected with: `HFS+ volume detected; only Classic HFS (Mac OS Standard) is supported`.
+
+```sh
+resfork hfs ls disk.img
+resfork hfs ls --json disk.dc42
+
+resfork hfs extract --out /data/retronas/macintosh/from-image --backend xattr disk.img
+resfork hfs extract --dry-run --json disk.img
+```
+
+If `--out` is omitted, files go to `<image>-extracted` next to the image. Names are decoded from Mac OS Roman. A `/` inside an HFS name becomes `_`, and the names `.` and `..` become `_` and `__`, so extraction cannot write outside the output directory. If two names become the same after that, the later one gets a `~2` suffix. Fragmented forks are followed through the extents overflow file.
+
 ## Formats
 
 - **AppleDouble v2 / AppleSingle**: header and entry table parsing with bounds checks; Finder info (9), resource fork (2), data fork (1), real name (3), comment (4), and file dates (8).
@@ -308,7 +330,7 @@ One extension maps to one typical Type/Creator pair, so the creator in a rule is
 - Files are processed in memory (data forks up to 2 GiB).
 - Resource forks in xattrs are limited by the file system's xattr size (about 64 KiB on ext4). Larger forks fail with an error from the kernel; use a sidecar backend for those.
 - Only Linux stores the Netatalk xattrs. On other systems the sidecar backends still work.
-- HFS disk image extraction is not part of Phase 1.
+- HFS disk images are read-only: `hfs ls` and `hfs extract` do not modify the image. Only Classic HFS (Mac OS Standard) is supported, not HFS+.
 
 ## Test
 

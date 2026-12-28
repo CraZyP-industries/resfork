@@ -1,0 +1,288 @@
+package hfs
+
+import (
+	"encoding/binary"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"github.com/CraZyP-industries/resfork/internal/fork"
+)
+
+// ExtractOptions controls Extract.
+type ExtractOptions struct {
+	// DryRun lists what would be written without creating anything.
+	DryRun bool
+	// SidecarStyle is "dotunderscore" or "appledouble" when Backend is a sidecar backend.
+	// Empty means the ".AppleDouble/name" style for backend "appledouble".
+	SidecarStyle string
+}
+
+// ExtractResult describes one extracted folder or file.
+type ExtractResult struct {
+	Path             string `json:"path"`
+	Output           string `json:"output"`
+	IsDir            bool   `json:"is_dir,omitempty"`
+	DataForkSize     int64  `json:"data_fork_size"`
+	ResourceForkSize int64  `json:"resource_fork_size"`
+	Type             string `json:"type,omitempty"`
+	Creator          string `json:"creator,omitempty"`
+	FinderFlags      string `json:"finder_flags,omitempty"`
+	Action           string `json:"action"`
+}
+
+// SanitizeComponent makes one HFS name safe as a single path element.
+// HFS names may contain '/' (the classic path separator was ':'), so '/'
+// and NUL become '_', and "." and ".." are renamed so they cannot escape
+// the output directory.
+func SanitizeComponent(name string) string {
+	var b strings.Builder
+	for _, r := range name {
+		switch {
+		case r == '/' || r == 0 || r == '\\':
+			b.WriteByte('_')
+		case r < 0x20 || r == 0x7f:
+			b.WriteByte('_')
+		default:
+			b.WriteRune(r)
+		}
+	}
+	s := b.String()
+	switch s {
+	case "":
+		return "_"
+	case ".":
+		return "_"
+	case "..":
+		return "__"
+	}
+	return s
+}
+
+// safeJoin joins sanitized components under root and verifies the result
+// stays inside root.
+func safeJoin(root string, comps []string) (string, error) {
+	p := root
+	for _, c := range comps {
+		p = filepath.Join(p, SanitizeComponent(c))
+	}
+	rel, err := filepath.Rel(root, p)
+	if err != nil {
+		return "", err
+	}
+	if rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) || filepath.IsAbs(rel) {
+		return "", fmt.Errorf("refusing to extract %q outside %s", p, root)
+	}
+	return p, nil
+}
+
+// Extract writes every folder and file of the volume into outDir.
+// Files are written with their data fork, resource fork, and Finder info
+// (Type, Creator, Finder flags) through the ResFork backend: "xattr",
+// "appledouble", "dotunderscore", or "" / "auto".
+func (v *Volume) Extract(outDir, backend string, opts ExtractOptions) ([]ExtractResult, error) {
+	if outDir == "" {
+		return nil, fmt.Errorf("extract needs an output directory")
+	}
+	switch backend {
+	case "", "auto", fork.BackendXattr, fork.StyleAppleDouble, fork.StyleDotUnderscore:
+	default:
+		return nil, fmt.Errorf("unknown backend %q (want xattr, appledouble, dotunderscore, or auto)", backend)
+	}
+	root, err := filepath.Abs(outDir)
+	if err != nil {
+		return nil, err
+	}
+	if !opts.DryRun {
+		if err := os.MkdirAll(root, 0o755); err != nil {
+			return nil, err
+		}
+	}
+
+	// Assign unique sanitized paths. Parent folders are resolved first by
+	// processing entries in path order is not enough when sanitization
+	// renames a folder, so map each CNID to its output path.
+	outPath := map[uint32]string{}
+	used := map[string]bool{}
+	entries := v.List()
+
+	// Parents before children, so each folder's output path is known
+	// before its contents are placed.
+	ordered := append([]Entry(nil), entries...)
+	sortByCompDepth(ordered)
+
+	var results []ExtractResult
+	for _, e := range ordered {
+		comps := e.comps
+		if len(comps) == 0 {
+			comps = []string{e.Name}
+		}
+		parentOut := root
+		if len(comps) > 1 {
+			if p, ok := outPath[e.ParentCNID]; ok {
+				parentOut = p
+			} else {
+				parentOut, err = safeJoin(root, comps[:len(comps)-1])
+				if err != nil {
+					return results, err
+				}
+			}
+		}
+		name := SanitizeComponent(e.Name)
+		dst := filepath.Join(parentOut, name)
+		for n := 2; used[dst]; n++ {
+			dst = filepath.Join(parentOut, fmt.Sprintf("%s~%d", name, n))
+		}
+		if _, err := safeJoin(root, nil); err != nil {
+			return results, err
+		}
+		rel, rerr := filepath.Rel(root, dst)
+		if rerr != nil || rel == ".." || strings.HasPrefix(rel, ".."+string(filepath.Separator)) {
+			return results, fmt.Errorf("refusing to extract %q outside %s", e.Path, root)
+		}
+		used[dst] = true
+		if e.IsDir {
+			outPath[e.CNID] = dst
+		}
+
+		res := ExtractResult{Path: e.Path, Output: dst, IsDir: e.IsDir}
+		if e.IsDir {
+			res.Action = "mkdir"
+			if opts.DryRun {
+				res.Action = "would_mkdir"
+			} else if err := os.MkdirAll(dst, 0o755); err != nil {
+				return results, err
+			}
+			results = append(results, res)
+			continue
+		}
+
+		data, err := v.ReadFork(e, false)
+		if err != nil {
+			return results, err
+		}
+		rsrc, err := v.ReadFork(e, true)
+		if err != nil {
+			return results, err
+		}
+		res.DataForkSize = int64(len(data))
+		res.ResourceForkSize = int64(len(rsrc))
+		res.Type = e.Type
+		res.Creator = e.Creator
+		res.FinderFlags = fmt.Sprintf("0x%04x", e.Flags)
+		if opts.DryRun {
+			res.Action = "would_extract"
+			results = append(results, res)
+			continue
+		}
+		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
+			return results, err
+		}
+		if err := fork.WriteFileAtomic(dst, data, 0o644); err != nil {
+			return results, err
+		}
+		want := backend
+		if want == "" || want == "auto" {
+			if fork.XattrSupported(dst) {
+				want = fork.BackendXattr
+			} else {
+				want = fork.StyleDotUnderscore
+			}
+		}
+		be, style, err := fork.ChooseBackend(dst, want)
+		if err != nil {
+			return results, err
+		}
+		m := fork.Meta{
+			HasFinder: true,
+			Dates: fork.Dates{
+				Create: macSeconds(e.Created),
+				Modify: macSeconds(e.Modified),
+				Backup: macSeconds(e.Backup),
+			},
+			HasDates: true,
+		}
+		m.FinderInfo.Raw = e.FinderInfo
+		if len(rsrc) > 0 {
+			m.ResourceFork = rsrc
+			m.HasResource = true
+		}
+		if err := fork.StoreMeta(dst, be, style, m); err != nil {
+			return results, err
+		}
+		if err := storeDates(dst, be, m.Dates); err != nil {
+			return results, err
+		}
+		if !e.Modified.IsZero() {
+			_ = os.Chtimes(dst, e.Modified, e.Modified)
+		}
+		res.Action = "extracted"
+		results = append(results, res)
+	}
+	return results, nil
+}
+
+func sortByCompDepth(es []Entry) {
+	// Stable insertion by depth, keeping path order within a depth.
+	for i := 1; i < len(es); i++ {
+		for j := i; j > 0 && len(es[j].comps) < len(es[j-1].comps); j-- {
+			es[j], es[j-1] = es[j-1], es[j]
+		}
+	}
+}
+
+func macSeconds(t time.Time) int32 {
+	if t.IsZero() {
+		return 0
+	}
+	return int32(t.Sub(hfsEpoch) / time.Second)
+}
+
+// storeDates records the HFS dates in the metadata written by StoreMeta.
+// StoreMeta itself only writes Finder info and the resource fork.
+func storeDates(path, backend string, d fork.Dates) error {
+	if backend == fork.BackendXattr {
+		blob, ok, err := fork.RawMetadataXattr(path)
+		if err != nil || !ok {
+			return err
+		}
+		ad, err := fork.ParseMetadataEA(blob)
+		if err != nil {
+			return err
+		}
+		dates, _ := ad.Get(fork.IDFileDates)
+		nd := make([]byte, 16)
+		copy(nd, dates)
+		binary.BigEndian.PutUint32(nd[0:4], uint32(d.Create))
+		binary.BigEndian.PutUint32(nd[4:8], uint32(d.Modify))
+		if d.Backup != 0 {
+			binary.BigEndian.PutUint32(nd[8:12], uint32(d.Backup))
+		}
+		ad.Set(fork.IDFileDates, nd)
+		enc := ad.Encode()
+		// Netatalk metadata blobs have a fixed layout; patch dates in place
+		// when the blob is the standard 402-byte layout so private fields stay put.
+		if len(blob) == fork.NetatalkEASize {
+			out := append([]byte(nil), blob...)
+			copy(out[354:370], nd)
+			enc = out
+		}
+		return writeXattrDates(path, enc)
+	}
+	sp, _, ok := fork.FindSidecar(path)
+	if !ok {
+		return nil
+	}
+	ad, err := fork.ReadSidecar(sp)
+	if err != nil {
+		return err
+	}
+	nd := make([]byte, 16)
+	binary.BigEndian.PutUint32(nd[0:4], uint32(d.Create))
+	binary.BigEndian.PutUint32(nd[4:8], uint32(d.Modify))
+	binary.BigEndian.PutUint32(nd[8:12], uint32(d.Backup))
+	ad.Set(fork.IDFileDates, nd)
+	return fork.WriteFileAtomic(sp, ad.Encode(), 0o644)
+}
