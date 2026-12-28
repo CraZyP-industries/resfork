@@ -32,6 +32,7 @@ Commands:
   migrate   Move legacy .AppleDouble/ or ._* metadata into xattrs (or sidecars)
   audit     Scan a share for orphaned sidecars, missing codes, and corrupt metadata
   lookup    Search the built-in Classic Mac OS Type/Creator catalog
+  hfs       List or extract Classic HFS disk images (hfs ls, hfs extract)
   version   Print the version
   serve     Run the watch daemon and web UI (alias: watch)
 
@@ -65,6 +66,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cmdAudit(args[1:], stdout, stderr)
 	case "lookup":
 		err = cmdLookup(args[1:], stdout, stderr)
+	case "hfs":
+		err = cmdHFS(args[1:], stdout, stderr)
 	case "serve", "watch":
 		err = cmdServe(args[0], args[1:], stdout, stderr)
 	case "version", "--version", "-v":

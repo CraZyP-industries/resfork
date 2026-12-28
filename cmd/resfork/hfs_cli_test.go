@@ -1,0 +1,114 @@
+package main
+
+import (
+	"bytes"
+	"encoding/json"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/CraZyP-industries/resfork/internal/fork"
+)
+
+type hfsListJSON struct {
+	Volume struct {
+		Container  string `json:"container"`
+		VolumeName string `json:"volume_name"`
+	} `json:"volume"`
+	Entries []hfsEntryJSON `json:"entries"`
+}
+
+func TestHFSListJSON(t *testing.T) {
+	for _, tc := range []struct{ file, container string }{
+		{"synth.hfs", "raw"},
+		{"synth.dc42", "diskcopy42"},
+		{"synth.apm", "apm"},
+	} {
+		out := mustCLI(t, "hfs", "ls", "--json", filepath.Join("testdata", tc.file))
+		var got hfsListJSON
+		if err := json.Unmarshal([]byte(out), &got); err != nil {
+			t.Fatalf("%s: %v\n%s", tc.file, err, out)
+		}
+		if got.Volume.Container != tc.container || got.Volume.VolumeName != "Synth Vol" {
+			t.Errorf("%s: volume = %+v", tc.file, got.Volume)
+		}
+		found := false
+		for _, e := range got.Entries {
+			if e.Path == "Apps/Docs/Letter" {
+				found = true
+				if e.Type != "WDBN" || e.Creator != "MSWD" || e.DataForkSize != 11 || e.ResourceForkSize != 23 {
+					t.Errorf("letter = %+v", e)
+				}
+			}
+		}
+		if !found || len(got.Entries) != 8 {
+			t.Errorf("%s: entries = %d", tc.file, len(got.Entries))
+		}
+	}
+	if out := mustCLI(t, "hfs", "ls", filepath.Join("testdata", "synth.hfs")); !strings.Contains(out, "Read Me") || !strings.Contains(out, "Synth Vol") {
+		t.Errorf("text listing: %s", out)
+	}
+}
+
+func TestHFSExtractRoundTrip(t *testing.T) {
+	for _, backend := range []string{"appledouble", "xattr"} {
+		t.Run(backend, func(t *testing.T) {
+			dir := t.TempDir()
+			if backend == "xattr" && !fork.XattrSupported(dir) {
+				t.Skip("no xattr support")
+			}
+			out := filepath.Join(dir, "out")
+			mustCLI(t, "hfs", "extract", "--out", out, "--backend", backend, "--json", filepath.Join("testdata", "synth.hfs"))
+			live := filepath.Join(out, "Read Me")
+			data, err := os.ReadFile(live)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if string(data) != "Hello from a Classic Mac\r" {
+				t.Fatalf("data fork = %q", data)
+			}
+			obj, err := fork.Load(live)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if obj.Backend != backend {
+				t.Errorf("backend = %s", obj.Backend)
+			}
+			if obj.Meta.FinderInfo.Type() != "TEXT" || obj.Meta.FinderInfo.Creator() != "ttxt" || obj.Meta.FinderInfo.Flags() != 0x2000 {
+				t.Errorf("finder info mismatch")
+			}
+			if !bytes.Equal(obj.Meta.ResourceFork, bytes.Repeat([]byte{0x00, 0x01, 0x90, 0xff}, 40)) {
+				t.Errorf("resource fork mismatch (%d bytes)", len(obj.Meta.ResourceFork))
+			}
+			if _, err := os.Stat(filepath.Join(out, "a_b")); err != nil {
+				t.Errorf("a/b not sanitized: %v", err)
+			}
+			if _, err := os.Stat(filepath.Join(out, "__")); err != nil {
+				t.Errorf(".. not sanitized: %v", err)
+			}
+		})
+	}
+}
+
+func TestHFSErrors(t *testing.T) {
+	if code, _, _ := cli(t, "hfs"); code != 1 {
+		t.Errorf("hfs without subcommand exit = %d", code)
+	}
+	if code, _, _ := cli(t, "hfs", "ls", "testdata/does-not-exist.img"); code != 1 {
+		t.Errorf("missing image exit = %d", code)
+	}
+	bad := filepath.Join(t.TempDir(), "bad.img")
+	if err := os.WriteFile(bad, make([]byte, 4096), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if code, _, errb := cli(t, "hfs", "ls", bad); code != 1 || !strings.Contains(errb, "not an HFS disk image") {
+		t.Errorf("bad image: exit %d stderr %s", code, errb)
+	}
+	if code, _, _ := cli(t, "help"); code != 0 {
+		t.Errorf("help exit %d", code)
+	}
+	if out := mustCLI(t, "help"); !strings.Contains(out, "hfs") {
+		t.Errorf("help does not mention hfs")
+	}
+}
