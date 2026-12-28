@@ -1,8 +1,9 @@
 package hfs
 
-// Package hfs reads Classic Mac OS Standard (HFS) disk images in pure Go.
-// It understands raw HFS images, Disk Copy 4.2 containers, and Apple
-// Partition Map disks, and rejects HFS+ volumes with a clear error.
+// Package hfs reads and creates Classic Mac OS Standard (HFS) disk images
+// and reads HFS+ / HFSX disk images in pure Go. It understands raw images,
+// Disk Copy 4.2 containers, Apple Partition Map disks (including .toast CD
+// images), and HFS+-wrapped-in-HFS embedded volumes.
 
 import "strings"
 
@@ -24,6 +25,15 @@ var macRomanHigh = [128]rune{
 	0x00CB, 0x00C8, 0x00CD, 0x00CE, 0x00CF, 0x00CC, 0x00D3, 0x00D4,
 	0xF8FF, 0x00D2, 0x00DA, 0x00DB, 0x00D9, 0x0131, 0x02C6, 0x02DC,
 	0x00AF, 0x02D8, 0x02D9, 0x02DA, 0x00B8, 0x02DD, 0x02DB, 0x02C7,
+}
+
+var unicodeToMacRoman map[rune]byte
+
+func init() {
+	unicodeToMacRoman = make(map[rune]byte, 128)
+	for i, r := range macRomanHigh {
+		unicodeToMacRoman[r] = byte(0x80 + i)
+	}
 }
 
 // DecodeMacRoman converts Mac OS Roman bytes to a UTF-8 string.
@@ -49,4 +59,93 @@ func DecodeMacRoman(b []byte) string {
 		}
 	}
 	return sb.String()
+}
+
+// EncodeMacRoman converts a UTF-8 string to Mac OS Roman bytes.
+// Runes outside Mac OS Roman are replaced with '_'.
+func EncodeMacRoman(s string) []byte {
+	out := make([]byte, 0, len(s))
+	for _, r := range s {
+		if r < 0x80 {
+			out = append(out, byte(r))
+		} else if b, ok := unicodeToMacRoman[r]; ok {
+			out = append(out, b)
+		} else {
+			out = append(out, '_')
+		}
+	}
+	return out
+}
+
+// hfsFoldTable maps Mac OS Roman bytes to Classic HFS case-insensitive sort
+// order (matching Classic Mac OS RelString for ASCII and accented Latin).
+var hfsFoldTable = func() [256]byte {
+	var t [256]byte
+	for i := 0; i < 256; i++ {
+		t[i] = byte(i)
+	}
+	for c := byte('a'); c <= 'z'; c++ {
+		t[c] = c - ('a' - 'A')
+	}
+	// Mac OS Roman lowercase accented -> uppercase accented
+	pairs := [][2]byte{
+		{0x8A, 0x80}, // ä -> Ä
+		{0x8C, 0x81}, // å -> Å
+		{0x8D, 0x82}, // ç -> Ç
+		{0x8E, 0x83}, // é -> É
+		{0x96, 0x84}, // ñ -> Ñ
+		{0x9A, 0x85}, // ö -> Ö
+		{0x9F, 0x86}, // ü -> Ü
+		{0x88, 0xCB}, // à -> À
+		{0x8B, 0xCC}, // ã -> Ã
+		{0x9B, 0xCD}, // õ -> Õ
+		{0xCF, 0xCE}, // œ -> Œ
+		{0xBE, 0xAE}, // æ -> Æ
+		{0xBF, 0xAF}, // ø -> Ø
+		{0x87, 0xE7}, // á -> Á
+		{0x89, 0xE5}, // â -> Â
+		{0x8F, 0xE9}, // è -> È
+		{0x90, 0xE6}, // ê -> Ê
+		{0x91, 0xE8}, // ë -> Ë
+		{0x92, 0xEA}, // í -> Í
+		{0x93, 0xED}, // ì -> Ì
+		{0x94, 0xEB}, // î -> Î
+		{0x95, 0xEC}, // ï -> Ï
+		{0x97, 0xEE}, // ó -> Ó
+		{0x98, 0xF1}, // ò -> Ò
+		{0x99, 0xEF}, // ô -> Ô
+		{0x9C, 0xF2}, // ú -> Ú
+		{0x9D, 0xF4}, // ù -> Ù
+		{0x9E, 0xF3}, // û -> Û
+		{0xD8, 0xD9}, // ÿ -> Ÿ
+	}
+	for _, p := range pairs {
+		t[p[0]] = p[1]
+	}
+	return t
+}()
+
+// hfsCompareNames compares two Mac OS Roman names using Classic HFS
+// case-insensitive ordering.
+func hfsCompareNames(a, b []byte) int {
+	n := len(a)
+	if len(b) < n {
+		n = len(b)
+	}
+	for i := 0; i < n; i++ {
+		ca, cb := hfsFoldTable[a[i]], hfsFoldTable[b[i]]
+		if ca < cb {
+			return -1
+		}
+		if ca > cb {
+			return 1
+		}
+	}
+	if len(a) < len(b) {
+		return -1
+	}
+	if len(a) > len(b) {
+		return 1
+	}
+	return 0
 }

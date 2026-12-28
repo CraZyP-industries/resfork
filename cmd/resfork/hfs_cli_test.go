@@ -112,3 +112,57 @@ func TestHFSErrors(t *testing.T) {
 		t.Errorf("help does not mention hfs")
 	}
 }
+
+func TestHFSCreateCLI(t *testing.T) {
+	src := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(src, "Sub"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	f := filepath.Join(src, "Sub", "Hello")
+	if err := os.WriteFile(f, []byte("hello hfs create"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	var fi fork.FinderInfo
+	fi.SetType("TEXT")
+	fi.SetCreator("ttxt")
+	fi.SetFlags(0x0010)
+	if err := fork.WriteSidecar(f, fork.StyleDotUnderscore, fork.Meta{
+		FinderInfo:   fi,
+		HasFinder:    true,
+		ResourceFork: []byte("rsrc-bytes"),
+		HasResource:  true,
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	outImg := filepath.Join(t.TempDir(), "packed.dc42")
+	out := mustCLI(t, "hfs", "create", "--name", "MyFloppy", "--size", "1440K", "--format", "dc42", "--backend", "dotunderscore", "--json", src, outImg)
+	var cres struct {
+		VolumeName string `json:"volume_name"`
+		Format     string `json:"format"`
+		ImageSize  int64  `json:"image_size"`
+		Files      int    `json:"files"`
+		Folders    int    `json:"folders"`
+	}
+	if err := json.Unmarshal([]byte(out), &cres); err != nil {
+		t.Fatalf("parse create json: %v\n%s", err, out)
+	}
+	if cres.VolumeName != "MyFloppy" || cres.Format != "dc42" || cres.Files != 1 || cres.Folders != 1 {
+		t.Fatalf("unexpected create result: %+v", cres)
+	}
+	if cres.ImageSize != 84+1440*1024 {
+		t.Fatalf("dc42 image size = %d, want %d", cres.ImageSize, 84+1440*1024)
+	}
+
+	lsOut := mustCLI(t, "hfs", "ls", "--json", outImg)
+	var got hfsListJSON
+	if err := json.Unmarshal([]byte(lsOut), &got); err != nil {
+		t.Fatalf("parse ls json: %v\n%s", err, lsOut)
+	}
+	if got.Volume.VolumeName != "MyFloppy" || got.Volume.Container != "diskcopy42" {
+		t.Errorf("ls volume = %+v", got.Volume)
+	}
+	if len(got.Entries) != 2 {
+		t.Errorf("ls entries = %d, want 2", len(got.Entries))
+	}
+}
