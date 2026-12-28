@@ -31,6 +31,7 @@ Commands:
   pack      Pack live forked files into MacBinary III .bin files
   migrate   Move legacy .AppleDouble/ or ._* metadata into xattrs (or sidecars)
   audit     Scan a share for orphaned sidecars, missing codes, and corrupt metadata
+  lookup    Search the built-in Classic Mac OS Type/Creator catalog
   version   Print the version
 
 Run "resfork <command> -h" for command options.
@@ -61,6 +62,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cmdMigrate(args[1:], stdout, stderr)
 	case "audit":
 		err = cmdAudit(args[1:], stdout, stderr)
+	case "lookup":
+		err = cmdLookup(args[1:], stdout, stderr)
 	case "version", "--version", "-v":
 		fmt.Fprintf(stdout, "resfork %s\n", version)
 		return 0

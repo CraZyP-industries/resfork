@@ -6,8 +6,6 @@ import (
 	"bytes"
 	"encoding/binary"
 	"encoding/hex"
-	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -203,18 +201,32 @@ func Builtin() (magic []Rule, ext []Rule) {
 	return magic, ext
 }
 
-// Detector matches files against custom rules first, then built-in rules.
+// Detector matches files against custom rules first, then the embedded
+// default rules, then the built-in rules.
 type Detector struct {
-	customMagic []Rule
-	customExt   []Rule
-	magic       []Rule
-	ext         []Rule
+	customMagic  []Rule
+	customExt    []Rule
+	defaultMagic []Rule
+	defaultExt   []Rule
+	magic        []Rule
+	ext          []Rule
 }
 
-// New returns a detector with only the built-in rules.
+// New returns a detector with the embedded default rules (DefaultRules)
+// followed by the built-in rules.
 func New() *Detector {
 	m, e := Builtin()
-	return &Detector{magic: m, ext: e}
+	d := &Detector{magic: m, ext: e}
+	if rules, err := DefaultRules(); err == nil {
+		for _, r := range rules {
+			if r.Magic != "" || r.MagicHex != "" {
+				d.defaultMagic = append(d.defaultMagic, r)
+			} else {
+				d.defaultExt = append(d.defaultExt, r)
+			}
+		}
+	}
+	return d
 }
 
 // LoadRules reads custom rules from a JSON file. The file may be
@@ -224,32 +236,7 @@ func LoadRules(path string) ([]Rule, error) {
 	if err != nil {
 		return nil, err
 	}
-	var rs RuleSet
-	trim := bytes.TrimSpace(b)
-	if len(trim) > 0 && trim[0] == '[' {
-		if err := json.Unmarshal(trim, &rs.Rules); err != nil {
-			return nil, fmt.Errorf("%s: %w", path, err)
-		}
-	} else if err := json.Unmarshal(trim, &rs); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	for i, r := range rs.Rules {
-		if len(r.Type) != 4 || len(r.Creator) != 4 {
-			return nil, fmt.Errorf("%s: rule %d: type and creator must be exactly 4 characters", path, i)
-		}
-		if r.Magic == "" && r.MagicHex == "" && len(r.Extensions) == 0 {
-			return nil, fmt.Errorf("%s: rule %d: needs magic, magic_hex, or extensions", path, i)
-		}
-		if r.Offset < 0 {
-			return nil, fmt.Errorf("%s: rule %d: negative offset", path, i)
-		}
-		if r.MagicHex != "" {
-			if _, err := hex.DecodeString(strings.ReplaceAll(r.MagicHex, " ", "")); err != nil {
-				return nil, fmt.Errorf("%s: rule %d: bad magic_hex: %w", path, i, err)
-			}
-		}
-	}
-	return rs.Rules, nil
+	return parseRules(b, path)
 }
 
 // AddCustom prepends user rules.
@@ -293,7 +280,7 @@ func ruleName(r Rule) string {
 // data may be nil if the content is unavailable; then only extensions match.
 func (d *Detector) Detect(name string, data []byte) (Match, bool) {
 	if len(data) > 0 {
-		for _, group := range [][]Rule{d.customMagic, d.magic} {
+		for _, group := range [][]Rule{d.customMagic, d.defaultMagic, d.magic} {
 			for _, r := range group {
 				if matchRule(r, data) {
 					return Match{Type: r.Type, Creator: r.Creator, Rule: ruleName(r), By: "magic"}, true
@@ -305,7 +292,7 @@ func (d *Detector) Detect(name string, data []byte) (Match, bool) {
 	if ext == "" {
 		return Match{}, false
 	}
-	for _, group := range [][]Rule{d.customExt, d.ext} {
+	for _, group := range [][]Rule{d.customExt, d.defaultExt, d.ext} {
 		for _, r := range group {
 			for _, e := range r.Extensions {
 				if strings.ToLower(e) == ext {

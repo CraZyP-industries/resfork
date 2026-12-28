@@ -41,6 +41,7 @@ Mount the share read-write if you want the container to change files.
 | `resfork pack [--out dir] [--format macbinary\|binhex\|applesingle] [--force] [-r] <path...>` | Pack live forked files into MacBinary III `.bin` (default) for FAT, HTTP, or Windows transfer |
 | `resfork migrate [--from auto\|appledouble\|dotunderscore] [--to xattr\|appledouble\|dotunderscore] [--cleanup] [--dry-run] [-r] <dir>` | Move legacy sidecar metadata into Netatalk 4 / vfs_fruit xattrs (or the other sidecar style) |
 | `resfork audit [--json] [-r] <dir>` | Report orphaned sidecars, missing Type/Creator, zero-byte resource forks, corrupt AppleDouble headers, duplicate metadata, and file name encoding issues |
+| `resfork lookup [--type XXXX] [--creator YYYY] [--ext .xxx] [--group text] [--query text] [--ignore-case] [--limit N] [--json] [text]` | Search the built-in Classic Mac OS Type/Creator catalog |
 | `resfork version` | Print the version |
 
 Flags may go before or after the paths.
@@ -116,12 +117,18 @@ And the matching Netatalk 4 volume:
 
 ## Type/Creator detection
 
+`fix-tc` uses 384 built-in default rules (21 magic rules and 363 extension rules, covering 376 extensions), stored in `internal/typecreator/data/rules.json` and embedded in the binary. The original Phase 1 built-in rules, including the structural matchers for StuffIt, MacBinary, BinHex, Disk Copy 4.2, UDIF, and HFS volumes, are still checked after them as a fallback.
+
 `fix-tc` checks rules in this order:
 
 1. Custom magic rules from `--rules`
-2. Built-in magic rules
-3. Custom extension rules from `--rules`
-4. Built-in extension rules (case-insensitive)
+2. Default magic rules (the embedded 384-rule set)
+3. Built-in magic rules
+4. Custom extension rules from `--rules`
+5. Default extension rules (the embedded 384-rule set, case-insensitive)
+6. Built-in extension rules (case-insensitive)
+
+Rules from `--rules` are still checked first, so a custom rules file overrides the defaults.
 
 Custom rules file:
 
@@ -161,6 +168,43 @@ Built-in coverage includes:
 | PostScript font | `.pfb`, `.pfa`, `.lwfn` | `LWFN` / `TYP1` |
 | TrueType font, font suitcase | `.ttf`, `.suit`, `.dfont` | `tfil` / `DMOV`, `FFIL` / `DMOV` |
 | ResEdit resource file | `.rsrc` | `rsrc` / `RSED` |
+
+New default coverage includes StuffIt X and DiskDoubler (by magic), ZIP, gzip, Photoshop PSD, and MIDI, plus extensions such as `.cwk` (ClarisWorks, `CWWP` / `BOBO`), `.fp3` (FileMaker Pro), `.wps` (Microsoft Works, `AWWP` / `MSWK`), `.dir` (Macromedia Director, `MV93` / `MD93`), `.p65` (PageMaker 6.5, `AB65` / `AD65`), `.scpt` (compiled AppleScript, `osas` / `ToyS`), and `.sgi` (SGI image, `SGI ` / `GKON`).
+
+## Type/Creator catalog lookup
+
+The binary also embeds a searchable catalog of 18,984 Classic Mac OS Type/Creator entries (gzip-compressed as `internal/typecreator/data/catalog.json.gz`). It is decompressed the first time `lookup` runs.
+
+```sh
+resfork lookup Marathon                 # text search (same as --query Marathon)
+resfork lookup --creator BOBO           # everything made by ClarisWorks
+resfork lookup --type SIT!              # StuffIt archives
+resfork lookup --ext cwk                # by extension (leading dot optional)
+resfork lookup --group games --limit 10
+resfork lookup --type pdf --ignore-case # Type/Creator are case-sensitive by default
+resfork lookup --creator CARO --json    # JSON: total_matches, returned, entries
+```
+
+- `--type` and `--creator` match the exact 4-character code. Spaces are significant (for example `PDF `). Add `--ignore-case` to ignore case.
+- `--ext` ignores case and accepts the extension with or without a leading dot.
+- `--group` (alias `--category`) is a case-insensitive substring of the entry's group or category.
+- `--query`, or a plain word after `lookup`, is a case-insensitive substring of the type, creator, app, publisher, description, or extensions.
+- Filters combine: every filter you give must match.
+- `--limit` defaults to 25. Use `--limit 0` to show every match.
+- `--json` prints `total_matches`, `returned`, and `entries`.
+- Exit code is 0 on success and 1 on error.
+
+### Sources
+
+The default rules and the catalog were compiled from:
+
+- The Type/Creator Database by Ilan Szekely, including the revived Type/Creator Database spreadsheet linked from Macintosh Garden, and TCDB 2003.8.
+- PC Exchange Mappings v1.1 (Ilan Szekely, 1998).
+- Netatalk `config/extmap.conf`.
+- `file(1)` magic sources (`Magdir/macintosh`, `Magdir/apple`) and The Unarchiver format specs.
+- ResFork's own Phase 1 built-in rules.
+
+One extension maps to one typical Type/Creator pair, so the creator in a rule is the most common one, not the only possible one.
 
 ## Formats
 
