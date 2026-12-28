@@ -18,6 +18,8 @@ type serverConfig struct {
 	AutoFixTC    bool
 	Rules        string
 	PollInterval time.Duration
+	ReadOnly     bool
+	AuthToken    string
 	Unar         string // path or command name of unar for .sit/.sea/.cpt archives
 }
 
@@ -124,6 +126,14 @@ func setConfigValue(cfg *serverConfig, key, val string) error {
 			return fmt.Errorf("poll_interval must be positive")
 		}
 		cfg.PollInterval = d
+	case "read_only", "readonly":
+		b, err := parseBool(val)
+		if err != nil {
+			return err
+		}
+		cfg.ReadOnly = b
+	case "auth_token", "token":
+		cfg.AuthToken = val
 	case "unar", "unar_path":
 		cfg.Unar = val
 	default:

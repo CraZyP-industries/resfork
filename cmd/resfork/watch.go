@@ -92,6 +92,7 @@ type fileState struct {
 type watcher struct {
 	cfg     serverConfig
 	events  *eventLog
+	detMu   sync.RWMutex
 	det     *typecreator.Detector
 	mu      sync.Mutex // serializes file operations with API writes
 	states  map[string]*fileState
@@ -104,7 +105,7 @@ func newWatcher(cfg serverConfig, events *eventLog, opMu *sync.Mutex) (*watcher,
 	det := typecreator.New()
 	if cfg.Rules != "" {
 		cr, err := typecreator.LoadRules(cfg.Rules)
-		if err != nil {
+		if err != nil && !os.IsNotExist(err) {
 			return nil, err
 		}
 		det.AddCustom(cr)
@@ -112,8 +113,20 @@ func newWatcher(cfg serverConfig, events *eventLog, opMu *sync.Mutex) (*watcher,
 	return &watcher{cfg: cfg, events: events, det: det, states: map[string]*fileState{}, opMu: opMu}, nil
 }
 
+func (w *watcher) setDetector(det *typecreator.Detector) {
+	w.detMu.Lock()
+	w.det = det
+	w.detMu.Unlock()
+}
+
+func (w *watcher) detector() *typecreator.Detector {
+	w.detMu.RLock()
+	defer w.detMu.RUnlock()
+	return w.det
+}
+
 func (w *watcher) run(ctx context.Context) {
-	if w.cfg.Watch == "" {
+	if w.cfg.Watch == "" || w.cfg.ReadOnly {
 		return
 	}
 	w.scan()
@@ -464,7 +477,7 @@ func (w *watcher) fixTC(path string) {
 	if err := fork.LoadData(obj); err != nil {
 		return
 	}
-	m, ok := w.det.Detect(base, obj.DataFork)
+	m, ok := w.detector().Detect(base, obj.DataFork)
 	if !ok {
 		return
 	}

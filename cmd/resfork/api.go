@@ -1,6 +1,8 @@
 package main
 
 import (
+	"bytes"
+	"crypto/subtle"
 	"embed"
 	"encoding/json"
 	"errors"
@@ -118,14 +120,17 @@ func (d *daemon) routes() http.Handler {
 	mux.HandleFunc("GET /api/hfs/ls", d.handleHFSList)
 	mux.HandleFunc("POST /api/hfs/extract", d.handleHFSExtract)
 	mux.HandleFunc("POST /api/hfs/create", d.handleHFSCreate)
-	return securityHeaders(mux)
+	mux.HandleFunc("GET /api/rsrc", d.handleRsrc)
+	mux.HandleFunc("GET /api/rules", d.handleGetRules)
+	mux.HandleFunc("PUT /api/rules", d.handlePutRules)
+	return securityHeaders(d.authMiddleware(d.readOnlyMiddleware(mux)))
 }
 
 func securityHeaders(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("X-Content-Type-Options", "nosniff")
 		w.Header().Set("Referrer-Policy", "no-referrer")
-		w.Header().Set("Content-Security-Policy", "default-src 'self'; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'")
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'")
 		h.ServeHTTP(w, r)
 	})
 }
@@ -219,6 +224,8 @@ func (d *daemon) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"started":       d.started,
 		"uptime":        time.Since(d.started).Round(time.Second).String(),
 		"scans":         scans,
+		"read_only":     d.cfg.ReadOnly,
+		"auth_enabled":  d.cfg.AuthToken != "",
 	}
 	if !last.IsZero() {
 		resp["last_scan"] = last
@@ -375,13 +382,7 @@ func (d *daemon) handleInspect(w http.ResponseWriter, r *http.Request) {
 		missing := !l.HasFinder || fork.IsBlank(l.Type) || fork.IsBlank(l.Creator)
 		if missing {
 			if err := fork.LoadData(l.obj); err == nil {
-				det := typecreator.New()
-				if d.cfg.Rules != "" {
-					if cr, err := typecreator.LoadRules(d.cfg.Rules); err == nil {
-						det.AddCustom(cr)
-					}
-				}
-				if m, ok := det.Detect(filepath.Base(full), l.obj.DataFork); ok {
+				if m, ok := d.detector().Detect(filepath.Base(full), l.obj.DataFork); ok {
 					resp["suggested"] = map[string]string{"type": code(m.Type), "creator": code(m.Creator), "rule": m.Rule, "by": m.By}
 				}
 			}
@@ -466,13 +467,106 @@ func (d *daemon) backendParam(p params) string {
 }
 
 func (d *daemon) detector() *typecreator.Detector {
+	d.detMu.RLock()
+	det := d.det
+	d.detMu.RUnlock()
+	if det != nil {
+		return det
+	}
+	return typecreator.New()
+}
+
+func (d *daemon) reloadRules(rules []typecreator.Rule) {
 	det := typecreator.New()
-	if d.cfg.Rules != "" {
-		if cr, err := typecreator.LoadRules(d.cfg.Rules); err == nil {
-			det.AddCustom(cr)
+	if len(rules) > 0 {
+		det.AddCustom(rules)
+	}
+	d.detMu.Lock()
+	d.det = det
+	d.detMu.Unlock()
+	if d.watcher != nil {
+		d.watcher.setDetector(det)
+	}
+}
+
+func (d *daemon) authMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if d.cfg.AuthToken == "" || !strings.HasPrefix(r.URL.Path, "/api/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		authorized := false
+		auth := r.Header.Get("Authorization")
+		if len(auth) > 7 && strings.EqualFold(auth[:7], "Bearer ") {
+			tok := strings.TrimSpace(auth[7:])
+			if subtle.ConstantTimeCompare([]byte(tok), []byte(d.cfg.AuthToken)) == 1 {
+				authorized = true
+			}
+		} else if _, pass, ok := r.BasicAuth(); ok {
+			if subtle.ConstantTimeCompare([]byte(pass), []byte(d.cfg.AuthToken)) == 1 {
+				authorized = true
+			}
+		}
+		if !authorized {
+			w.Header().Set("WWW-Authenticate", `Bearer realm="ResFork"`)
+			apiError(w, http.StatusUnauthorized, errors.New("unauthorized"))
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (d *daemon) readOnlyMiddleware(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !d.cfg.ReadOnly || !strings.HasPrefix(r.URL.Path, "/api/") {
+			next.ServeHTTP(w, r)
+			return
+		}
+		switch r.Method {
+		case http.MethodGet, http.MethodHead, http.MethodOptions:
+			next.ServeHTTP(w, r)
+			return
+		case http.MethodPost:
+			if r.URL.Path == "/api/audit" || r.URL.Path == "/api/lookup" {
+				next.ServeHTTP(w, r)
+				return
+			}
+			if r.URL.Path == "/api/pack" && peekBoolParam(r, "download") {
+				next.ServeHTTP(w, r)
+				return
+			}
+			switch r.URL.Path {
+			case "/api/set-tc", "/api/fix-tc", "/api/unpack", "/api/migrate", "/api/hfs/extract":
+				if peekBoolParam(r, "dry_run") {
+					next.ServeHTTP(w, r)
+					return
+				}
+			}
+		}
+		apiError(w, http.StatusForbidden, errors.New("server is in read-only mode"))
+	})
+}
+
+func peekBoolParam(r *http.Request, key string) bool {
+	if v := r.URL.Query().Get(key); v != "" {
+		b, _ := parseBool(v)
+		if b {
+			return true
 		}
 	}
-	return det
+	if r.Body == nil || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/json") {
+		return false
+	}
+	body, err := io.ReadAll(io.LimitReader(r.Body, 1<<20))
+	r.Body = io.NopCloser(bytes.NewReader(body))
+	if err != nil || len(body) == 0 {
+		return false
+	}
+	var p params
+	if err := json.Unmarshal(body, &p); err != nil {
+		return false
+	}
+	return p.boolean(key)
 }
 
 type fixItem struct {
