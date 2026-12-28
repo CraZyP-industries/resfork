@@ -1,0 +1,145 @@
+package main
+
+import (
+	"bufio"
+	"fmt"
+	"os"
+	"strconv"
+	"strings"
+	"time"
+)
+
+// serverConfig holds the settings for "resfork serve" / "resfork watch".
+type serverConfig struct {
+	Listen       string
+	Watch        string
+	Root         string
+	Backend      string
+	AutoFixTC    bool
+	Rules        string
+	PollInterval time.Duration
+}
+
+func defaultServerConfig() serverConfig {
+	return serverConfig{
+		Listen:       ":8480",
+		Backend:      "xattr",
+		PollInterval: 5 * time.Second,
+	}
+}
+
+// loadConfigFile reads a simple YAML-style key/value config file.
+// Supported syntax: "key: value", "#" comments, optional quotes, and an
+// optional single top-level "resfork:" section header. Keys may use
+// dashes or underscores (auto-fix-tc == auto_fix_tc).
+func loadConfigFile(path string, cfg *serverConfig) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	sc := bufio.NewScanner(f)
+	line := 0
+	for sc.Scan() {
+		line++
+		raw := sc.Text()
+		trimmed := strings.TrimSpace(raw)
+		if trimmed == "" || strings.HasPrefix(trimmed, "#") || trimmed == "---" {
+			continue
+		}
+		if trimmed == "resfork:" || trimmed == "server:" {
+			continue
+		}
+		k, v, ok := strings.Cut(trimmed, ":")
+		if !ok {
+			// also accept "key = value"
+			k, v, ok = strings.Cut(trimmed, "=")
+		}
+		if !ok {
+			return fmt.Errorf("%s:%d: expected \"key: value\"", path, line)
+		}
+		key := strings.ReplaceAll(strings.ToLower(strings.TrimSpace(k)), "-", "_")
+		val := strings.TrimSpace(v)
+		if len(val) > 0 && (val[0] == '"' || val[0] == '\'') {
+			if end := strings.IndexByte(val[1:], val[0]); end >= 0 {
+				val = val[1 : end+1]
+			}
+		} else if i := strings.Index(val, " #"); i >= 0 {
+			val = strings.TrimSpace(val[:i])
+		} else if strings.HasPrefix(val, "#") {
+			val = ""
+		}
+		if err := setConfigValue(cfg, key, val); err != nil {
+			return fmt.Errorf("%s:%d: %w", path, line, err)
+		}
+	}
+	return sc.Err()
+}
+
+func parseBool(v string) (bool, error) {
+	switch strings.ToLower(strings.TrimSpace(v)) {
+	case "true", "yes", "on", "1":
+		return true, nil
+	case "false", "no", "off", "0", "":
+		return false, nil
+	}
+	return false, fmt.Errorf("bad boolean %q", v)
+}
+
+func setConfigValue(cfg *serverConfig, key, val string) error {
+	switch key {
+	case "listen", "listen_addr", "address":
+		cfg.Listen = val
+	case "port":
+		if _, err := strconv.Atoi(val); err != nil {
+			return fmt.Errorf("bad port %q", val)
+		}
+		cfg.Listen = ":" + val
+	case "watch", "watch_dir":
+		cfg.Watch = val
+	case "root", "share_root":
+		cfg.Root = val
+	case "backend":
+		cfg.Backend = val
+	case "auto_fix_tc", "autofix_tc":
+		b, err := parseBool(val)
+		if err != nil {
+			return err
+		}
+		cfg.AutoFixTC = b
+	case "rules", "rules_file":
+		cfg.Rules = val
+	case "poll_interval", "poll":
+		d, err := time.ParseDuration(val)
+		if err != nil {
+			// plain number means seconds
+			if n, nerr := strconv.ParseFloat(val, 64); nerr == nil {
+				d = time.Duration(n * float64(time.Second))
+			} else {
+				return fmt.Errorf("bad poll_interval %q", val)
+			}
+		}
+		if d <= 0 {
+			return fmt.Errorf("poll_interval must be positive")
+		}
+		cfg.PollInterval = d
+	default:
+		return fmt.Errorf("unknown config key %q", key)
+	}
+	return nil
+}
+
+func validateServerConfig(cfg *serverConfig) error {
+	switch cfg.Backend {
+	case "xattr", "appledouble", "dotunderscore":
+	default:
+		return fmt.Errorf("unknown backend %q (want xattr, appledouble, or dotunderscore)", cfg.Backend)
+	}
+	if cfg.Listen == "" {
+		return fmt.Errorf("listen address is empty")
+	}
+	if cfg.PollInterval <= 0 {
+		return fmt.Errorf("poll-interval must be positive")
+	}
+	return nil
+}
