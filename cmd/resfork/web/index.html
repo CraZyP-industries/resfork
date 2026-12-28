@@ -204,7 +204,7 @@ pre { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; font-size:13p
         <label>Output folder <input type="text" id="hfsOut" placeholder="(default: &lt;image&gt;-extracted beside the image)" style="width:26em" class="mono"></label>
         <label>Backend <select id="hfsBackend"><option value="">(server default)</option><option value="xattr">xattr</option><option value="appledouble">appledouble</option><option value="dotunderscore">dotunderscore</option></select></label>
       </div>
-      <div class="row"><button class="sec" id="hfsPreview">Preview Extract (Dry Run)</button><button class="act" id="hfsExtract" disabled>Extract Image</button></div>
+      <div class="row"><button class="sec" id="hfsPreview">Preview Extract (Dry Run)</button><button class="act" id="hfsExtract" disabled>Extract Image</button><button class="act" id="hfsFixIconsBtn" type="button">Fix Icons in Image</button></div>
       <div id="hfsExtractOut"></div>
     </div>
     <div class="card" id="hfsCreateCard">
@@ -398,7 +398,7 @@ $("#authOut").onclick = () => {
 };
 function applyReadOnlyUI() {
   $("#roBadge").hidden = !isReadOnly;
-  ["#btnSet", "#btnFix", "#btnUnpack", "#btnPack", "#btnUpload", "#uploadUnpack", "#fetchUrl", "#fetchUnpack", "#fetchFix", "#btnFetch", "#migApply", "#hfsExtract", "#hfsCreateBtn", "#bsBtn", "#ruleAddBtn"].forEach(sel => {
+  ["#btnSet", "#btnSaveFlags", "#btnFix", "#btnFixIcons", "#btnUnpack", "#btnPack", "#btnUpload", "#uploadUnpack", "#fetchUrl", "#fetchUnpack", "#fetchFix", "#btnFetch", "#migApply", "#hfsExtract", "#hfsFixIconsBtn", "#hfsCreateBtn", "#bsBtn", "#ruleAddBtn"].forEach(sel => {
     const el = $(sel);
     if (el && isReadOnly) el.disabled = true;
   });
@@ -687,6 +687,7 @@ async function inspect(path) {
       '<tr><th>Type</th><td class="mono">' + (f.has_finder_info ? esc(f.type) : '<span class="muted">(no Finder info)</span>') + '</td></tr>' +
       '<tr><th>Creator</th><td class="mono">' + (f.has_finder_info ? esc(f.creator) : "") + '</td></tr>' +
       '<tr><th>Finder flags</th><td class="mono">' + esc(f.finder_flags) + '</td></tr>' +
+      '<tr><th>Label</th><td>' + esc(f.label_name || "None") + ' <span class="muted">(' + (f.label || 0) + ')</span></td></tr>' +
       '<tr><th>Backend</th><td>' + esc(f.backend) + (f.format ? " / " + esc(f.format) : "") + '</td></tr>' +
       (f.sidecar ? '<tr><th>Sidecar</th><td class="mono">' + esc(f.sidecar) + '</td></tr>' : '') +
       '</tbody></table>' + sug + '<div id="rsrcBox"></div>' +
@@ -696,6 +697,24 @@ async function inspect(path) {
       '<label>Flags <input type="text" id="tcFlags" value="' + esc(f.finder_flags) + '"></label><button class="act" id="btnSet">Set Type/Creator</button></div>' +
       '<div class="row"><button class="sec" id="btnFixPrev">Preview fix-tc</button><button class="act" id="btnFix" disabled>Apply fix-tc</button>' +
       '<label><input type="checkbox" id="fixForce"> force</label></div>' +
+      '<div class="row"><label>Label <select id="flgLabel">' +
+      '<option value="0"' + ((f.label||0)===0?' selected':'') + '>0 - None</option>' +
+      '<option value="1"' + (f.label===1?' selected':'') + '>1 - Gray (Project 2)</option>' +
+      '<option value="2"' + (f.label===2?' selected':'') + '>2 - Green (Project 1)</option>' +
+      '<option value="3"' + (f.label===3?' selected':'') + '>3 - Purple (Personal)</option>' +
+      '<option value="4"' + (f.label===4?' selected':'') + '>4 - Blue (Cool)</option>' +
+      '<option value="5"' + (f.label===5?' selected':'') + '>5 - Yellow (In Progress)</option>' +
+      '<option value="6"' + (f.label===6?' selected':'') + '>6 - Red (Hot)</option>' +
+      '<option value="7"' + (f.label===7?' selected':'') + '>7 - Orange (Essential)</option>' +
+      '</select></label>' +
+      '<label><input type="checkbox" id="flgBundle"' + (f.has_bundle?' checked':'') + '> HasBundle</label>' +
+      '<label><input type="checkbox" id="flgCustom"' + (f.has_custom_icon?' checked':'') + '> HasCustomIcon</label>' +
+      '<label><input type="checkbox" id="flgInvis"' + (f.invisible?' checked':'') + '> Invisible</label>' +
+      '<label><input type="checkbox" id="flgStat"' + (f.stationery?' checked':'') + '> Stationery</label>' +
+      '<label><input type="checkbox" id="flgInit"' + (f.inited?' checked':'') + '> Inited</label>' +
+      '<button class="act" id="btnSaveFlags">Save Flags</button></div>' +
+      '<div class="row"><button class="sec" id="btnFixIconsPrev">Fix Icons (Dry Run)</button><button class="act" id="btnFixIcons">Fix Icons (Apply)</button>' +
+      '<label><input type="checkbox" id="fixIconsStripDB"> strip Desktop DB</label></div>' +
       '<div class="row"><button class="sec" id="btnUnpackPrev">Preview unpack</button><button class="act" id="btnUnpack">Unpack</button>' +
       '<a id="btnDownload" class="mono" href="/api/pack?download=1&path=' + encodeURIComponent(path) + '">Download MacBinary .bin</a>' +
       '<button class="sec" id="btnPack">Pack .bin next to file</button></div>' +
@@ -713,6 +732,35 @@ async function inspect(path) {
     $("#btnFix").onclick = async () => {
       try { const x = await post("/api/fix-tc", { path, dry_run: false, force: $("#fixForce").checked }); $("#actOut").innerHTML = fixHTML(x); showMsg("fix-tc applied", true); inspect(path); browse(curDir); }
       catch (e) { showMsg("fix-tc failed: " + e.message); }
+    };
+    $("#btnSaveFlags").onclick = async () => {
+      try {
+        const x = await post("/api/set-flags", {
+          path,
+          label: Number($("#flgLabel").value),
+          has_bundle: $("#flgBundle").checked,
+          has_custom_icon: $("#flgCustom").checked,
+          invisible: $("#flgInvis").checked,
+          stationery: $("#flgStat").checked,
+          inited: $("#flgInit").checked,
+        });
+        showMsg("Saved flags " + x.finder_flags + " (Label: " + x.label_name + ")", true);
+        inspect(path); browse(curDir);
+      } catch (e) { showMsg("Save flags failed: " + e.message); }
+    };
+    $("#btnFixIconsPrev").onclick = async () => {
+      try {
+        const x = await post("/api/fix-icons", { path, dry_run: true, recursive: !!f.is_dir, strip_desktop_db: $("#fixIconsStripDB").checked });
+        $("#actOut").innerHTML = fixIconsHTML(x);
+      } catch (e) { showMsg("Fix icons dry run failed: " + e.message); }
+    };
+    $("#btnFixIcons").onclick = async () => {
+      try {
+        const x = await post("/api/fix-icons", { path, dry_run: false, recursive: !!f.is_dir, strip_desktop_db: $("#fixIconsStripDB").checked });
+        $("#actOut").innerHTML = fixIconsHTML(x);
+        showMsg("Fix icons applied (" + x.changed + " fixed, " + x.deleted + " deleted)", true);
+        inspect(path); browse(curDir);
+      } catch (e) { showMsg("Fix icons failed: " + e.message); }
     };
     $("#btnUnpackPrev").onclick = async () => {
       try { const x = await post("/api/unpack", { path, dry_run: true }); $("#actOut").innerHTML = '<pre>' + esc(JSON.stringify(x.result, null, 2)) + '</pre>'; }
@@ -743,6 +791,11 @@ async function inspect(path) {
     applyReadOnlyUI();
     if (f.resource_fork_size > 0) loadRsrc(path);
   } catch (e) { box.innerHTML = '<h2>File Inspector</h2><p class="msg show err">' + esc(e.message) + '</p>'; }
+}
+function fixIconsHTML(x) {
+  if (!x.results || !x.results.length) return '<p class="muted">No icon issues found (' + (x.scanned || 0) + ' scanned).</p>';
+  return '<p>' + (x.dry_run ? "Preview: " : "") + (x.changed || 0) + ' fixed, ' + (x.deleted || 0) + ' deleted</p><table><thead><tr><th>Path</th><th>Action</th><th>Flags</th><th>Changes</th></tr></thead><tbody>' +
+    x.results.map(r => '<tr><td class="mono">' + esc(r.path) + '</td><td>' + esc(r.action) + '</td><td class="mono">' + (r.old_flags ? esc(r.old_flags) + ' → ' + esc(r.new_flags || "") : "") + '</td><td>' + esc((r.changes || []).join("; ") || r.reason || "") + '</td></tr>').join("") + '</tbody></table>';
 }
 function fixHTML(x) {
   if (!x.results.length) return '<p class="muted">Nothing to fix.</p>';
@@ -881,6 +934,25 @@ $("#hfsForm").onsubmit = (ev) => { ev.preventDefault(); inspectHFS(); };
 $("#hfsFind").onclick = findHFSImages;
 $("#hfsPreview").onclick = () => runHFSExtract(true);
 $("#hfsExtract").onclick = () => { if (confirm("Extract " + hfsCurrent + " now?")) runHFSExtract(false); };
+async function runHFSFixIcons() {
+  if (!hfsCurrent) { hfsMsg("Inspect an HFS image first."); return; }
+  if (!confirm("Create a repaired copy of " + hfsCurrent + " with fixed icon flags and stripped Desktop DB?")) return;
+  $("#hfsFixIconsBtn").disabled = true;
+  try {
+    const x = await post("/api/hfs/fix-icons", { path: hfsCurrent });
+    const outPath = x.out || x.output || "";
+    hfsMsg("Created fixed image " + outPath + " (" + (x.changed || 0) + " fixed, " + (x.deleted || 0) + " deleted).", true);
+    $("#hfsExtractOut").innerHTML = '<div class="row" style="margin-top:8px"><span class="mono">' + esc(outPath) + '</span>' +
+      '<span class="pill">' + esc(x.volume_name || "") + '</span>' +
+      '<button type="button" class="sec mini" id="hfsInspectFixed">Inspect Fixed Image</button></div>' + fixIconsHTML(x);
+    $("#hfsInspectFixed").onclick = () => { $("#hfsPath").value = outPath; inspectHFS(); };
+  } catch (e) {
+    hfsMsg("Fix icons in image failed: " + e.message);
+  } finally {
+    $("#hfsFixIconsBtn").disabled = isReadOnly;
+  }
+}
+$("#hfsFixIconsBtn").onclick = runHFSFixIcons;
 $("#hfsOut").oninput = () => { $("#hfsExtract").disabled = true; };
 $("#hfsBackend").onchange = () => { $("#hfsExtract").disabled = true; };
 function hfsCreateMsg(text, ok) { const m = $("#hfsCreateMsg"); m.textContent = text; m.className = "msg show " + (ok ? "ok" : "err"); }

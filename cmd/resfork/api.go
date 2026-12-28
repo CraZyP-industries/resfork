@@ -109,7 +109,9 @@ func (d *daemon) routes() http.Handler {
 	mux.HandleFunc("GET /api/browse", d.handleBrowse)
 	mux.HandleFunc("GET /api/inspect", d.handleInspect)
 	mux.HandleFunc("POST /api/set-tc", d.handleSetTC)
+	mux.HandleFunc("POST /api/set-flags", d.handleSetFlags)
 	mux.HandleFunc("POST /api/fix-tc", d.handleFixTC)
+	mux.HandleFunc("POST /api/fix-icons", d.handleFixIcons)
 	mux.HandleFunc("POST /api/unpack", d.handleUnpack)
 	mux.HandleFunc("GET /api/pack", d.handlePack)
 	mux.HandleFunc("POST /api/pack", d.handlePack)
@@ -120,6 +122,7 @@ func (d *daemon) routes() http.Handler {
 	mux.HandleFunc("GET /api/hfs/ls", d.handleHFSList)
 	mux.HandleFunc("POST /api/hfs/extract", d.handleHFSExtract)
 	mux.HandleFunc("POST /api/hfs/create", d.handleHFSCreate)
+	mux.HandleFunc("POST /api/hfs/fix-icons", d.handleHFSFixIcons)
 	mux.HandleFunc("GET /api/rsrc", d.handleRsrc)
 	mux.HandleFunc("GET /api/rules", d.handleGetRules)
 	mux.HandleFunc("PUT /api/rules", d.handlePutRules)
@@ -371,11 +374,16 @@ func (d *daemon) handleInspect(w http.ResponseWriter, r *http.Request) {
 		apiError(w, statusFor(err), err)
 		return
 	}
+	dec := fork.DecodeFlags(l.Flags)
 	j := inspectJSON{
 		Path: d.relPath(full), Name: l.Name, Backend: l.Backend, Format: l.Format,
 		DataForkSize: l.DataSize, ResourceForkSize: l.RsrcSize,
 		Type: code(l.Type), Creator: code(l.Creator),
-		FinderFlags: fmt.Sprintf("0x%04x", l.Flags), HasFinderInfo: l.HasFinder, IsDir: l.IsDir,
+		FinderFlags: fmt.Sprintf("0x%04x", l.Flags), HasFinderInfo: l.HasFinder,
+		Label: dec.Label, LabelName: dec.LabelName,
+		HasBundle: dec.HasBundle, HasCustomIcon: dec.HasCustomIcon,
+		Invisible: dec.Invisible, Stationery: dec.Stationery, Inited: dec.Inited,
+		IsDir: l.IsDir,
 	}
 	if l.obj != nil && l.obj.SidecarPath != "" {
 		j.Sidecar = d.relPath(l.obj.SidecarPath)
@@ -543,7 +551,7 @@ func (d *daemon) readOnlyMiddleware(next http.Handler) http.Handler {
 				return
 			}
 			switch r.URL.Path {
-			case "/api/set-tc", "/api/fix-tc", "/api/unpack", "/api/migrate", "/api/hfs/extract":
+			case "/api/set-tc", "/api/set-flags", "/api/fix-tc", "/api/fix-icons", "/api/unpack", "/api/migrate", "/api/hfs/extract":
 				if peekBoolParam(r, "dry_run") {
 					next.ServeHTTP(w, r)
 					return

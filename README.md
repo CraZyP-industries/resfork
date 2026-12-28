@@ -40,6 +40,8 @@ Mount the share read-write if you want the container to change files.
 | `resfork inspect [--json] [-r] <path...>` | Show data fork size, resource fork size, Type, Creator, Finder flags, and backend (`xattr`, `appledouble`, `macbinary`, `binhex`, `applesingle`, `plain`) |
 | `resfork set-tc --type XXXX --creator YYYY [--flags 0xNNNN] [--backend ...] [--dry-run] <path...>` | Set Type, Creator, and Finder flags on live files |
 | `resfork fix-tc [--dry-run] [--force] [--only-missing] [--rules file.json] [-r] <path...>` | Detect and repair missing Type/Creator codes |
+| `resfork set-flags [--label 0..7\|name] [--has-bundle true\|false] [--has-custom-icon true\|false] [--invisible true\|false] [--stationery true\|false] [--inited true\|false] [--backend ...] <path...>` | Set Classic Mac Finder flags and label color on live files or folders |
+| `resfork fix-icons [--dry-run] [-r] [--strip-desktop-db] [--backend ...] [--json] <path...>` | Audit and repair Classic Mac icon flags (`BNDL`/`HasBundle`, `-16455`/`HasCustomIcon`, `Icon\r`, stale `Desktop DB`/`Desktop DF`) |
 | `resfork unpack [--out dir] [--backend xattr\|appledouble\|dotunderscore] [--dry-run] [--force] [--unar path] <path...>` | Unpack `.bin`, `.hqx`, `.as`, `._*`, or `.AppleDouble/<name>` into live forked files, or extract StuffIt `.sit`/`.sitx`/`.sea` and Compact Pro `.cpt` archives |
 | `resfork pack [--out dir] [--format macbinary\|binhex\|applesingle] [--force] [-r] <path...>` | Pack live forked files into MacBinary III `.bin` (default) for FAT, HTTP, or Windows transfer |
 | `resfork migrate [--from auto\|appledouble\|dotunderscore] [--to xattr\|appledouble\|dotunderscore] [--cleanup] [--dry-run] [-r] <dir>` | Move legacy sidecar metadata into Netatalk 4 / vfs_fruit xattrs (or the other sidecar style) |
@@ -49,6 +51,7 @@ Mount the share read-write if you want the container to change files.
 | `resfork hfs create [--name vol] [--size auto\|20M\|...] [--format raw\|dc42] [--json] <src-dir> <out-image>` | Pack a folder into a Classic HFS disk image (`.dsk`/`.img`/`.dc42`) with forks and metadata intact |
 | `resfork hfs bluescsi [--out-dir dir] [--id 0..6] [--kind hd\|cd] [--label name] [--size auto\|40M\|...] [--strip-desktop] [--json] <src>` | Prepare a canonically named BlueSCSI / ZuluSCSI SD-card image (`HD<id>0_512_<Label>.hda` or `CD<id>0_2048_<Label>.iso`) from a folder or existing disk image |
 | `resfork fetch [--dir dir] [--filename name] [--unpack] [--fix] [--force] [--backend ...] [--allow-private-fetch] [--json] <url>` | Download an ad-hoc Classic Mac archive/image URL with SSRF protection, size cap, atomic write, optional auto-unpack, and `--fix` Type/Creator + Finder icon repair |
+| `resfork hfs fix-icons [--size auto\|...] [--format raw\|dc42] [--json] <in-image> <out-image>` | Extract an HFS/HFS+/UDIF/NDIF disk image, repair Finder icon flags, strip stale Desktop DB/DF, and repack into a clean Classic HFS image |
 | `resfork lookup [--type XXXX] [--creator YYYY] [--ext .xxx] [--group text] [--query text] [--ignore-case] [--limit N] [--json] [text]` | Search the built-in Classic Mac OS Type/Creator catalog |
 | `resfork version [--json]` | Print the version |
 | `resfork serve [options]` (alias `watch`) | Run the watch daemon and embedded web UI (default port 8480) |
@@ -142,6 +145,8 @@ Paths are relative to `--root`. Anything that escapes the root, including throug
 | `/api/inspect?path=` | GET | Inspect one file |
 | `/api/set-tc` | POST | `{"path":...,"type":"TEXT","creator":"ttxt","flags":"0x2000"}` |
 | `/api/fix-tc` | POST | `{"path":...,"dry_run":true,"force":false,"recursive":true}` |
+| `/api/set-flags` | POST | `{"path":...,"label":6,"has_bundle":true,"has_custom_icon":false,"invisible":false,"stationery":false,"inited":false}` |
+| `/api/fix-icons` | POST | `{"path":...,"recursive":true,"dry_run":true,"strip_desktop_db":false}` |
 | `/api/unpack` | POST | `{"path":...,"dry_run":false,"force":false,"out":...}` |
 | `/api/pack` | GET/POST | GET or `{"download":true}` downloads MacBinary `.bin`; POST writes it next to the file |
 | `/api/audit?path=&recursive=true` | GET/POST | Audit report |
@@ -150,6 +155,7 @@ Paths are relative to `--root`. Anything that escapes the root, including throug
 | `/api/hfs/ls?path=` | GET | List a Classic HFS disk image under `--root`; returns `{"ok":true,"path":...,"volume":{...},"entries":[...]}` with the volume name, container format, dates, block size, file/folder counts, and every entry (`path`, `is_dir`, `type`, `creator`, `finder_flags`, `data_size`, `rsrc_size`). Supports Classic HFS, HFS+, and HFSX images (raw, Disk Copy 4.2, APM/`.toast`, and wrapped HFS+). A missing file returns 404, a path outside `--root` (including through symlinks) returns 403, a non-HFS or compressed NDIF/UDIF file returns 400, and any method other than GET returns 405. |
 | `/api/hfs/extract` | POST | `{"path":"...","out":"...","backend":"xattr\|appledouble\|dotunderscore","dry_run":true}`. `out` defaults to `<image>-extracted` beside the image; `backend` defaults to the server backend. Both `path` and `out` must stay inside `--root` (403 otherwise). Returns `{"ok":true,"path":...,"out":...,"backend":...,"dry_run":...,"files":N,"dirs":N,"entries":[...]}`. |
 | `/api/hfs/create` | POST | `{"src":"...","out":"...","name":"...","size":"auto\|400K\|800K\|1440K\|20M","format":"raw\|dc42","backend":"auto\|xattr\|appledouble\|dotunderscore\|plain"}`. Packs a folder under `--root` into a Classic HFS disk image. Both `src` and `out` must stay inside `--root` (403 otherwise). |
+| `/api/hfs/fix-icons` | POST | `{"path":"...","out":"...","format":"raw\|dc42","size":"auto"}`. Repairs icon flags and strips stale Desktop DB/DF in a disk image under `--root`, repacking to `out` (default `<image>-fixed.dsk`). |
 
 ### RetroNAS
 

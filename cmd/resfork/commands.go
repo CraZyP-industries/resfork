@@ -28,6 +28,13 @@ type inspectJSON struct {
 	Creator          string `json:"creator"`
 	FinderFlags      string `json:"finder_flags"`
 	HasFinderInfo    bool   `json:"has_finder_info"`
+	Label            int    `json:"label"`
+	LabelName        string `json:"label_name"`
+	HasBundle        bool   `json:"has_bundle"`
+	HasCustomIcon    bool   `json:"has_custom_icon"`
+	Invisible        bool   `json:"invisible"`
+	Stationery       bool   `json:"stationery"`
+	Inited           bool   `json:"inited"`
 	Sidecar          string `json:"sidecar,omitempty"`
 	IsDir            bool   `json:"is_dir,omitempty"`
 }
@@ -50,11 +57,16 @@ func cmdInspect(args []string, stdout, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
+		dec := fork.DecodeFlags(l.Flags)
 		j := inspectJSON{
 			Path: l.Path, Name: l.Name, Backend: l.Backend, Format: l.Format,
 			DataForkSize: l.DataSize, ResourceForkSize: l.RsrcSize,
 			Type: code(l.Type), Creator: code(l.Creator),
-			FinderFlags: fmt.Sprintf("0x%04x", l.Flags), HasFinderInfo: l.HasFinder, IsDir: l.IsDir,
+			FinderFlags: fmt.Sprintf("0x%04x", l.Flags), HasFinderInfo: l.HasFinder,
+			Label: dec.Label, LabelName: dec.LabelName,
+			HasBundle: dec.HasBundle, HasCustomIcon: dec.HasCustomIcon,
+			Invisible: dec.Invisible, Stationery: dec.Stationery, Inited: dec.Inited,
+			IsDir: l.IsDir,
 		}
 		if l.obj != nil {
 			j.Sidecar = l.obj.SidecarPath

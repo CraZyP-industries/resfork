@@ -26,7 +26,9 @@ Usage:
 Commands:
   inspect   Show forks, Type/Creator, Finder flags, and storage backend
   set-tc    Set Type/Creator/Finder flags on live files
+  set-flags Set Classic Mac Finder flags and label color on live files/folders
   fix-tc    Auto-detect and repair missing or broken Type/Creator codes
+  fix-icons Audit and repair Classic Mac Finder icon flags, Icon\r, and Desktop DB
   unpack    Unpack .bin, .hqx, .as, ._*, .AppleDouble, .sit, .sitx, .sea, or .cpt files
   pack      Pack live forked files into MacBinary III .bin files
   migrate   Move legacy .AppleDouble/ or ._* metadata into xattrs (or sidecars)
@@ -56,8 +58,12 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cmdInspect(args[1:], stdout, stderr)
 	case "set-tc":
 		err = cmdSetTC(args[1:], stdout, stderr)
+	case "set-flags":
+		err = cmdSetFlags(args[1:], stdout, stderr)
 	case "fix-tc":
 		err = cmdFixTC(args[1:], stdout, stderr)
+	case "fix-icons":
+		err = cmdFixIcons(args[1:], stdout, stderr)
 	case "unpack":
 		err = cmdUnpack(args[1:], stdout, stderr)
 	case "pack":
