@@ -29,6 +29,7 @@ func cmdServe(name string, args []string, stdout, stderr io.Writer) error {
 	autoFix := fs.Bool("auto-fix-tc", false, "run fix-tc on new and unpacked files in the watch directory")
 	rules := fs.String("rules", "", "custom Type/Creator rules JSON file")
 	poll := fs.Duration("poll-interval", 0, "watch polling interval (default 5s)")
+	unarPath := fs.String("unar", "", "path to the unar tool used for .sit/.sitx/.sea/.cpt archives (default: unar in PATH)")
 	if _, err := parseFlags(fs, args); err != nil {
 		return err
 	}
@@ -67,6 +68,10 @@ func cmdServe(name string, args []string, stdout, stderr io.Writer) error {
 	if set["poll-interval"] {
 		cfg.PollInterval = *poll
 	}
+	if set["unar"] {
+		cfg.Unar = *unarPath
+	}
+	archiveUnarDefault = cfg.Unar
 	if err := validateServerConfig(&cfg); err != nil {
 		return err
 	}

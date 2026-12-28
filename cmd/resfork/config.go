@@ -18,6 +18,7 @@ type serverConfig struct {
 	AutoFixTC    bool
 	Rules        string
 	PollInterval time.Duration
+	Unar         string // path or command name of unar for .sit/.sea/.cpt archives
 }
 
 func defaultServerConfig() serverConfig {
@@ -123,6 +124,8 @@ func setConfigValue(cfg *serverConfig, key, val string) error {
 			return fmt.Errorf("poll_interval must be positive")
 		}
 		cfg.PollInterval = d
+	case "unar", "unar_path":
+		cfg.Unar = val
 	default:
 		return fmt.Errorf("unknown config key %q", key)
 	}
