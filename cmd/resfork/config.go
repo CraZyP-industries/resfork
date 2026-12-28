@@ -20,7 +20,11 @@ type serverConfig struct {
 	PollInterval time.Duration
 	ReadOnly     bool
 	AuthToken    string
-	Unar         string // path or command name of unar for .sit/.sea/.cpt archives
+	Unar           string // path or command name of unar for .sit/.sea/.cpt archives
+	MaxUploadMB    int    // max upload size in MiB (default 512)
+	maxUploadBytes int64  // internal test override when > 0
+	MDNS           bool   // advertise _resfork._tcp.local. via mDNS/Bonjour
+	MDNSName       string // mDNS instance name (default "ResFork")
 }
 
 func defaultServerConfig() serverConfig {
@@ -28,6 +32,8 @@ func defaultServerConfig() serverConfig {
 		Listen:       ":8480",
 		Backend:      "xattr",
 		PollInterval: 5 * time.Second,
+		MaxUploadMB:  512,
+		MDNS:         true,
 	}
 }
 
@@ -136,6 +142,20 @@ func setConfigValue(cfg *serverConfig, key, val string) error {
 		cfg.AuthToken = val
 	case "unar", "unar_path":
 		cfg.Unar = val
+	case "max_upload_mb":
+		n, err := strconv.Atoi(val)
+		if err != nil || n <= 0 {
+			return fmt.Errorf("bad max_upload_mb %q (must be a positive integer)", val)
+		}
+		cfg.MaxUploadMB = n
+	case "mdns":
+		b, err := parseBool(val)
+		if err != nil {
+			return err
+		}
+		cfg.MDNS = b
+	case "mdns_name":
+		cfg.MDNSName = val
 	default:
 		return fmt.Errorf("unknown config key %q", key)
 	}
@@ -153,6 +173,9 @@ func validateServerConfig(cfg *serverConfig) error {
 	}
 	if cfg.PollInterval <= 0 {
 		return fmt.Errorf("poll-interval must be positive")
+	}
+	if cfg.MaxUploadMB <= 0 {
+		return fmt.Errorf("max_upload_mb must be positive")
 	}
 	return nil
 }
