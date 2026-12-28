@@ -370,6 +370,14 @@ Xattr tests run on `/tmp` or the working directory when the file system supports
 
 The native iOS (SwiftUI) and Android (Kotlin/Compose) companion app spec is in [docs/MOBILE_APPS.md](docs/MOBILE_APPS.md).
 
+## Open-Core & Brand Notice
+
+The **ResFork** server, CLI, Web UI, Docker image, and RetroNAS module are 100% free and MIT open source forever.
+
+Commercial native iOS and Android companion apps are developed separately to help fund ongoing development.
+
+Separate from the MIT code license, the **ResFork** name, **CraZyP** / **CraZyP Productions** / **CraZyP Industries LLC** branding, and official ResFork app icon artwork are reserved to **CraZyP Industries LLC**. Forks under MIT are welcome; please use a distinct name and icon if distributing a modified build or app-store binary.
+
 ## License
 
 MIT. Copyright (c) 2026 Paul Doyle / CraZyP Industries LLC.
