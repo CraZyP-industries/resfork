@@ -10,7 +10,7 @@ Classic Mac files have two forks (data and resource) plus Finder metadata such a
 
 ResFork reads and writes all of these, unpacks and packs the old transfer formats, moves legacy sidecars into xattrs, audits a share, and repairs missing Type/Creator codes.
 
-> Status: Phase 1 MVP. Written in Go with no external dependencies.
+> Status: Phase 2 (watch daemon + web UI on port 8480). Written in Go with no external dependencies.
 
 ## Build
 
@@ -25,7 +25,10 @@ Docker (static binary, scratch image):
 
 ```sh
 docker build -t resfork .
+# CLI command
 docker run --rm -v /srv/retronas/shares:/data resfork audit -r /data/mac
+# Daemon + web UI (the image default command is `serve` on port 8480)
+docker run -d --name resfork -p 8480:8480 -v /srv/retronas/shares:/data resfork
 ```
 
 Mount the share read-write if you want the container to change files.
@@ -42,9 +45,93 @@ Mount the share read-write if you want the container to change files.
 | `resfork migrate [--from auto\|appledouble\|dotunderscore] [--to xattr\|appledouble\|dotunderscore] [--cleanup] [--dry-run] [-r] <dir>` | Move legacy sidecar metadata into Netatalk 4 / vfs_fruit xattrs (or the other sidecar style) |
 | `resfork audit [--json] [-r] <dir>` | Report orphaned sidecars, missing Type/Creator, zero-byte resource forks, corrupt AppleDouble headers, duplicate metadata, and file name encoding issues |
 | `resfork lookup [--type XXXX] [--creator YYYY] [--ext .xxx] [--group text] [--query text] [--ignore-case] [--limit N] [--json] [text]` | Search the built-in Classic Mac OS Type/Creator catalog |
-| `resfork version` | Print the version |
+| `resfork version [--json]` | Print the version |
+| `resfork serve [options]` (alias `watch`) | Run the watch daemon and embedded web UI (default port 8480) |
+
+Every command accepts `--json` for machine-readable output (RetroNAS shell/dialog wrappers). Exit codes: `0` on success, `1` on an error, `2` for an unknown command.
 
 Flags may go before or after the paths.
+
+## Watch daemon and web UI (`serve` / `watch`)
+
+`resfork serve` (or `resfork watch`) runs a polling watch daemon plus an embedded web UI. Everything is in the single binary; the UI has no external CDN links.
+
+```sh
+resfork serve --config /etc/retronas/resfork/config.yaml \
+  --listen 0.0.0.0:8480 \
+  --watch /data/retronas/macintosh/incoming \
+  --root /data/retronas/macintosh \
+  --backend xattr --auto-fix-tc --poll-interval 5s
+```
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--config PATH` | `/etc/retronas/resfork/config.yaml` if it exists | Config file |
+| `--listen ADDR` | `:8480` | Web UI / API listen address |
+| `--watch DIR` | (none: watcher off) | Drop folder to watch |
+| `--root DIR` | `--watch`, else current directory | Share root for browsing and actions |
+| `--backend xattr\|appledouble\|dotunderscore` | `xattr` | Where unpacked forks and metadata are stored |
+| `--auto-fix-tc` | off | Run `fix-tc` on new and unpacked files in the watch folder |
+| `--rules PATH` | (none) | Custom Type/Creator `rules.json` |
+| `--poll-interval DUR` | `5s` | How often the watch folder is scanned |
+
+Command-line flags override the config file. The config file is a simple `key: value` list (no external YAML library):
+
+```yaml
+# /etc/retronas/resfork/config.yaml
+listen: 0.0.0.0:8480
+watch: /data/retronas/macintosh/incoming
+root: /data/retronas/macintosh
+backend: xattr
+auto_fix_tc: true
+rules: /etc/retronas/resfork/rules.json
+poll_interval: 5s
+```
+
+Keys may use `_` or `-`. An optional `resfork:` section header, quotes, and `#` comments are allowed.
+
+The daemon logs structured key=value lines to stdout (journald-friendly), handles `SIGTERM`/`SIGINT` with a graceful HTTP shutdown, and needs no root privileges, so it can run as `retronas:retronas`.
+
+### How watching works
+
+- The watch folder is scanned every `--poll-interval`.
+- A file is only handled once its size and modification time are unchanged between two scans, so a file that is still being copied is not unpacked mid-transfer. Temporary names (`.resfork-*`, `*.part`, `*.partial`, `*.tmp`) are ignored.
+- `.bin`, `.hqx`, `.as` containers, `._*` sidecars without a data file, and files inside `.AppleDouble/` are unpacked into the configured backend next to the container. If the output file already exists it is left alone.
+- An AppleDouble pair (`._name` + `name`, or `.AppleDouble/name` + `name`) has its Finder info and resource fork merged into `name` using the configured backend.
+- With `--auto-fix-tc`, missing Type/Creator codes are filled on new and unpacked files.
+- Each file version (path + size + mtime) is handled once, and files the daemon writes itself are marked as done, so it never loops.
+- The last 200 events are kept in memory for the dashboard.
+
+### Web UI
+
+Open `http://<host>:8480/`.
+
+- **Dashboard**: status, version, backend, watched folder, share root, uptime, recent activity, and a quick audit summary.
+- **Share Browser & File Inspector**: browse folders under `--root`; click a file to see data fork size, resource fork size, Type, Creator, Finder flags, backend, and a suggested fix when codes are missing.
+- **Actions**: set Type/Creator/flags, preview (`dry_run`) and apply `fix-tc`, preview and run `unpack`, download a file as MacBinary `.bin`, or pack a `.bin` next to the file.
+- **Audit** and **Migrate** tabs: audit any folder under the root; preview a migration (dry run) before applying it.
+
+### HTTP API
+
+Paths are relative to `--root`. Anything that escapes the root, including through symlinks, is rejected with HTTP 403.
+
+| Endpoint | Method | Purpose |
+|---|---|---|
+| `/healthz` | GET | `{"status":"ok","version":...,"backend":...,"watch_dir":...}` with HTTP 200 |
+| `/api/status` | GET | Daemon status and settings |
+| `/api/activity` | GET | Recent events, newest first |
+| `/api/browse?path=` | GET | List a folder with fork sizes, Type/Creator, backend |
+| `/api/inspect?path=` | GET | Inspect one file |
+| `/api/set-tc` | POST | `{"path":...,"type":"TEXT","creator":"ttxt","flags":"0x2000"}` |
+| `/api/fix-tc` | POST | `{"path":...,"dry_run":true,"force":false,"recursive":true}` |
+| `/api/unpack` | POST | `{"path":...,"dry_run":false,"force":false,"out":...}` |
+| `/api/pack` | GET/POST | GET or `{"download":true}` downloads MacBinary `.bin`; POST writes it next to the file |
+| `/api/audit?path=&recursive=true` | GET/POST | Audit report |
+| `/api/migrate` | POST | `{"path":...,"dry_run":true,"cleanup":false,"from":"auto","to":"xattr"}` |
+
+### RetroNAS
+
+The RetroNAS installer puts the binary at `/opt/retronas/bin/resfork`, config in `/etc/retronas/resfork/`, and runs the daemon as `retronas:retronas`. The web UI uses TCP port **8480** by default, which does not clash with other RetroNAS services. Point `--root` at `{{ retronas_path }}/macintosh` and `--watch` at a drop folder such as `{{ retronas_path }}/macintosh/incoming`. Use `--backend xattr` for Netatalk 4 (`ea = sys`) and Samba `vfs_fruit` (`fruit:metadata = netatalk`, `fruit:resource = xattr`).
 
 ## Storage backends
 
