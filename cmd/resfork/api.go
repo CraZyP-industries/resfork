@@ -114,6 +114,7 @@ func (d *daemon) routes() http.Handler {
 	mux.HandleFunc("GET /api/audit", d.handleAudit)
 	mux.HandleFunc("POST /api/audit", d.handleAudit)
 	mux.HandleFunc("POST /api/migrate", d.handleMigrate)
+	mux.HandleFunc("/api/lookup", d.handleLookup)
 	return securityHeaders(mux)
 }
 
