@@ -1,0 +1,242 @@
+# HTTP API
+
+`resfork serve` registers the routes below. Other methods return HTTP 405.
+
+## Conventions
+
+- Paths are relative to `--root`. You can also use an absolute path inside the root. An empty path, `.`, or `/` means the root itself.
+- ResFork refuses absolute paths and symlinks that lead outside the root with HTTP 403. A relative path is cleaned against the root, so a leading `../` can't reach above it. Upload, fetch, and BlueSCSI also reject any `..` segment.
+- Send POST parameters as a JSON body with `Content-Type: application/json`. Most handlers also accept query parameters; a JSON body value wins if both are present. `/api/upload`, `/api/rules`, and the GET-only lookup and HFS listing routes have their own formats.
+- JSON POST bodies read by the common parser are limited to 1 MiB.
+- Where a handler takes an optional `backend`, it normally defaults to the server's `--backend`. HFS creation and BlueSCSI are exceptions: their `backend` says where to read metadata and defaults to `auto`.
+- Errors are usually JSON: `{"ok":false,"error":"..."}`. Common statuses are 400 (bad request), 401 (not authenticated), 403 (outside the root or read-only), 404 (not found), 409 (output exists), 413 (too large), and 422 (can't decode or unpack).
+
+## Authentication
+
+If the server has `--auth-token` or `RESFORK_AUTH_TOKEN`, every `/api/` request needs the token, either as a Bearer token or as the password in HTTP Basic auth (any username). A missing or wrong token returns 401.
+
+```sh
+curl -H "Authorization: Bearer $RESFORK_AUTH_TOKEN" http://localhost:8480/api/status
+```
+
+The web UI (`/`), static files (`/static/`), and `/healthz` don't require the token.
+
+## Read-only mode
+
+With `--read-only`, GET, HEAD, and OPTIONS requests work. POST requests are allowed only for:
+
+- `/api/audit` and `/api/lookup`.
+- `/api/pack` with `download: true`.
+- `/api/set-tc`, `/api/set-flags`, `/api/fix-tc`, `/api/fix-icons`, `/api/unpack`, `/api/migrate`, and `/api/hfs/extract` with `dry_run: true`.
+
+All other POST and PUT requests return 403.
+
+## All routes
+
+| Method | Path | Purpose |
+|---|---|---|
+| GET | `/` | Embedded web UI |
+| GET | `/static/` | Embedded web UI files |
+| GET | [`/healthz`](#get-healthz) | Health check |
+| GET | [`/api/status`](#get-apistatus) | Server status |
+| GET | [`/api/activity`](#get-apiactivity) | Recent activity |
+| GET | [`/api/browse`](#get-apibrowse) | List a folder |
+| GET | [`/api/inspect`](#get-apiinspect) | Inspect a file |
+| POST | [`/api/set-tc`](#post-apiset-tc) | Set Type/Creator |
+| POST | [`/api/set-flags`](#post-apiset-flags) | Set Finder labels and flags |
+| POST | [`/api/fix-tc`](#post-apifix-tc) | Repair Type/Creator |
+| POST | [`/api/fix-icons`](#post-apifix-icons) | Repair icon flags |
+| POST | [`/api/unpack`](#post-apiunpack) | Unpack a file |
+| GET, POST | [`/api/pack`](#get-post-apipack) | Pack or download a file |
+| GET, POST | [`/api/audit`](#get-post-apiaudit) | Audit a folder |
+| POST | [`/api/migrate`](#post-apimigrate) | Migrate sidecars |
+| GET | [`/api/lookup`](#get-apilookup) | Search the catalog |
+| GET | [`/api/hfs/ls`](#get-apihfsls) | List a disk image |
+| POST | [`/api/hfs/extract`](#post-apihfsextract) | Extract a disk image |
+| POST | [`/api/hfs/create`](#post-apihfscreate) | Create a disk image |
+| POST | [`/api/hfs/fix-icons`](#post-apihfsfix-icons) | Repair icons in a disk image |
+| POST | [`/api/hfs/bluescsi`](#post-apihfsbluescsi) | Prepare a BlueSCSI/ZuluSCSI image |
+| GET | [`/api/rsrc`](#get-apirsrc) | Read a resource fork |
+| GET, PUT | [`/api/rules`](#get-put-apirules) | Read or replace custom rules |
+| POST | [`/api/upload`](#post-apiupload) | Upload a file |
+| POST | [`/api/fetch`](#post-apifetch) | Download from a URL |
+
+## Server and browsing
+
+### GET /healthz
+
+Returns `{"status":"ok","version":...,"backend":...,"watch_dir":...}`.
+
+### GET /api/status
+
+Returns the version, backend, `root`, `watch_dir`, `watch_enabled`, `listen`, `auto_fix_tc`, `rules`, `poll_interval`, `started`, `uptime`, `scans`, `last_scan`, `read_only`, `auth_enabled`, `max_upload_mb`, `mdns`, `mdns_name`, and `allow_private_fetch`. It never returns the authentication token.
+
+### GET /api/activity
+
+Returns `{"events":[...]}`, newest first, with up to 200 events. Each event has `time`, `action`, `path`, `detail`, and `level`.
+
+### GET /api/browse
+
+Query: `path`. Returns `path`, `parent`, `at_root`, and `entries`. Folders come first, then files by name. Entries include fork sizes, Type/Creator, backend, container format, and modification time.
+
+### GET /api/inspect
+
+Query: `path`. Returns `{"ok":true,"file":{...},"sidecar_style":...}`. If the file is missing a Type or Creator and ResFork finds a match, `suggested` contains `type`, `creator`, `rule`, and `by`.
+
+## Changing metadata
+
+### POST /api/set-tc
+
+```json
+{"path":"Read Me","type":"TEXT","creator":"ttxt","flags":"0x2000"}
+```
+
+Give at least one of `type`, `creator`, or `flags`. Type and Creator must each be four bytes. `flags` is a string holding a decimal or `0x` hexadecimal value. Optional: `backend`, `dry_run`.
+
+### POST /api/set-flags
+
+```json
+{"path":"Read Me","label":6,"has_bundle":true,"has_custom_icon":false,"invisible":false,"stationery":false,"inited":false}
+```
+
+Give at least one flag field. `label` is a number from 0 to 7 or a [label name](cli.md#set-flags). The other fields are booleans. Optional: `backend`, `dry_run`.
+
+### POST /api/fix-tc
+
+```json
+{"path":"games","dry_run":true,"force":false,"recursive":true}
+```
+
+`recursive` defaults to true for a folder. `force` and `dry_run` default to false. Optional: `backend`. Returns `ok`, `dry_run`, `changed`, `results`, and `errors`.
+
+### POST /api/fix-icons
+
+```json
+{"path":"games","recursive":true,"dry_run":true,"strip_desktop_db":false}
+```
+
+All three boolean options default to false. Optional: `backend`. Returns `scanned`, `changed`, `deleted`, and `results`.
+
+## Packing, auditing, and migration
+
+### POST /api/unpack
+
+```json
+{"path":"incoming/Game.bin","out":"games","dry_run":false,"force":false}
+```
+
+`out` is optional. Optional: `backend`. Returns `{"ok":true,"result":{...}}`.
+
+### GET, POST /api/pack
+
+`path` names one file. `format` is `macbinary` (default), `binhex`, or `applesingle`.
+
+- GET downloads the packed file.
+- POST with `"download": true` also downloads it.
+- POST otherwise writes the packed file next to the original. It returns 409 if that file exists, unless `force` is true. `dry_run` previews the write.
+
+```sh
+curl -o Game.bin "http://localhost:8480/api/pack?path=games/Game"
+```
+
+### GET, POST /api/audit
+
+`path` defaults to the root. `recursive` defaults to true. Returns `root`, `files_scanned`, `dirs_scanned`, `issue_count`, `counts`, and `issues`.
+
+### POST /api/migrate
+
+```json
+{"path":"","dry_run":true,"cleanup":false,"from":"auto","to":"xattr"}
+```
+
+`from` defaults to `auto`, `to` defaults to the server backend, and `recursive` defaults to true. `dry_run` and `cleanup` default to false. Returns `ok`, `dry_run`, and `results`.
+
+## Catalog, rules, and resources
+
+### GET /api/lookup
+
+Query: `q` (or `query`), `type`, `creator`, `ext`, `group`, `ignore_case`, and `limit`. Returns `{"total_matches":...,"returned":...,"entries":[...]}`. `limit` defaults to 50 and is capped at 500; `0` also means 500. A bad limit returns 400.
+
+### GET, PUT /api/rules
+
+GET returns `ok`, `rules_file`, `writable`, `read_only`, `builtin_count`, and the custom `rules`.
+
+PUT replaces all custom rules with `{"rules":[...]}` or a bare JSON array. See [custom rules](type-creator.md#custom-rules). The API adds a missing leading dot to extensions. It saves the file atomically and reloads the rules immediately. It returns 400 if the rules are invalid or the server has no rules file. It reads at most 2 MiB of the request.
+
+### GET /api/rsrc
+
+Query: `path` and optional `backend` (`auto` by default, `xattr`, `appledouble`, or `dotunderscore`). Returns `has_resource_fork`, `size`, `count`, `types`, `resources`, `icons`, `sounds`, and `texts`, plus decoded versions, strings, bundles, and file references. An invalid resource fork returns 422.
+
+## Uploads and downloads
+
+### POST /api/upload
+
+Uploads one file. Use `multipart/form-data` with one `file` part, or send the raw bytes as `application/octet-stream` with an `X-Filename` header or `filename` query parameter.
+
+| Parameter | Default | Meaning |
+|---|---|---|
+| `dir` | Share root | Existing destination folder under `--root`. Use `dir=incoming` to save into `incoming/`. |
+| `filename` | Uploaded file's name | Name to save as. Multipart: send this field before the `file` part to use it. For raw uploads, `X-Filename` wins over `filename`. |
+| `unpack` | `false` | Unpack the uploaded file next to itself. |
+| `force` | `false` | Lets unpacking overwrite existing unpacked output. |
+| `backend` | Server backend | Backend for unpacking. |
+
+**The uploaded file always replaces an existing file with the same name**, whether or not `force` is set. `force` affects only unpacking. If the destination is a folder, the server returns 400; it refuses to overwrite a symlink with 403.
+
+Multipart form fields can also set `dir`, `unpack`, `force`, and `backend`, and override the query values.
+
+```sh
+curl -F "file=@Game.bin" "http://localhost:8480/api/upload?dir=incoming&unpack=true"
+curl --data-binary @Game.bin -H "Content-Type: application/octet-stream" \
+  -H "X-Filename: Game.bin" http://localhost:8480/api/upload
+```
+
+Returns `{"ok":true,"uploaded":...,"name":...,"size":...}`, plus `unpack` when requested. Files over `max_upload_mb` return 413. If unpacking fails, the uploaded file stays and the response is 422.
+
+### POST /api/fetch
+
+```json
+{"url":"https://example.com/file.sit","dir":"incoming","filename":"file.sit","unpack":false,"auto_fix":false,"force":false,"backend":"xattr"}
+```
+
+`url` is required. `dir` defaults to the root and must exist. The filename comes from `filename`, then the response's `Content-Disposition` header, then the URL. `fix` is an alias for `auto_fix`, which repairs missing Type/Creator codes and Finder icon flags. All boolean options default to false.
+
+Returns `ok`, `url`, `final_url`, `fetched`, `name`, `size`, and `content_type`, plus `unpack`, `fix`, and `fixed` when requested. An existing destination returns 409 unless `force` is true. A blocked address returns 403 unless the server allows [private fetching](configuration.md). A file over the limit returns 413. Other download failures usually return 502. If unpacking fails, the downloaded file stays and the response is 422.
+
+## Disk images
+
+### GET /api/hfs/ls
+
+Query: `path`. Returns `{"ok":true,"path":...,"volume":{...},"entries":[...]}`. Entries have `path`, `name`, `is_dir`, and fork sizes as both `data_size`/`rsrc_size` and `data_fork_size`/`resource_fork_size`. Files also include `type`, `creator`, and `finder_flags` when present.
+
+### POST /api/hfs/extract
+
+```json
+{"path":"disk.img","out":"from-disk","backend":"xattr","dry_run":true}
+```
+
+`out` defaults to `<image>-extracted` beside the image and must be a subfolder of the root. `backend` defaults to the server backend. Returns `files`, `dirs`, and `entries`. Extracting writes over files with the same names in the output folder.
+
+### POST /api/hfs/create
+
+```json
+{"src":"games","out":"games.dsk","name":"Games","size":"20M","format":"raw","backend":"auto"}
+```
+
+`src` (or `path`) is a source folder. `format` is `raw` (default) or `dc42`. If `out` is omitted, the image is saved beside the source folder with `.dsk` or `.dc42` added to its name; `out` is required when the source is the share root. The output can't be inside the source folder. An existing output image is replaced. `name`, `size`, and `backend` work as in [`hfs create`](cli.md#hfs-create).
+
+### POST /api/hfs/fix-icons
+
+```json
+{"path":"disk.img","out":"disk-fixed.dsk","format":"raw","size":"auto"}
+```
+
+Repairs icon flags, removes `Desktop DB` and `Desktop DF`, and writes a new Classic HFS image. The default output is `<image>-fixed.dsk`, or `<image>-fixed.dc42` for `dc42`. `path` is required.
+
+### POST /api/hfs/bluescsi
+
+```json
+{"src":"games","kind":"hd","id":1,"out_dir":"sdcard","label":"Games","name":"Games","size":"auto","strip_desktop":false,"backend":"auto"}
+```
+
+`src` (or `path`) is required. `kind` is `hd` (default) or `cd`. See [BlueSCSI and ZuluSCSI](bluescsi.md) for the defaults and naming. `out_dir` defaults to the source's parent folder and is created if missing.

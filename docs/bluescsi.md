@@ -1,0 +1,36 @@
+# BlueSCSI and ZuluSCSI
+
+`resfork hfs bluescsi` makes an image file that you can copy to a BlueSCSI or ZuluSCSI SD card. ResFork writes a regular file; it doesn't write directly to a card.
+
+| Kind | Output name | Data | Default SCSI ID |
+|---|---|---|---|
+| `hd` (default) | `HD<id>0_512_<Label>.hda` | Classic HFS hard disk, 512-byte sectors | 1 |
+| `cd` | `CD<id>0_2048_<Label>.iso` | Raw CD image, padded to 2048-byte sectors | 3 |
+
+```sh
+# From a folder
+resfork hfs bluescsi --id 2 --label Games --size 40M /srv/mac/games
+
+# From an existing disk image, removing stale desktop databases
+resfork hfs bluescsi --id 0 --strip-desktop --out-dir /tmp/sdcard old.dmg
+
+# CD-ROM from an existing disc image
+resfork hfs bluescsi --kind cd --id 3 disc.toast
+```
+
+## Details
+
+- SCSI IDs run from 0 to 6. ID 7 belongs to the Mac itself. Give each device on the card a different ID.
+- Hard disk mode turns a folder, or any readable disk image, into a new Classic HFS image. An HFS+ source is converted to Classic HFS.
+- CD mode needs an existing disc image and won't accept a folder. It removes UDIF, NDIF, or Disk Copy 4.2 wrappers; other files are copied as raw data.
+- The label comes from `--label`, or else from the volume or source name. ResFork keeps ASCII letters and digits (including lowercase), `-`, and `_`. Other characters become `_`. Labels are limited to 32 characters.
+- `--strip-desktop` leaves out `Desktop DB`, `Desktop DF`, and `Desktop` files at the root of a hard disk image.
+- The output replaces an existing file with the same name.
+
+Check the image, then copy it to the root of your SD card:
+
+```sh
+resfork hfs ls /srv/mac/HD20_512_Games.hda
+```
+
+See the [CLI reference](cli.md#hfs-bluescsi) and [`POST /api/hfs/bluescsi`](api.md#post-apihfsbluescsi).

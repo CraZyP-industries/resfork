@@ -1,0 +1,25 @@
+# Limits
+
+| Area | Limit |
+|---|---|
+| Data forks | Files are processed in memory. A single data fork read is limited to 2 GiB. |
+| AppleDouble sidecars | A sidecar read by the storage layer is limited to 64 MiB. |
+| Resource forks in xattrs | Limited by the file system; about 4 KiB per attribute on ext4. |
+| Uploads and server downloads | 512 MiB by default, changed with `--max-upload-mb`. |
+| CLI downloads | 512 MiB by default, changed with `resfork fetch --max-size-mb`. |
+| Archives | Up to 4 GiB imported from one StuffIt or Compact Pro archive; `unar` has a 10-minute timeout. |
+| HFS creation | Classic HFS only. Explicit sizes from 64 KiB to 2 GiB. Volume names up to 27 bytes; file and folder names up to 31 bytes. |
+| HFS reading | One fork up to 2 GiB. UDIF virtual disks up to 4 GiB. |
+| Disk image compression | UDIF LZFSE and LZMA, and NDIF KenCode, aren't supported. |
+| Preview data | Sounds up to 8 MiB each; text previews show the first 8 KiB. Uncompressed sounds only. |
+| API requests | Common JSON POST bodies: 1 MiB. Rules upload: 2 MiB. |
+| Catalog API | At most 500 results per request. |
+| Activity | Last 200 events, kept in memory only. |
+| MacBinary and BinHex names | Names are cut to 63 bytes when packing. |
+| Operating systems | Netatalk xattrs are supported on Linux only. Published release builds are for Linux amd64 and arm64. |
+
+## Known behavior in v0.5.0
+
+- Uploading a file always replaces an existing file with the same name.
+- HFS extraction, HFS creation, and BlueSCSI preparation replace existing output files.
+- HFS extraction renames the folder custom-icon file `Icon\r` to `Icon_`. See [HFS disk images](hfs.md).
