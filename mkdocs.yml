@@ -1,0 +1,77 @@
+site_name: ResFork Docs
+site_description: Documentation for ResFork, the Classic Mac OS file and resource fork manager by CraZyP Productions.
+site_url: https://crazyp-industries.github.io/resfork/
+site_author: CraZyP Productions
+repo_url: https://github.com/CraZyP-industries/resfork
+repo_name: CraZyP-industries/resfork
+copyright: CraZyP Productions
+docs_dir: docs
+site_dir: site
+hooks:
+  - scripts/mkdocs_hooks.py
+exclude_docs: |
+  MOBILE_APPS.md
+
+theme:
+  name: material
+  custom_dir: docs-overrides
+  logo: assets/site-logo-emblem-128.png
+  favicon: assets/favicon-32x32.png
+  font: false
+  features:
+    - navigation.sections
+    - navigation.top
+    - toc.follow
+    - content.code.copy
+  palette:
+    - scheme: slate
+      primary: custom
+      accent: custom
+      media: "(prefers-color-scheme: dark)"
+      toggle:
+        icon: material/weather-sunny
+        name: Switch to light mode
+    - scheme: default
+      primary: custom
+      accent: custom
+      media: "(prefers-color-scheme: light)"
+      toggle:
+        icon: material/weather-night
+        name: Switch to dark mode
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - toc:
+      permalink: false
+
+extra_css:
+  - assets/styles.css
+
+nav:
+  - Overview: index.md
+  - Get started:
+      - Install: install.md
+      - Configuration: configuration.md
+  - Reference:
+      - CLI reference: cli.md
+      - HTTP API: api.md
+  - Guides:
+      - Storage and formats: storage.md
+      - Type/Creator detection: type-creator.md
+      - Default Type/Creator rules: type-creator-rules.md
+      - Catalog lookup: catalog.md
+      - HFS disk images: hfs.md
+      - BlueSCSI and ZuluSCSI: bluescsi.md
+      - Netatalk and Samba: netatalk-samba.md
+      - Archive integration: archive-integration.md
+  - Help:
+      - Troubleshooting: troubleshooting.md
+      - FAQ: faq.md
+      - Limits: limits.md
+      - Changelog: changelog.md

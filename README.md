@@ -1,5 +1,7 @@
 # ResFork
 
+**[Read the full ResFork documentation](https://crazyp-industries.github.io/resfork/).**
+
 > **Status:** [v0.5.0](https://github.com/CraZyP-industries/resfork/releases/tag/v0.5.0) is the latest release. The Docker image is `ghcr.io/crazyp-industries/resfork`, with tags `0.5.0`, `0.5`, and `latest`. ResFork is written in Go with no external Go dependencies; unpacking StuffIt and Compact Pro archives uses the external `unar` tool. See the [changelog](CHANGELOG.md) for changes in each release.
 
 Classic Mac OS file, resource fork, and Type/Creator manager for Linux NAS, Netatalk 4, and Samba vfs_fruit shares (CraZyP Productions).
@@ -38,7 +40,7 @@ docker run --rm -v /srv/retronas/shares:/data resfork audit -r /data/mac
 docker run -d --name resfork -p 8480:8480 -v /srv/retronas/shares:/data resfork
 ```
 
-Mount the share read-write if you want the container to change files.
+Mount the share read-write if you want the container to change files. The image's default command also watches the mounted folder and automatically unpacks new containers and archives there. Override the command to watch only a drop folder.
 
 ## Commands
 
@@ -64,7 +66,7 @@ Mount the share read-write if you want the container to change files.
 | `resfork version [--json]` | Print the version |
 | `resfork serve [options]` (alias `watch`) | Run the watch daemon and embedded web UI (default port 8480) |
 
-Every command accepts `--json` for machine-readable output (RetroNAS shell/dialog wrappers). Exit codes: `0` on success, `1` on an error, `2` for an unknown command.
+Every command except `serve` and `watch` accepts `--json` for machine-readable output (RetroNAS shell/dialog wrappers). Exit codes: `0` on success, `1` on an error, `2` for an unknown command.
 
 Flags may go before or after the paths.
 
@@ -115,7 +117,7 @@ resfork serve --config /etc/retronas/resfork/config.yaml \
 | `--rules PATH` | (none) | Custom Type/Creator `rules.json` |
 | `--poll-interval DUR` | `5s` | How often the watch folder is scanned |
 
-Command-line flags override the config file. The config file is a simple `key: value` list (no external YAML library):
+Command-line flags override the config file. See [Configuration](docs/configuration.md) for every server flag. The config file is a simple `key: value` list (no external YAML library):
 
 ```yaml
 # /etc/retronas/resfork/config.yaml
@@ -301,7 +303,7 @@ Built-in coverage includes:
 | BinHex 4.0 | magic, `.hqx` | `TEXT` / `BNHQ` |
 | MacBinary | header + CRC, `.bin` | `BINA` / `mBIN` (magic), `BINA` / `hDmp` (`.bin`) |
 | Disk Copy 4.2 | header magic at 0x52, `.image`, `.dc42` | `dImg` / `dCpy` |
-| NDIF / UDIF (`koly` trailer) | magic, `.smi`, `.dmg` | `rohd` / `ddsk` |
+| UDIF (`koly` trailer) | magic, `.smi`, `.dmg` | `rohd` / `ddsk` |
 | Raw HFS / HFS+ (`BD`, `H+`, `HX` at offset 1024) | magic, `.dsk`, `.hfv`, `.img` | `dImg` / `ddsk` |
 | Toast / ISO | `.toast`, `.iso` | `CDr3` / `CDr3`, `ROHD` / `CDr3` |
 | Plain text | `.txt`, `.text`, `.doc` | `TEXT` / `ttxt` |
