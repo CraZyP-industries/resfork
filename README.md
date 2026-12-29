@@ -1,5 +1,7 @@
 # ResFork
 
+> **Status:** [v0.5.0](https://github.com/CraZyP-industries/resfork/releases/tag/v0.5.0) is the latest release. The Docker image is `ghcr.io/crazyp-industries/resfork`, with tags `0.5.0`, `0.5`, and `latest`. ResFork is written in Go with no external Go dependencies; unpacking StuffIt and Compact Pro archives uses the external `unar` tool. See the [changelog](CHANGELOG.md) for changes in each release.
+
 Classic Mac OS file, resource fork, and Type/Creator manager for Linux NAS, Netatalk 4, and Samba vfs_fruit shares (CraZyP Productions).
 
 Classic Mac files have two forks (data and resource) plus Finder metadata such as the Type and Creator codes. Linux file systems can only hold one stream per file, so servers store the extra pieces elsewhere:
@@ -10,21 +12,26 @@ Classic Mac files have two forks (data and resource) plus Finder metadata such a
 
 ResFork reads and writes all of these, unpacks and packs the old transfer formats, moves legacy sidecars into xattrs, audits a share, and repairs missing Type/Creator codes.
 
-> Status: Phase 2 (watch daemon + web UI on port 8480). Written in Go with no external dependencies.
-
 ## Build
 
 ```sh
 git clone https://github.com/CraZyP-industries/resfork.git
 cd resfork
-go build -o resfork ./cmd/resfork
+go build -ldflags "-X main.version=0.5.0" -o resfork ./cmd/resfork
 ./resfork version
 ```
 
-Docker (static binary plus the `unar` tool, debian-slim image):
+Docker (static binary plus the `unar` tool, debian-slim image). You can use the published image:
 
 ```sh
-docker build -t resfork .
+docker pull ghcr.io/crazyp-industries/resfork:0.5.0
+docker run -d --name resfork -p 8480:8480 -v /srv/retronas/shares:/data ghcr.io/crazyp-industries/resfork:0.5.0
+```
+
+Or build it yourself:
+
+```sh
+docker build --build-arg VERSION=0.5.0 -t resfork .
 # CLI command
 docker run --rm -v /srv/retronas/shares:/data resfork audit -r /data/mac
 # Daemon + web UI (the image default command is `serve` on port 8480)
@@ -46,8 +53,9 @@ Mount the share read-write if you want the container to change files.
 | `resfork pack [--out dir] [--format macbinary\|binhex\|applesingle] [--force] [-r] <path...>` | Pack live forked files into MacBinary III `.bin` (default) for FAT, HTTP, or Windows transfer |
 | `resfork migrate [--from auto\|appledouble\|dotunderscore] [--to xattr\|appledouble\|dotunderscore] [--cleanup] [--dry-run] [-r] <dir>` | Move legacy sidecar metadata into Netatalk 4 / vfs_fruit xattrs (or the other sidecar style) |
 | `resfork audit [--json] [-r] <dir>` | Report orphaned sidecars, missing Type/Creator, zero-byte resource forks, corrupt AppleDouble headers, duplicate metadata, and file name encoding issues |
-| `resfork hfs ls [--json] <image>` | List a Classic HFS disk image: volume name, dates, and every folder and file with path, Type, Creator, Finder flags, and data/resource fork sizes |
-| `resfork hfs extract [--out dir] [--backend xattr\|appledouble\|dotunderscore] [--dry-run] [--json] <image>` | Extract a Classic HFS disk image, keeping data forks, resource forks, Type/Creator, Finder flags, and dates |
+| `resfork rsrc ls [--backend auto\|xattr\|appledouble\|dotunderscore] [--json] <file>` | Show the resources in one file's resource fork (read-only; `list` is an alias for `ls`) |
+| `resfork hfs ls [--json] <image>` | List an HFS, HFS+, or HFSX disk image: volume name, dates, and every folder and file with path, Type, Creator, Finder flags, and data/resource fork sizes |
+| `resfork hfs extract [--out dir] [--backend xattr\|appledouble\|dotunderscore] [--dry-run] [--json] <image>` | Extract an HFS, HFS+, or HFSX disk image, keeping data forks, resource forks, Type/Creator, Finder flags, and dates |
 | `resfork hfs create [--name vol] [--size auto\|20M\|...] [--format raw\|dc42] [--json] <src-dir> <out-image>` | Pack a folder into a Classic HFS disk image (`.dsk`/`.img`/`.dc42`) with forks and metadata intact |
 | `resfork hfs bluescsi [--out-dir dir] [--id 0..6] [--kind hd\|cd] [--label name] [--size auto\|40M\|...] [--strip-desktop] [--json] <src>` | Prepare a canonically named BlueSCSI / ZuluSCSI SD-card image (`HD<id>0_512_<Label>.hda` or `CD<id>0_2048_<Label>.iso`) from a folder or existing disk image |
 | `resfork fetch [--dir dir] [--filename name] [--unpack] [--fix] [--force] [--backend ...] [--allow-private-fetch] [--json] <url>` | Download an ad-hoc Classic Mac archive/image URL with SSRF protection, size cap, atomic write, optional auto-unpack, and `--fix` Type/Creator + Finder icon repair |
@@ -59,6 +67,20 @@ Mount the share read-write if you want the container to change files.
 Every command accepts `--json` for machine-readable output (RetroNAS shell/dialog wrappers). Exit codes: `0` on success, `1` on an error, `2` for an unknown command.
 
 Flags may go before or after the paths.
+
+### Resource forks (`rsrc`)
+
+```sh
+resfork rsrc ls "StuffIt Expander"
+resfork rsrc ls --backend dotunderscore "Read Me"
+resfork rsrc ls --json "Read Me.hqx"
+```
+
+`resfork rsrc ls` takes exactly one file and never changes it. The default, `--backend auto`, detects where the resource fork is stored and can also read it directly from MacBinary, BinHex, AppleSingle, and AppleDouble files. `xattr` reads only the Netatalk xattr, `appledouble` reads an AppleDouble sidecar, and `dotunderscore` reads only `._<name>`.
+
+The text output lists each resource's type, ID, size, and name, with short previews where available. It shows version (`vers`) and bundle (`BNDL`) details and counts icons, sounds, and text. A file with no resource fork prints `no resource fork` and exits successfully.
+
+With `--json`, the output has `path`, `backend`, `has_resource_fork`, `size`, and, when there is a resource fork, `inspect`. The `inspect` object holds the decoded versions, strings (`STR `, `STR#`), bundles, and file references (`FREF`), plus icons (`ICN#`, `ics#`, `icl8`) as PNG data URLs, uncompressed `snd ` sounds as WAV data URLs (up to 8 MiB each), and `TEXT` decoded to UTF-8 (the first 8 KiB of each).
 
 ## StuffIt and Compact Pro archives
 
@@ -129,6 +151,8 @@ Open `http://<host>:8480/`.
 - **Share Browser & File Inspector**: browse folders under `--root`; click a file to see data fork size, resource fork size, Type, Creator, Finder flags, backend, and a suggested fix when codes are missing.
 - **Actions**: set Type/Creator/flags, preview (`dry_run`) and apply `fix-tc`, preview and run `unpack`, download a file as MacBinary `.bin`, or pack a `.bin` next to the file.
 - **Audit** and **Migrate** tabs: audit any folder under the root; preview a migration (dry run) before applying it.
+- **Resource forks, uploads, and downloads**: open a file in the Share Browser to see its resource fork, icons, sounds, and text. Use **Upload File** to add a file, or **Fetch URL** to download one from a URL.
+- **Rules** tab: view and edit custom Type/Creator rules. Editing needs a custom rules file set with `--rules`.
 - **Lookup** tab: search the built-in 18,984-entry Type/Creator catalog by text, Type, Creator, extension, or group, with a case-insensitive option. Each result can be copied as `TYPE/CREA`, or **Use in Inspector** fills the Set Type/Creator form for the file currently selected in the Share Browser.
 - **HFS Images** tab: enter an HFS disk image path under `--root`, or press **Find images in share** to list `.dsk`, `.img`, `.dc42`, `.toast`, and `.hfs` files. **Inspect** shows the volume name, container format, dates, block size, and file/folder counts, plus a table of every folder and file (path, Type, Creator, Finder flags, data fork size, resource fork size). Choose an output subfolder and backend (`xattr`, `appledouble`, or `dotunderscore`), run **Preview Extract (Dry Run)** to see what would be written, then **Extract Image**. In the Share Browser inspector, **Inspect HFS Image** opens the selected file in this tab.
 
@@ -152,12 +176,21 @@ Paths are relative to `--root`. Anything that escapes the root, including throug
 | `/api/audit?path=&recursive=true` | GET/POST | Audit report |
 | `/api/migrate` | POST | `{"path":...,"dry_run":true,"cleanup":false,"from":"auto","to":"xattr"}` |
 | `/api/lookup?q=&type=&creator=&ext=&group=&ignore_case=&limit=` | GET | Search the Type/Creator catalog; returns `{"total_matches":...,"returned":...,"entries":[...]}`. `query` is an alias for `q`. `limit` defaults to 50 and is capped at 500 (`0` means 500). A bad `limit` returns 400, and any method other than GET returns 405. |
-| `/api/hfs/ls?path=` | GET | List a Classic HFS disk image under `--root`; returns `{"ok":true,"path":...,"volume":{...},"entries":[...]}` with the volume name, container format, dates, block size, file/folder counts, and every entry (`path`, `is_dir`, `type`, `creator`, `finder_flags`, `data_size`, `rsrc_size`). Supports Classic HFS, HFS+, and HFSX images (raw, Disk Copy 4.2, APM/`.toast`, and wrapped HFS+). A missing file returns 404, a path outside `--root` (including through symlinks) returns 403, a non-HFS or compressed NDIF/UDIF file returns 400, and any method other than GET returns 405. |
+| `/api/hfs/ls?path=` | GET | List an HFS, HFS+, or HFSX disk image under `--root`; returns `{"ok":true,"path":...,"volume":{...},"entries":[...]}` with the volume name, container format, dates, block size, file/folder counts, and every entry (`path`, `is_dir`, `type`, `creator`, `finder_flags`, `data_size`, `rsrc_size`). Supports Classic HFS, HFS+, and HFSX images (raw, Disk Copy 4.2, APM/`.toast`, and wrapped HFS+). Compressed UDIF `.dmg` and Disk Copy 6 NDIF images are also supported. A missing file returns 404, a path outside `--root` (including through symlinks) returns 403, a non-HFS file or an unsupported NDIF/UDIF image returns 400, and any method other than GET returns 405. |
 | `/api/hfs/extract` | POST | `{"path":"...","out":"...","backend":"xattr\|appledouble\|dotunderscore","dry_run":true}`. `out` defaults to `<image>-extracted` beside the image; `backend` defaults to the server backend. Both `path` and `out` must stay inside `--root` (403 otherwise). Returns `{"ok":true,"path":...,"out":...,"backend":...,"dry_run":...,"files":N,"dirs":N,"entries":[...]}`. |
 | `/api/hfs/create` | POST | `{"src":"...","out":"...","name":"...","size":"auto\|400K\|800K\|1440K\|20M","format":"raw\|dc42","backend":"auto\|xattr\|appledouble\|dotunderscore\|plain"}`. Packs a folder under `--root` into a Classic HFS disk image. Both `src` and `out` must stay inside `--root` (403 otherwise). |
 | `/api/hfs/fix-icons` | POST | `{"path":"...","out":"...","format":"raw\|dc42","size":"auto"}`. Repairs icon flags and strips stale Desktop DB/DF in a disk image under `--root`, repacking to `out` (default `<image>-fixed.dsk`). |
+| `/api/upload?dir=&unpack=&force=&backend=&filename=` | POST | Upload one file. Send `multipart/form-data` with a single `file` part, or send the raw file (`application/octet-stream`) with an `X-Filename` header or `filename` query parameter. Multipart uploads can also give `dir`, `unpack`, `force`, `backend`, and `filename` as form fields. `dir` must be an existing folder under `--root`; it defaults to the root itself. Use `dir=incoming` to save into an `incoming/` folder. The uploaded file replaces an existing file of the same name. `unpack=true` unpacks it in place using `backend` (default: the server backend); `force=true` lets unpacking overwrite existing output. Returns `{"ok":true,"uploaded":...,"name":...,"size":...}`, plus `unpack` when unpacking is requested. Files over `max_upload_mb` (default 512 MiB) return 413. If unpacking fails, the uploaded file stays and the response is 422 with `ok:false` and `error`. |
+| `/api/rules` | GET/PUT | GET returns the custom Type/Creator rules: `{"ok":true,"rules_file":...,"writable":...,"read_only":...,"builtin_count":...,"rules":[...]}`. PUT replaces all custom rules with `{"rules":[...]}` or a bare JSON array, in the same format as the [custom rules file](#typecreator-detection). Each rule needs `magic`, `magic_hex`, or `extensions`. The server saves the file atomically and reloads the rules right away. PUT returns `{"ok":true,"rules_file":...,"builtin_count":...,"count":...,"rules":[...]}`. It returns 400 if the rules are invalid or no rules file is set (`--rules`). It reads at most 2 MiB of the request. |
+| `/api/rsrc?path=&backend=` | GET | Inspect a file's resource fork. `backend` is `auto` (default), `xattr`, `appledouble`, or `dotunderscore`. Returns `{"ok":true,"path":...,"backend":...,"has_resource_fork":...,"size":...,"count":...,"types":[...],"resources":[...],"icons":[...],"sounds":[...],"texts":[...],...}`. A parsed resource fork also includes `attributes`, `versions`, `strings`, `string_lists`, `bundles`, and `file_refs` (see [Resource forks](#resource-forks-rsrc)). A missing file returns 404, and an invalid resource fork returns 422. |
+| `/api/fetch` | POST | `{"url":"https://example.com/file.sit","dir":"incoming","filename":"file.sit","unpack":false,"auto_fix":false,"force":false,"backend":"xattr"}`. `url` is required and must use HTTP or HTTPS. `dir` defaults to the root and must exist. `filename` is optional; otherwise the name comes from the server's `Content-Disposition` header or the URL. `unpack`, `force`, and `auto_fix` default to false; `fix` is an alias for `auto_fix`, which repairs missing Type/Creator codes and Finder icon flags. `backend` defaults to the server backend. Returns `{"ok":true,"url":...,"final_url":...,"fetched":...,"name":...,"size":...,"content_type":...}`, plus `unpack` if unpacked and `fix` (`scanned`, `fixed`, `paths`) and `fixed` if fixing was requested. An existing destination returns 409 unless `force` is true. Private and local addresses, including through redirects, return 403 unless the server sets `--allow-private-fetch` or `allow_private_fetch`. The `max_upload_mb` limit also applies here (413). Other download failures usually return 502, and an unpack failure returns 422 but keeps the downloaded file. |
+| `/api/hfs/bluescsi` | POST | `{"src":"...","kind":"hd\|cd","id":1,"out_dir":"...","label":"...","name":"...","size":"auto","strip_desktop":false,"backend":"auto"}`. Makes a BlueSCSI / ZuluSCSI image from a folder or disk image. `src` is required; `path` is used if `src` is empty. `kind` defaults to `hd`, which writes `HD<id>0_512_<Label>.hda`. `cd` needs an existing disc image and writes `CD<id>0_2048_<Label>.iso`. `id` is 0 to 6, defaulting to 1 for HD and 3 for CD. `out_dir` defaults to the source's parent folder, is created if missing, and cannot be inside a source folder. `label` sets the label in the filename. Hard disks also use `name` (volume name), `size`, and `strip_desktop` (default false). `backend` reads metadata from a source folder and defaults to `auto`. Returns `{"ok":true,"src":...,"out":...,"output":...,"filename":...,"kind":...,"scsi_id":...,"sector_size":...,"label":...,"source_type":...,"source_container":...,"image_size":...}`. Hard disks also return `volume_name`, `allocation_block_size`, `allocation_blocks`, `free_blocks`, `files`, `folders`, `data_bytes`, `resource_bytes`, and `strip_desktop`. |
+
+If the server runs with `--auth-token` or `RESFORK_AUTH_TOKEN`, send the token as a Bearer token or as the password in Basic auth. `/healthz` stays open. With `--read-only`, requests that change files return 403.
 
 ### RetroNAS
+
+The RetroNAS installer module lives in Paul Doyle's own RetroNAS fork. It is still being fine-tuned and isn't in upstream RetroNAS yet.
 
 The RetroNAS installer puts the binary at `/opt/retronas/bin/resfork`, config in `/etc/retronas/resfork/`, and runs the daemon as `retronas:retronas`. The web UI uses TCP port **8480** by default, which does not clash with other RetroNAS services. Point `--root` at `{{ retronas_path }}/macintosh` and `--watch` at a drop folder such as `{{ retronas_path }}/macintosh/incoming`. Use `--backend xattr` for Netatalk 4 (`ea = sys`) and Samba `vfs_fruit` (`fruit:metadata = netatalk`, `fruit:resource = xattr`).
 
@@ -325,11 +358,12 @@ One extension maps to one typical Type/Creator pair, so the creator in a rule is
 
 ## HFS disk images (`hfs`)
 
-`resfork hfs` reads Classic Mac OS Standard (HFS) disk images in pure Go. It understands:
+`resfork hfs` reads Classic Mac OS Standard (HFS), HFS+, and HFSX disk images in pure Go. It understands:
 
 - Raw HFS images (Master Directory Block at offset 1024, signature `BD`).
 - Disk Copy 4.2 images (`.dc42`, and `.img` files with the 84-byte Disk Copy header).
 - Apple Partition Map disks (driver descriptor `ER`, then the `Apple_HFS` partition).
+- Compressed UDIF `.dmg` and Disk Copy 6 NDIF images (see below).
 
 Classic HFS (`BD`), HFS+ (`H+`), and HFSX (`HX`) volumes are supported for reading and extraction—including raw, Disk Copy 4.2, APM / 2048-byte-block `.toast` CD images, HFS+-wrapped-in-HFS embedded volumes, compressed UDIF `.dmg` images (zero-fill, raw, ADC, zlib, and bzip2 in pure Go), and Disk Copy 6 NDIF images (raw, zero-fill, and ADC via their `bcem` resource fork). Newer proprietary codecs (LZFSE, LZMA, KenCode) or bare NDIF files missing their `bcem` resource fork return a clear error. Classic HFS images can also be created from a host directory with `resfork hfs create`.
 
@@ -354,7 +388,7 @@ The same listing and extraction are available in the web UI **HFS Images** tab a
 ## Limits
 
 - Files are processed in memory (data forks up to 2 GiB).
-- Resource forks in xattrs are limited by the file system's xattr size (about 64 KiB on ext4). Larger forks fail with an error from the kernel; use a sidecar backend for those.
+- Resource forks in xattrs are limited by the file system's xattr size (4 KiB on ext4). When a fork doesn't fit, StuffIt and Compact Pro unpacking saves it in a `._*` AppleDouble sidecar. Other writes can fail with an error, so use a sidecar backend for large forks.
 - Only Linux stores the Netatalk xattrs. On other systems the sidecar backends still work.
 - `hfs ls` and `hfs extract` are read-only and support Classic HFS, HFS+, and HFSX; `hfs create` writes new Classic HFS (Mac OS Standard) images in raw or Disk Copy 4.2 format.
 
@@ -372,7 +406,7 @@ The native iOS (SwiftUI) and Android (Kotlin/Compose) companion app spec is in [
 
 ## Open-Core & Brand Notice
 
-The **ResFork** server, CLI, Web UI, Docker image, and RetroNAS module are 100% free and MIT open source forever.
+The **ResFork** server, CLI, Web UI, Docker image, and RetroNAS module (see [RetroNAS](#retronas)) are 100% free and MIT open source forever.
 
 Commercial native iOS and Android companion apps are developed separately to help fund ongoing development.
 
