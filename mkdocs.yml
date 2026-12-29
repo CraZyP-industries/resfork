@@ -55,6 +55,7 @@ extra_css:
 
 nav:
   - Overview: index.md
+  - Roadmap: roadmap.md
   - Get started:
       - Install: install.md
       - Configuration: configuration.md
