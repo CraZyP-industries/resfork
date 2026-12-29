@@ -2,6 +2,8 @@
 
 **[Read the full ResFork documentation](https://crazyp-industries.github.io/resfork/).**
 
+**Coming next: Apple II, Amiga, RISC OS and more. See the [ResFork Roadmap](ROADMAP.md) ([web version](https://crazyp-industries.github.io/resfork/roadmap/)).**
+
 > **Status:** [v0.5.0](https://github.com/CraZyP-industries/resfork/releases/tag/v0.5.0) is the latest release. The Docker image is `ghcr.io/crazyp-industries/resfork`, with tags `0.5.0`, `0.5`, and `latest`. ResFork is written in Go with no external Go dependencies; unpacking StuffIt and Compact Pro archives uses the external `unar` tool. See the [changelog](CHANGELOG.md) for changes in each release.
 
 Classic Mac OS file, resource fork, and Type/Creator manager for Linux NAS, Netatalk 4, and Samba vfs_fruit shares (CraZyP Productions).

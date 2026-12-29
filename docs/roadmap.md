@@ -1,0 +1,78 @@
+# ResFork roadmap
+
+ResFork started as a tool for Classic Mac files on Linux NAS shares. CraZyP Productions is growing it into a tool that keeps files whole across many retro platforms. Whatever the computer, the goal is the same: store, unpack, and serve your files without losing the extra information that makes them work.
+
+**You can follow or suggest features in [GitHub issues](https://github.com/CraZyP-industries/resfork/issues).** Plans may change based on feedback from testers.
+
+| Stage | What it covers |
+|---|---|
+| [Shipped](#shipped) | Classic Mac OS |
+| [Next](#next-apple-ii-and-iigs) | Apple II and IIgs |
+| [Planned](#planned-archive-search) | Archive search |
+| [Planned](#planned-other-platforms) | Amiga, Acorn RISC OS, Commodore 8-bit, BeOS/Haiku, and OS/2 |
+| [In testing](#companion-apps-for-iphone-and-android) | Companion apps for iPhone and Android |
+| [Exploring](#exploring) | More platforms and formats |
+
+## Shipped
+
+ResFork [v0.5.0](https://github.com/CraZyP-industries/resfork/releases/tag/v0.5.0) is available as a binary and as a Docker image. It keeps Classic Mac resource forks, Type/Creator codes, and icons intact on Linux, Netatalk 4, and Samba shares. It unpacks and packs MacBinary, BinHex, AppleSingle, and AppleDouble files, migrates and audits shares, and works with HFS disk images and BlueSCSI/ZuluSCSI cards. This release also added previews of Mac sounds and text, downloads from a direct URL, and editing of Finder flags and labels. See the [changelog](changelog.md) for the full list.
+
+## Next: Apple II and IIgs
+
+Apple II support will come first, starting with preserving file information and reading ProDOS disks. DOS 3.3 disks and Apple II archives will follow.
+
+- **Keep ProDOS file information on Netatalk and Samba.** ResFork will preserve each file's ProDOS file type, auxiliary type (including load addresses), access flags, and dates, along with GS/OS resource forks. It will write matching Finder info, which IIgs clients read, plus the full ProDOS record in AppleDouble entry 11 for sidecar files, or in a separate ProDOS extended attribute for extended-attribute storage. This information will survive copying, packing, and migration. Audits will flag missing or conflicting information. Repairs will back up the original metadata first. Mac Type/Creator fixes will leave Apple II files alone.
+- **Work with existing servers.** This is designed to work with stock Netatalk 4 and Samba. You won't need a modified server. The metadata layer will also let ResFork warn about file names that old ProDOS clients can't use.
+- **Browse and extract ProDOS and DOS 3.3 disk images.** Support will cover `.po`, `.do`, `.dsk`, and `.2mg`/`.2img` files: 140K floppies, 800K IIgs disks, and larger ProDOS hard disk images, up to just under 32 MB. ResFork will detect the sector order and file system from the contents. HFS images used by a IIgs will open with the existing HFS reader.
+- **Unpack ShrinkIt/NuFX and Binary II archives.** This includes `.shk`, `.sdk`, and `.bxy` archives, plus Binary II `.bny` and `.bqy` files. Extraction will keep both forks and the original file information, and check archive checksums before saving.
+- **Apple II file type catalog.** Look up ProDOS and DOS 3.3 file types and auxiliary types, much like the existing Type/Creator catalog. The catalog will include user overrides.
+- **Work alongside ADTPro and CiderPress II.** Convert disk images between `.po`, `.do`/`.dsk`, and `.2mg` without losing data, and pass them to and from ADTPro for transfers to real hardware. Exchange disk images, AppleSingle and AppleDouble files, and optional NAPS file names such as `NAME#062000` with CiderPress II.
+- **Use it from every interface.** Apple II files will be available in the command line, the HTTP API, and the web UI. Text previews will make Apple II text readable without changing the stored file.
+- **Testing.** We'll test with emulators such as MAME, AppleWin, and GSplus, compare results with CiderPress II and NuLib2, and check files on a real IIgs over AppleShare and through ADTPro transfers.
+
+Later Apple II work may include creating new ProDOS and DOS 3.3 disk images from a folder, and preparing Apple II images for BlueSCSI, ZuluSCSI, and similar SD storage. We may also propose an improvement to upstream Netatalk so that it reads and keeps the ProDOS entry in AppleDouble files itself. Apple II support in ResFork doesn't depend on that change.
+
+## Planned: archive search
+
+Search software archives from inside ResFork and download files with their forks and metadata intact. Each user will be able to sign in with their own archive.org account.
+
+Support for a site will be added only with that site's OK. Searches will run only when a user asks, with caching and rate limits. Downloads will follow each user's own permissions, and every file will link back to its original listing. Read more about [archive integration](archive-integration.md).
+
+## Planned: other platforms
+
+The shared metadata work for Apple II will make it easier to add these platforms, in this order:
+
+1. **Amiga.** Keep Workbench `.info` icons, protection bits, file comments, and dates with their files, including FS-UAE `.uaem` metadata. Browse and extract ADF floppy images and Amiga hard disk images, and unpack LhA archives.
+2. **Acorn RISC OS.** Keep RISC OS file types and load and execution addresses, which are often stored only as a suffix on the file name. Extract ADFS disk images, Spark archives, and ZIP files that carry RISC OS data. Add BBC Micro DFS images and their load and execution addresses alongside it.
+3. **Commodore 8-bit.** Browse and extract D64, D71, and D81 disk images and T64 tape archives, and read and write P00-style wrapper files. Keep PETSCII file names, PRG/SEQ/USR/REL file types, load addresses, and lock flags.
+4. **BeOS and Haiku.** Keep extended attributes and their data types, including MIME types and icons. Transfer them through attribute-aware ZIP archives and Haiku packages.
+5. **OS/2.** Keep OS/2 extended attributes such as file types, long names, and icons when files move from HPFS or JFS to a Linux share. Read and write ZIP archives that carry these attributes.
+
+## Companion apps for iPhone and Android
+
+Native companion apps for iPhone and Android are **in testing**. They connect to ResFork on your NAS, so you can work with your library from your phone.
+
+## Exploring
+
+These are ideas, not commitments. Tell us if one matters to you.
+
+- **Apple Lisa.** Identify and extract files from Lisa Office System disks, keeping them separate from Mac disk images.
+- **NeXT.** Keep NeXTSTEP application bundles, symbolic links, and file permissions intact, and look into UFS disk images.
+- **Atari ST.** Browse and extract `.ST` and compressed `.MSA` disk images.
+- **Classic DOS and Windows.** Preserve read-only, hidden, system, and archive flags, including the ones Samba already stores, and look into FAT floppy images.
+- **CP/M.** Preserve user numbers and file attributes, and extract files from CP/M disk images.
+- **More Apple II formats.** Read-only support for WOZ and NIB images, DOS 3.2, Apple Pascal, and CP/M disks. Also report damage in disk images without changing them.
+- **Amiga DMS.** Look into unpacking DMS compressed disk images.
+- **Other home computers.** Atari 8-bit, Amstrad CPC, Sinclair QL, TI-99/4A, and TRS-80.
+
+## Get involved
+
+We'd love help from people who use any of these computers. Each platform needs its own testers.
+
+- **Apple II and IIgs:** test files on real hardware or emulators, especially over Netatalk AppleShare, Samba, and ADTPro.
+- **Amiga, RISC OS, Commodore, BeOS/Haiku, and OS/2:** tell us which files and metadata you most often lose, and which tools the files need to work with.
+- **Any other platform:** suggest it if you'd like ResFork to support it.
+
+Open a [GitHub issue](https://github.com/CraZyP-industries/resfork/issues) to volunteer, report a problem, or suggest a feature. Please put the platform name in the title.
+
+Sample files, archives, and test disk images are very helpful, especially ones that break or behave unusually. Only share files you made yourself or have the right to share. Please don't upload copyrighted system software, ROMs, or commercial software unless you have permission to redistribute it. Remove any personal information first.
