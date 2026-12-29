@@ -1,0 +1,78 @@
+# Changelog
+
+All notable changes to ResFork are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
+
+The RetroNAS installer module lives in Paul Doyle's own RetroNAS fork. It is still being fine-tuned and isn't in upstream RetroNAS yet.
+
+## [Unreleased]
+
+### Added
+
+- Open-core and brand notice in the README ([#16](https://github.com/CraZyP-industries/resfork/pull/16)).
+
+### Changed
+
+- Updated the mobile companion app plan in [docs/MOBILE_APPS.md](docs/MOBILE_APPS.md) ([#16](https://github.com/CraZyP-industries/resfork/pull/16)).
+
+## [0.5.0] - 2026-12-28
+
+### Added
+
+- Previews of Classic Mac sounds and text in `resfork rsrc ls --json`, `GET /api/rsrc`, and the web UI. Uncompressed `snd ` resources play as WAV, and `TEXT` resources are shown as UTF-8 ([#13](https://github.com/CraZyP-industries/resfork/pull/13)).
+- Downloads from a direct URL with `resfork fetch` and `POST /api/fetch`, with optional unpacking and automatic Type/Creator and Finder icon repair. Private and local network addresses are blocked by default ([#14](https://github.com/CraZyP-industries/resfork/pull/14)).
+- BlueSCSI / ZuluSCSI image preparation with `resfork hfs bluescsi`, `POST /api/hfs/bluescsi`, and the web UI ([#14](https://github.com/CraZyP-industries/resfork/pull/14)).
+- Finder icon repair for shares and disk images with `resfork fix-icons` and `resfork hfs fix-icons`, plus matching API endpoints and web UI actions ([#15](https://github.com/CraZyP-industries/resfork/pull/15)).
+- Finder label and flag editing with `resfork set-flags`, `POST /api/set-flags`, and the web UI. Inspection now decodes labels and flags ([#15](https://github.com/CraZyP-industries/resfork/pull/15)).
+- Continuous integration workflow for the Go project.
+
+## [0.4.0] - 2026-12-28
+
+### Added
+
+- File uploads through `POST /api/upload` and the web UI, with optional unpacking. Set `dir` to `incoming` to save into that folder ([#11](https://github.com/CraZyP-industries/resfork/pull/11)).
+- Bonjour/mDNS discovery through `_resfork._tcp.local.` ([#11](https://github.com/CraZyP-industries/resfork/pull/11)).
+- Pure-Go reading and extraction of compressed UDIF `.dmg` and Disk Copy 6 NDIF images, plus Classic Mac regression tests ([#12](https://github.com/CraZyP-industries/resfork/pull/12)).
+- Specification for the native iOS and Android companion apps in [docs/MOBILE_APPS.md](docs/MOBILE_APPS.md) ([#10](https://github.com/CraZyP-industries/resfork/pull/10)).
+
+## [0.3.0] - 2026-12-28
+
+### Added
+
+- HFS disk image browser in the web UI, with `GET /api/hfs/ls` and `POST /api/hfs/extract` ([#5](https://github.com/CraZyP-industries/resfork/pull/5)).
+- Docker image publishing workflow.
+- StuffIt and Compact Pro unpacking through `unar`. Large resource forks fall back to `._*` AppleDouble sidecars when they don't fit in an extended attribute ([#7](https://github.com/CraZyP-industries/resfork/pull/7)).
+- Pure-Go Classic HFS disk image creation with `resfork hfs create`, `POST /api/hfs/create`, and the web UI ([#9](https://github.com/CraZyP-industries/resfork/pull/9)).
+- Reading and extraction of HFS+, HFSX, and `.toast` images ([#9](https://github.com/CraZyP-industries/resfork/pull/9)).
+- Resource fork and icon viewer with `resfork rsrc ls`, `GET /api/rsrc`, and the web UI ([#8](https://github.com/CraZyP-industries/resfork/pull/8)).
+- Custom rule editor in the web UI, with `GET /api/rules` and `PUT /api/rules` ([#8](https://github.com/CraZyP-industries/resfork/pull/8)).
+- Optional read-only mode (`--read-only`) and authentication (`--auth-token` or `RESFORK_AUTH_TOKEN`) ([#8](https://github.com/CraZyP-industries/resfork/pull/8)).
+
+### Changed
+
+- The Docker image now uses `debian:bookworm-slim` and includes `unar` ([#7](https://github.com/CraZyP-industries/resfork/pull/7)).
+
+### Fixed
+
+- HFS volume `file_count` and `folder_count` now come from the volume catalog ([#6](https://github.com/CraZyP-industries/resfork/pull/6)).
+
+## [0.2.0] - 2026-12-28
+
+First tagged release.
+
+### Added
+
+- Unpacking and packing of MacBinary I/II/III, BinHex 4.0, AppleSingle, and AppleDouble v2.
+- Storage in Netatalk 4 / Samba `vfs_fruit` extended attributes or AppleDouble sidecars, migration from Netatalk 2, and share auditing and repair.
+- Watch daemon and embedded web UI with `resfork serve` (alias `watch`), and JSON output for CLI commands ([#1](https://github.com/CraZyP-industries/resfork/pull/1)).
+- 384 default Type/Creator rules and a searchable catalog of 18,984 Classic Mac OS entries through `resfork lookup` ([#2](https://github.com/CraZyP-industries/resfork/pull/2)).
+- Web UI Lookup tab and `GET /api/lookup` ([#3](https://github.com/CraZyP-industries/resfork/pull/3)).
+- Pure-Go listing and extraction of Classic HFS disk images with `resfork hfs ls` and `resfork hfs extract` ([#4](https://github.com/CraZyP-industries/resfork/pull/4)).
+- Static Linux builds for amd64 and arm64.
+
+[Unreleased]: https://github.com/CraZyP-industries/resfork/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/CraZyP-industries/resfork/compare/v0.4.0...v0.5.0
+[0.4.0]: https://github.com/CraZyP-industries/resfork/compare/v0.3.0...v0.4.0
+[0.3.0]: https://github.com/CraZyP-industries/resfork/compare/v0.2.0...v0.3.0
+[0.2.0]: https://github.com/CraZyP-industries/resfork/releases/tag/v0.2.0
