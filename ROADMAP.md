@@ -2,7 +2,7 @@
 
 ResFork started as a tool for Classic Mac files on Linux NAS shares. CraZyP Productions is growing it into a tool that keeps files whole across many retro platforms. Whatever the computer, the goal is the same: store, unpack, and serve your files without losing the extra information that makes them work.
 
-**You can follow or suggest features in [GitHub issues](https://github.com/CraZyP-industries/resfork/issues).** Plans may change based on feedback from testers.
+**You can follow along and suggest features in [GitHub Discussions](https://github.com/CraZyP-industries/resfork/discussions), or report problems in [GitHub issues](https://github.com/CraZyP-industries/resfork/issues).** Plans may change based on feedback from testers.
 
 | Stage | What it covers |
 |---|---|
@@ -73,6 +73,6 @@ We'd love help from people who use any of these computers. Each platform needs i
 - **Amiga, RISC OS, Commodore, BeOS/Haiku, and OS/2:** tell us which files and metadata you most often lose, and which tools the files need to work with.
 - **Any other platform:** suggest it if you'd like ResFork to support it.
 
-Open a [GitHub issue](https://github.com/CraZyP-industries/resfork/issues) to volunteer, report a problem, or suggest a feature. Please put the platform name in the title.
+Say hi, volunteer to test, or suggest a feature in [GitHub Discussions](https://github.com/CraZyP-industries/resfork/discussions). Report bugs in [GitHub issues](https://github.com/CraZyP-industries/resfork/issues). Please put the platform name in the title.
 
 Sample files, archives, and test disk images are very helpful, especially ones that break or behave unusually. Only share files you made yourself or have the right to share. Please don't upload copyrighted system software, ROMs, or commercial software unless you have permission to redistribute it. Remove any personal information first.
