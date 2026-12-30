@@ -1,7 +1,7 @@
 # Archive integration
 
-!!! note "Archive search is planned"
-    Internet Archive search is available but off by default. See [Internet Archive search](#internet-archive-search). The Internet Archive features described here are unreleased and weren't part of ResFork v0.5.0.
+!!! note "Internet Archive search is not in a release yet"
+    Internet Archive search is on the main branch and off by default. It isn't part of ResFork v0.6.0. See [Internet Archive search](#internet-archive-search). The Internet Archive account credentials described below are available starting with ResFork v0.6.0.
 
 ## Available today: direct URL fetch
 
@@ -12,7 +12,7 @@ resfork fetch --dir /srv/mac/incoming --unpack https://example.com/game.sit
 ```
 
 - The download happens only when a user sends a fetch request. ResFork doesn't search or crawl websites.
-- The request identifies itself with the User-Agent `ResFork/<version>`, for example `ResFork/0.5.0`.
+- The request identifies itself with the User-Agent `ResFork/<version>`, for example `ResFork/0.6.0`.
 - Without configured credentials, the server sends no site account credentials.
 - ResFork doesn't store cookies received from a site for later requests.
 - The file is saved through a temporary file and then renamed into place. An existing file is kept unless the user chooses to overwrite it.
@@ -22,6 +22,8 @@ resfork fetch --dir /srv/mac/incoming --unpack https://example.com/game.sit
 - The result includes the original URL and the final URL after redirects.
 
 ## Downloading with your Internet Archive account
+
+On December 30, 2026, a live test with a real Internet Archive account passed using access and secret keys to download a public file. Restricted items, login cookies, and saving keys through the API have not been tested live.
 
 You can configure your own Internet Archive S3-style access key and secret key from [archive.org S3 keys](https://archive.org/account/s3.php). See [Internet Archive credentials](configuration.md#internet-archive-credentials) for environment variables, Docker secrets, and config files.
 

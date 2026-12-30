@@ -4,7 +4,7 @@
 
 **Coming next: Apple II, Amiga, RISC OS and more. See the [ResFork Roadmap](ROADMAP.md) ([web version](https://crazyp-industries.github.io/resfork/roadmap/)).**
 
-> **Status:** [v0.5.0](https://github.com/CraZyP-industries/resfork/releases/tag/v0.5.0) is the latest release. The Docker image is `ghcr.io/crazyp-industries/resfork`, with tags `0.5.0`, `0.5`, and `latest`. ResFork is written in Go with no external Go dependencies; unpacking StuffIt and Compact Pro archives uses the external `unar` tool. See the [changelog](CHANGELOG.md) for changes in each release.
+> **Status:** [v0.6.0](https://github.com/CraZyP-industries/resfork/releases/tag/v0.6.0) is the latest release. The Docker image is `ghcr.io/crazyp-industries/resfork`, with tags `0.6.0`, `0.6`, and `latest`. ResFork is written in Go with no external Go dependencies; unpacking StuffIt and Compact Pro archives uses the external `unar` tool. See the [changelog](CHANGELOG.md) for changes in each release.
 
 Classic Mac OS file, resource fork, and Type/Creator manager for Linux NAS, Netatalk 4, and Samba vfs_fruit shares (CraZyP Productions).
 
@@ -21,21 +21,21 @@ ResFork reads and writes all of these, unpacks and packs the old transfer format
 ```sh
 git clone https://github.com/CraZyP-industries/resfork.git
 cd resfork
-go build -ldflags "-X main.version=0.5.0" -o resfork ./cmd/resfork
+go build -ldflags "-X main.version=0.6.0" -o resfork ./cmd/resfork
 ./resfork version
 ```
 
 Docker (static binary plus the `unar` tool, debian-slim image). You can use the published image:
 
 ```sh
-docker pull ghcr.io/crazyp-industries/resfork:0.5.0
-docker run -d --name resfork -p 8480:8480 -v /srv/retronas/shares:/data ghcr.io/crazyp-industries/resfork:0.5.0
+docker pull ghcr.io/crazyp-industries/resfork:0.6.0
+docker run -d --name resfork -p 8480:8480 -v /srv/retronas/shares:/data ghcr.io/crazyp-industries/resfork:0.6.0
 ```
 
 Or build it yourself:
 
 ```sh
-docker build --build-arg VERSION=0.5.0 -t resfork .
+docker build --build-arg VERSION=0.6.0 -t resfork .
 # CLI command
 docker run --rm -v /srv/retronas/shares:/data resfork audit -r /data/mac
 # Daemon + web UI (the image default command is `serve` on port 8480)

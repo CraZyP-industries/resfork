@@ -3,7 +3,7 @@ FROM golang:1.27-bookworm AS build
 WORKDIR /src
 COPY go.mod ./
 COPY . .
-ARG VERSION=0.2.0
+ARG VERSION=dev
 RUN CGO_ENABLED=0 go build -trimpath -ldflags "-s -w -X main.version=${VERSION}" -o /out/resfork ./cmd/resfork
 
 # Runtime image: debian-slim (not scratch) so the "unar" tool can be installed.
