@@ -29,7 +29,7 @@ With `--read-only`, GET, HEAD, and OPTIONS requests work. POST requests are allo
 - `/api/pack` with `download: true`.
 - `/api/set-tc`, `/api/set-flags`, `/api/fix-tc`, `/api/fix-icons`, `/api/unpack`, `/api/migrate`, and `/api/hfs/extract` with `dry_run: true`.
 
-All other POST and PUT requests return 403.
+All other POST, PUT, and DELETE requests to `/api/` return 403.
 
 ## All routes
 
@@ -60,6 +60,9 @@ All other POST and PUT requests return 403.
 | GET, PUT | [`/api/rules`](#get-put-apirules) | Read or replace custom rules |
 | POST | [`/api/upload`](#post-apiupload) | Upload a file |
 | POST | [`/api/fetch`](#post-apifetch) | Download from a URL |
+| GET | [`/api/archive-credentials`](#get-put-delete-apiarchive-credentials) | Show whether Internet Archive credentials are configured |
+| PUT | [`/api/archive-credentials`](#get-put-delete-apiarchive-credentials) | Save Internet Archive credentials |
+| DELETE | [`/api/archive-credentials`](#get-put-delete-apiarchive-credentials) | Delete saved Internet Archive credentials |
 
 ## Server and browsing
 
@@ -202,6 +205,30 @@ Returns `{"ok":true,"uploaded":...,"name":...,"size":...}`, plus `unpack` when r
 `url` is required. `dir` defaults to the root and must exist. The filename comes from `filename`, then the response's `Content-Disposition` header, then the URL. `fix` is an alias for `auto_fix`, which repairs missing Type/Creator codes and Finder icon flags. All boolean options default to false.
 
 Returns `ok`, `url`, `final_url`, `fetched`, `name`, `size`, and `content_type`, plus `unpack`, `fix`, and `fixed` when requested. An existing destination returns 409 unless `force` is true. A blocked address returns 403 unless the server allows [private fetching](configuration.md). A file over the limit returns 413. Other download failures usually return 502. If unpacking fails, the downloaded file stays and the response is 422.
+
+If the server has [Internet Archive credentials](configuration.md#internet-archive-credentials), it uses them for HTTPS downloads from archive.org. Set `"anonymous": true` to download once without them. If an item needs a login or access is denied, the request returns 502 with an explanation. This also happens when Internet Archive redirects to its login page.
+
+### GET, PUT, DELETE /api/archive-credentials
+
+`GET` returns whether Internet Archive credentials are configured. It never returns the keys or cookies.
+
+```json
+{"ok":true,"configured":true,"source":"saved","writable":true}
+```
+
+`PUT` saves credentials with a JSON body:
+
+```json
+{"access_key":"YOUR_ACCESS_KEY","secret_key":"YOUR_SECRET_KEY"}
+```
+
+Optional `logged_in_user` and `logged_in_sig` fields add Internet Archive login cookies. Supply both together. Passwords aren't accepted.
+
+`DELETE` removes the saved credentials. It succeeds if no saved file exists.
+
+Saving and deleting require the administrator to set `--archive-credentials-store` to a file outside the root and watch directories. ResFork writes that file atomically with `0600` permissions. If credentials come from a flag, environment variable, or config file, `PUT` and `DELETE` return 409.
+
+These routes use the server's normal authentication. Read-only mode allows `GET` and blocks `PUT` and `DELETE`. Changes don't accept query parameters or cross-origin browser requests. Use HTTPS through a reverse proxy when sending keys to a remote server.
 
 ## Disk images
 

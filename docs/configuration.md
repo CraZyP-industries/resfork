@@ -12,7 +12,7 @@ ResFork applies settings in this order. Later settings win:
 
 1. Built-in defaults.
 2. The config file given by `--config`, or `/etc/retronas/resfork/config.yaml` if that file exists.
-3. `RESFORK_AUTH_TOKEN`, for the authentication token only.
+3. `RESFORK_AUTH_TOKEN`, for the authentication token only. Internet Archive credentials have their own [precedence](#internet-archive-credentials).
 4. Command-line flags that you pass explicitly.
 
 ## Server flags and config keys
@@ -35,6 +35,10 @@ ResFork applies settings in this order. Later settings win:
 | `--no-mdns` | — | `false` | Turn off mDNS. Takes precedence over `--mdns`. |
 | `--mdns-name NAME` | `mdns_name` | `ResFork` | mDNS service instance name. |
 | `--allow-private-fetch` | `allow_private_fetch` | `false` | Let `/api/fetch` download from loopback, private, link-local, and other blocked addresses. |
+| `--archive-credentials-file PATH` | `archive_credentials_file` | None | JSON file containing your Internet Archive keys. See [Internet Archive credentials](#internet-archive-credentials). |
+| `--archive-credentials-store PATH` | `archive_credentials_store` | None | Writable JSON file outside the share. Enables saving Internet Archive keys through the API. |
+| — | `archive_access_key`, `archive_secret_key` | None | Your Internet Archive access key and secret key, stored directly in the config file. |
+| — | `archive_logged_in_user`, `archive_logged_in_sig` | None | Optional Internet Archive login cookies, used together with the keys. |
 
 To turn off a boolean that the config file enables, pass the flag as `--auto-fix-tc=false`, `--read-only=false`, or `--allow-private-fetch=false`.
 
@@ -64,8 +68,62 @@ The file is a simple list of `key: value` lines, not full YAML. `key = value` al
 |---|---|
 | `RESFORK_AUTH_TOKEN` | Server authentication token. Overrides the config file; `--auth-token` overrides it. |
 | `RESFORK_UNAR` | Path or command name of `unar`, used when no explicit path is given. |
+| `RESFORK_ARCHIVE_ACCESS_KEY`, `RESFORK_ARCHIVE_SECRET_KEY` | Your Internet Archive access key and secret key. Set both. |
+| `RESFORK_ARCHIVE_CREDENTIALS_FILE` | Path to a JSON file containing your Internet Archive keys, such as a Docker secret. |
+| `RESFORK_ARCHIVE_LOGGED_IN_USER`, `RESFORK_ARCHIVE_LOGGED_IN_SIG` | Optional Internet Archive login cookies. Set both along with the two key environment variables. |
 
-Standalone CLI commands don't read `config.yaml`. They use their own flags.
+Standalone CLI commands don't read `config.yaml` by default. `resfork fetch --config PATH` reads only the Internet Archive credential settings from that file.
+
+## Internet Archive credentials
+
+Get your access key and secret key from [archive.org S3 keys](https://archive.org/account/s3.php). ResFork uses them for direct downloads from archive.org. See [Archive integration](archive-integration.md#downloading-with-your-internet-archive-account).
+
+Use environment variables:
+
+```sh
+export RESFORK_ARCHIVE_ACCESS_KEY='YOUR_ACCESS_KEY'
+export RESFORK_ARCHIVE_SECRET_KEY='YOUR_SECRET_KEY'
+resfork serve --root /srv/mac
+```
+
+Or create a separate JSON file, readable only by its owner:
+
+```json
+{"access_key": "YOUR_ACCESS_KEY", "secret_key": "YOUR_SECRET_KEY"}
+```
+
+```sh
+chmod 600 /etc/resfork/archive.json
+resfork serve --root /srv/mac --archive-credentials-file /etc/resfork/archive.json
+```
+
+For Docker, mount this file as a secret and set `RESFORK_ARCHIVE_CREDENTIALS_FILE=/run/secrets/archive_credentials` in the container. The container's user must be able to read the mounted file.
+
+The config file can name that file or contain the keys itself:
+
+```yaml
+archive_credentials_file: /run/secrets/archive_credentials
+```
+
+```yaml
+archive_access_key: YOUR_ACCESS_KEY
+archive_secret_key: YOUR_SECRET_KEY
+```
+
+Internet Archive says that downloading access-restricted content requires logged-in cookies. If your S3 keys aren't enough for an item, you can add your own `logged-in-user` and `logged-in-sig` cookies. In the JSON file, add `logged_in_user` and `logged_in_sig`. In the config file, use `archive_logged_in_user` and `archive_logged_in_sig`. The official command `ia configure --print-cookies` prints these cookies after you run `ia configure`. Don't share that command's output. Cookies expire, and ResFork treats them as secrets too.
+
+ResFork uses the first source that is set. It doesn't mix sources:
+
+1. The `--archive-credentials-file` flag.
+2. Environment variables containing the keys, or `RESFORK_ARCHIVE_CREDENTIALS_FILE`. Don't set both forms.
+3. The config file, with either inline keys or `archive_credentials_file`. Don't use both.
+4. Credentials saved through the API in `archive_credentials_store`.
+
+An incomplete or unreadable source is an error. ResFork doesn't fall back to another source. If no source is set, ResFork downloads without an account.
+
+Keep credential files, and any config file containing keys, outside the server's root and watch directories. The server refuses to load credentials from inside those directories. Use `chmod 600` on files that contain keys. ResFork reads credential files again for each download, so replacing a file takes effect without a restart.
+
+Everyone who can fetch through one ResFork server uses that server's configured Internet Archive account. Set `RESFORK_AUTH_TOKEN` on a server that stores these keys. Downloaded files are saved in the share, where people with access to the share can read them.
 
 ## How watching works
 

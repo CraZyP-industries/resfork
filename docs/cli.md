@@ -278,10 +278,14 @@ Downloads one file from an HTTP or HTTPS URL. See [Archive integration](archive-
 | `--backend` | `xattr` | Storage backend for --unpack/--fix: xattr, appledouble, dotunderscore |
 | `--max-size-mb` | `512` | Maximum download size in MiB |
 | `--allow-private-fetch` | off | Allow fetching from loopback/private/link-local IP addresses |
+| `--archive-credentials-file PATH` | — | JSON file with your Internet Archive access and secret keys |
+| `--config PATH` | — | Read Internet Archive credential settings from this config file |
+| `--anonymous` | off | Download without using Internet Archive account credentials |
 | `--json` | off | Output JSON |
 
 ```sh
 resfork fetch --dir /srv/mac/incoming --unpack --fix https://example.com/game.sit
+resfork fetch --archive-credentials-file /etc/resfork/archive.json --dir /srv/mac/incoming https://archive.org/download/ITEM/file.sit
 ```
 
 ## rsrc
@@ -389,7 +393,7 @@ resfork serve [options]
 resfork watch [options]
 ```
 
-Runs the watch daemon and web UI. See [Configuration](configuration.md) for every flag.
+Runs the watch daemon and web UI. See [Configuration](configuration.md) for every flag. Use `--archive-credentials-file PATH` to load Internet Archive keys, or `--archive-credentials-store PATH` to let API clients save them.
 
 ## version
 

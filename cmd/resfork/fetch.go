@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"io/fs"
@@ -89,6 +90,9 @@ func validateFetchURL(raw string) (*url.URL, error) {
 	return u, nil
 }
 
+// fetchTestHook redirects test requests to a local fake server. It is nil in normal use.
+var fetchTestHook func(*http.Transport)
+
 func newFetchHTTPClient(allowPrivate bool) *http.Client {
 	dialer := &net.Dialer{
 		Timeout:   defaultFetchConnectTimeout,
@@ -115,6 +119,9 @@ func newFetchHTTPClient(allowPrivate bool) *http.Client {
 		ExpectContinueTimeout: 5 * time.Second,
 		ForceAttemptHTTP2:     true,
 		DisableKeepAlives:     true,
+	}
+	if fetchTestHook != nil {
+		fetchTestHook(tr)
 	}
 	return &http.Client{
 		Transport: tr,
@@ -191,6 +198,7 @@ type fetchOptions struct {
 	MaxBytes     int64
 	AllowPrivate bool
 	Force        bool
+	ArchiveAuth  *archiveCredentials
 }
 
 type fetchResult struct {
@@ -210,7 +218,12 @@ type fetchFixSummary struct {
 
 // downloadURL fetches opts.URL safely into opts.Dir with SSRF protection, size
 // capping, filename sanitization, and atomic temp-file write + rename.
-func downloadURL(ctx context.Context, opts fetchOptions) (fetchResult, error) {
+func downloadURL(ctx context.Context, opts fetchOptions) (result fetchResult, retErr error) {
+	defer func() {
+		if retErr != nil {
+			retErr = opts.ArchiveAuth.redactError(retErr)
+		}
+	}()
 	parsed, err := validateFetchURL(opts.URL)
 	if err != nil {
 		return fetchResult{}, err
@@ -240,6 +253,25 @@ func downloadURL(ctx context.Context, opts fetchOptions) (fetchResult, error) {
 	}
 
 	client := newFetchHTTPClient(opts.AllowPrivate)
+	var authTransport *archiveTransport
+	if opts.ArchiveAuth != nil {
+		authTransport = &archiveTransport{
+			base:   client.Transport,
+			creds:  opts.ArchiveAuth,
+			active: archiveAuthAllowed(parsed),
+		}
+		client.Transport = authTransport
+	}
+	checkRedirect := client.CheckRedirect
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if err := checkRedirect(req, via); err != nil {
+			return err
+		}
+		if len(via) > 0 && isArchiveLogin(req.URL) && (isArchiveHost(parsed) || isArchiveHost(via[len(via)-1].URL)) {
+			return archiveDeniedError(0, authTransport != nil && authTransport.sent, opts.ArchiveAuth, parsed)
+		}
+		return nil
+	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, parsed.String(), nil)
 	if err != nil {
 		return fetchResult{}, err
@@ -253,6 +285,13 @@ func downloadURL(ctx context.Context, opts fetchOptions) (fetchResult, error) {
 	defer resp.Body.Close()
 
 	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		final := parsed
+		if resp.Request != nil && resp.Request.URL != nil {
+			final = resp.Request.URL
+		}
+		if (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) && isArchiveHost(final) {
+			return fetchResult{}, archiveDeniedError(resp.StatusCode, authTransport != nil && authTransport.active, opts.ArchiveAuth, parsed)
+		}
 		return fetchResult{}, fmt.Errorf("remote server returned HTTP %d %s", resp.StatusCode, http.StatusText(resp.StatusCode))
 	}
 	if resp.ContentLength > maxBytes {
@@ -262,6 +301,17 @@ func downloadURL(ctx context.Context, opts fetchOptions) (fetchResult, error) {
 	filename := explicitName
 	if filename == "" {
 		filename = filenameFromHTTPResponse(resp, parsed)
+	}
+	if opts.ArchiveAuth != nil {
+		check := []string{parsed.String(), filename, resp.Header.Get("Content-Disposition"), resp.Header.Get("Content-Type")}
+		if resp.Request != nil && resp.Request.URL != nil {
+			check = append(check, resp.Request.URL.String(), resp.Request.URL.Path)
+		}
+		for _, s := range check {
+			if opts.ArchiveAuth.contains(s) {
+				return fetchResult{}, errors.New("refusing to save download because its URL or metadata contains Internet Archive credentials")
+			}
+		}
 	}
 
 	destPath := filepath.Join(opts.Dir, filename)
@@ -511,6 +561,9 @@ func cmdFetch(args []string, stdout, stderr io.Writer) error {
 	maxMB := fs.Int("max-size-mb", 512, "maximum download size in MiB")
 	allowPrivate := fs.Bool("allow-private-fetch", false, "allow fetching from loopback/private/link-local IP addresses")
 	asJSON := fs.Bool("json", false, "output JSON")
+	archiveFile := fs.String("archive-credentials-file", "", "JSON file with your Internet Archive access and secret keys")
+	archiveConfig := fs.String("config", "", "config file to read Internet Archive credentials from")
+	anonymous := fs.Bool("anonymous", false, "download without Internet Archive account credentials")
 	pos, err := parseFlags(fs, args)
 	if err != nil {
 		return err
@@ -527,7 +580,35 @@ func cmdFetch(args []string, stdout, stderr io.Writer) error {
 		return fmt.Errorf("unknown backend %q (want xattr, appledouble, or dotunderscore)", *backend)
 	}
 
+	var archiveCreds *archiveCredentials
+	set := map[string]bool{}
+	fs.Visit(func(f *flag.Flag) { set[f.Name] = true })
+	if set["archive-credentials-file"] && *archiveFile == "" {
+		return errors.New("--archive-credentials-file needs a path")
+	}
+	if set["config"] && *archiveConfig == "" {
+		return errors.New("--config needs a path")
+	}
+	if !*anonymous {
+		if u, e := validateFetchURL(pos[0]); e == nil && isArchiveHost(u) {
+			cfg := defaultServerConfig()
+			if *archiveConfig != "" {
+				if err := loadConfigFile(*archiveConfig, &cfg); err != nil {
+					return err
+				}
+			}
+			cfg.ArchiveAuth.FlagFile = *archiveFile
+			// A server-only writable store can also be read by the CLI when
+			// the user explicitly supplies the same config file.
+			archiveCreds, _, err = cfg.ArchiveAuth.resolve()
+			if err != nil {
+				return err
+			}
+		}
+	}
+
 	res, err := downloadURL(context.Background(), fetchOptions{
+		ArchiveAuth:  archiveCreds,
 		URL:          pos[0],
 		Dir:          *dir,
 		Filename:     *filename,
@@ -634,11 +715,21 @@ func (d *daemon) handleFetch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	var archiveCreds *archiveCredentials
+	if u, e := validateFetchURL(rawURL); e == nil && isArchiveHost(u) && !p.boolean("anonymous") {
+		archiveCreds, _, err = d.loadArchiveCredentials()
+		if err != nil {
+			apiError(w, http.StatusInternalServerError, err)
+			return
+		}
+	}
+
 	force := p.boolean("force")
 	doUnpack := p.boolean("unpack")
 	doFix := p.boolean("auto_fix") || p.boolean("fix")
 
 	res, err := downloadURL(r.Context(), fetchOptions{
+		ArchiveAuth:  archiveCreds,
 		URL:          rawURL,
 		Dir:          destDir,
 		Filename:     explicitName,
