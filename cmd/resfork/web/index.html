@@ -62,6 +62,49 @@ pre { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; font-size:13p
 .text-card { border:1px solid var(--line); border-radius:10px; background:var(--bg); padding:8px 10px; font-size:13px; }
 .text-card summary { cursor:pointer; font-weight:600; }
 .text-pre { max-height:220px; overflow:auto; padding:8px; margin-top:8px; border-top:1px solid var(--line); font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; white-space:pre-wrap; word-break:break-word; }
+
+.info-pair { display:inline-flex; align-items:center; gap:2px; max-width:100%; min-width:0; vertical-align:middle; }
+.info-pair[hidden] { display:none; }
+.info-pair > label { margin-right:0; min-width:0; max-width:100%; }
+.info-pair + .info-pair { margin-left:2px; }
+.info-pair-grow { flex:1 1 12em; }
+.info-pair-grow > input { width:100%; min-width:0 !important; }
+button.info-btn { display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; width:32px; height:32px; margin:0; padding:0; border:0; border-radius:50%; background:transparent; color:var(--accent2); cursor:pointer; vertical-align:middle; touch-action:manipulation; }
+.info-glyph::before { content:"i"; }
+.info-glyph { display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border:1px solid currentColor; border-radius:50%; font:italic 700 12px/1 Georgia, serif; text-transform:none; letter-spacing:normal; }
+button.info-btn:hover .info-glyph, button.info-btn[aria-expanded="true"] .info-glyph { background:var(--accent); border-color:var(--accent); color:var(--card); }
+button.info-btn:focus-visible, button.info-close:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
+nav button.info-btn { padding:0; border:0; background:transparent; }
+nav .info-glyph { color:var(--accent2); }
+h2 > button.info-btn, th > button.info-btn, .k > button.info-btn { margin-left:2px; }
+.info-popup { position:fixed; z-index:100; width:300px; max-width:calc(100vw - 20px); overflow:auto; padding:10px 12px 12px; background:var(--card); color:var(--ink); border:1px solid var(--accent); border-radius:10px; box-shadow:0 6px 24px rgba(0,0,0,.22); font:14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; text-align:left; white-space:normal; overflow-wrap:anywhere; word-break:normal; }
+.info-popup[hidden] { display:none; }
+.info-popup:focus { outline:none; }
+.info-popup-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.info-popup p { margin:4px 0 0; }
+button.info-close { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; flex:0 0 auto; border:0; border-radius:6px; background:transparent; color:var(--ink); font-size:22px; line-height:1; cursor:pointer; padding:0; }
+@media (max-width:860px), (pointer:coarse) {
+  button.info-btn { width:40px; height:40px; }
+  button.info-close { width:40px; height:40px; }
+  .info-pair input, .info-pair select { max-width:100%; min-width:0; }
+  .info-pair > label { display:inline-flex; flex-wrap:wrap; align-items:center; gap:2px 6px; max-width:calc(100% - 42px); }
+  .info-pair > label input:not([type=checkbox]), .info-pair > label select { flex:0 1 auto; }
+  header { position:static; }
+  .info-pair-grow > input { min-width:0 !important; }
+  .info-pair > button:not(.info-btn), .info-pair > a { white-space:normal; }
+  header { flex-wrap:wrap; padding:10px 12px; gap:4px 10px; }
+  nav { margin-left:0; width:100%; gap:4px; }
+  nav .info-pair > button[data-tab] { padding:6px 8px; }
+  .info-pair-grow { flex-basis:100%; }
+}
+@media (max-width:860px) {
+  .cols { grid-template-columns:minmax(0,1fr); }
+  .card, .row, .row > div { min-width:0; max-width:100%; }
+  .grid { grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr)); }
+  .pill { max-width:100%; overflow-wrap:anywhere; }
+  .info-pair > label input:not([type=checkbox]) { flex-grow:1; }
+}
+#inspector > table td, #inspector > table th { overflow-wrap:anywhere; }
 </style>
 </head>
 <body>
@@ -1061,5 +1104,6 @@ $("#bsForm").onsubmit = runBlueSCSI;
 loadStatus(); loadActivity(); loadQuickAudit();
 setInterval(() => { loadStatus(); loadActivity(); }, 5000);
 </script>
+<script src="/static/info.js"></script>
 </body>
 </html>

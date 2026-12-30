@@ -149,6 +149,8 @@ The daemon logs structured key=value lines to stdout (journald-friendly), handle
 
 ### Web UI
 
+Select the small **i** icon next to a tab, section, field, option, or action to read a short description. Tap or click outside the description, or press Escape, to close it.
+
 Open `http://<host>:8480/`.
 
 - **Dashboard**: status, version, backend, watched folder, share root, uptime, recent activity, and a quick audit summary.
