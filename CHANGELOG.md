@@ -12,6 +12,7 @@ The RetroNAS installer module lives in Paul Doyle's own RetroNAS fork. It is sti
 
 - Apple II ProDOS metadata support: `resfork prodos show`, `resfork prodos set`, and `resfork prodos repair`. ResFork stores the ProDOS file type, aux type, and access word as AppleDouble entry 11 in sidecars and AppleSingle files, or in the separate `user.resfork.ProDOSInfo` attribute on extended-attribute shares, and writes matching `pdos` Finder info for Apple II clients.
 - `audit` reports ProDOS mismatches: a record without `pdos` Finder info, `pdos` Finder info without a record, conflicting values, Mac Finder info beside a ProDOS record, and records with a bad length.
+- Download files from Internet Archive with your own access and secret keys, and optional login cookies, in `resfork fetch` and `POST /api/fetch`. Credentials can come from environment variables, a secret file, or the config file. The API can save them to a private file when the administrator enables it.
 - Info icons in the web UI explain tabs, sections, fields, options, and actions, including which actions change or overwrite files.
 - Open-core and brand notice in the README ([#16](https://github.com/CraZyP-industries/resfork/pull/16)).
 

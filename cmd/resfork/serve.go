@@ -41,6 +41,8 @@ func cmdServe(name string, args []string, stdout, stderr io.Writer) error {
 	mdnsFlag := fs.Bool("mdns", true, "advertise service on LAN via Bonjour/mDNS (_resfork._tcp.local.)")
 	noMDNS := fs.Bool("no-mdns", false, "disable Bonjour/mDNS LAN advertisement")
 	mdnsName := fs.String("mdns-name", "", "Bonjour/mDNS service instance name (default ResFork)")
+	archiveFile := fs.String("archive-credentials-file", "", "JSON file with your Internet Archive access and secret keys")
+	archiveStore := fs.String("archive-credentials-store", "", "writable file outside the share where the API may save Internet Archive credentials")
 	allowPrivateFetch := fs.Bool("allow-private-fetch", false, "allow /api/fetch to download from loopback/private/link-local IP addresses")
 	if _, err := parseFlags(fs, args); err != nil {
 		return err
@@ -103,6 +105,15 @@ func cmdServe(name string, args []string, stdout, stderr io.Writer) error {
 	if set["mdns-name"] {
 		cfg.MDNSName = *mdnsName
 	}
+	if set["archive-credentials-file"] {
+		if *archiveFile == "" {
+			return errors.New("--archive-credentials-file needs a path")
+		}
+		cfg.ArchiveAuth.FlagFile = *archiveFile
+	}
+	if set["archive-credentials-store"] {
+		cfg.ArchiveAuth.Store = *archiveStore
+	}
 	if set["allow-private-fetch"] {
 		cfg.AllowPrivateFetch = *allowPrivateFetch
 	}
@@ -151,11 +162,19 @@ func cmdServe(name string, args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
+	if cfg.ArchiveAuth.inline() != (archiveSecretData{}) {
+		srv.archiveConfigPath = path
+	}
+	if _, _, err := srv.loadArchiveCredentials(); err != nil {
+		return err
+	}
 	return srv.run(ctx)
 }
 
 type daemon struct {
 	cfg     serverConfig
+	archiveMu         sync.Mutex
+	archiveConfigPath string
 	logger  *slog.Logger
 	events  *eventLog
 	watcher *watcher

@@ -26,6 +26,7 @@ type serverConfig struct {
 	MDNS           bool   // advertise _resfork._tcp.local. via mDNS/Bonjour
 	MDNSName          string // mDNS instance name (default "ResFork")
 	AllowPrivateFetch bool   // allow POST /api/fetch to reach loopback/private/link-local IPs
+	ArchiveAuth       archiveAuthConfig
 }
 
 func defaultServerConfig() serverConfig {
@@ -157,6 +158,18 @@ func setConfigValue(cfg *serverConfig, key, val string) error {
 		cfg.MDNS = b
 	case "mdns_name":
 		cfg.MDNSName = val
+	case "archive_access_key":
+		cfg.ArchiveAuth.AccessKey = val
+	case "archive_secret_key":
+		cfg.ArchiveAuth.SecretKey = val
+	case "archive_logged_in_user":
+		cfg.ArchiveAuth.CookieUser = val
+	case "archive_logged_in_sig":
+		cfg.ArchiveAuth.CookieSig = val
+	case "archive_credentials_file":
+		cfg.ArchiveAuth.File = val
+	case "archive_credentials_store":
+		cfg.ArchiveAuth.Store = val
 	case "allow_private_fetch":
 		b, err := parseBool(val)
 		if err != nil {

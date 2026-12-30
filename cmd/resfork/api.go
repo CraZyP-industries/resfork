@@ -129,6 +129,9 @@ func (d *daemon) routes() http.Handler {
 	mux.HandleFunc("POST /api/hfs/bluescsi", d.handleHFSBlueSCSI)
 	mux.HandleFunc("POST /api/upload", d.handleUpload)
 	mux.HandleFunc("POST /api/fetch", d.handleFetch)
+	mux.HandleFunc("GET /api/archive-credentials", d.handleGetArchiveCredentials)
+	mux.HandleFunc("PUT /api/archive-credentials", d.handlePutArchiveCredentials)
+	mux.HandleFunc("DELETE /api/archive-credentials", d.handleDeleteArchiveCredentials)
 	return securityHeaders(d.authMiddleware(d.readOnlyMiddleware(mux)))
 }
 
