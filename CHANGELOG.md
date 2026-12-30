@@ -10,6 +10,7 @@ The RetroNAS installer module lives in Paul Doyle's own RetroNAS fork. It is sti
 
 ### Added
 
+- Info icons in the web UI explain tabs, sections, fields, options, and actions, including which actions change or overwrite files.
 - Open-core and brand notice in the README ([#16](https://github.com/CraZyP-industries/resfork/pull/16)).
 
 ### Changed

@@ -43,3 +43,7 @@ python3 scripts/gen_rules_docs.py
 pip install -r requirements-docs.txt
 mkdocs build --strict
 ```
+
+## Where can I read what a web UI option does?
+
+Select the small **i** icon next to it. On a phone, tap the icon; with a keyboard, focus it and press Enter or Space. Tap or click outside the description, or press Escape, to close it.
