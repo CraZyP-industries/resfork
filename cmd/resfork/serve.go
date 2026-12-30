@@ -44,6 +44,8 @@ func cmdServe(name string, args []string, stdout, stderr io.Writer) error {
 	archiveFile := fs.String("archive-credentials-file", "", "JSON file with your Internet Archive access and secret keys")
 	archiveStore := fs.String("archive-credentials-store", "", "writable file outside the share where the API may save Internet Archive credentials")
 	allowPrivateFetch := fs.Bool("allow-private-fetch", false, "allow /api/fetch to download from loopback/private/link-local IP addresses")
+	iaSearch := fs.Bool("archive-internet-archive-enabled", false, "turn on Internet Archive search, file listing and downloads (off by default)")
+	archiveCache := fs.String("archive-cache-dir", "", "directory outside the share for the archive connector cache (default: user cache directory)")
 	if _, err := parseFlags(fs, args); err != nil {
 		return err
 	}
@@ -117,6 +119,12 @@ func cmdServe(name string, args []string, stdout, stderr io.Writer) error {
 	if set["allow-private-fetch"] {
 		cfg.AllowPrivateFetch = *allowPrivateFetch
 	}
+	if set["archive-internet-archive-enabled"] {
+		cfg.ArchiveInternetArchiveEnabled = *iaSearch
+	}
+	if set["archive-cache-dir"] {
+		cfg.ArchiveCacheDir = *archiveCache
+	}
 	archiveUnarDefault = cfg.Unar
 	if err := validateServerConfig(&cfg); err != nil {
 		return err
@@ -175,6 +183,8 @@ type daemon struct {
 	cfg     serverConfig
 	archiveMu         sync.Mutex
 	archiveConfigPath string
+	connectorMu       sync.Mutex
+	connectors        *archiveRuntime
 	logger  *slog.Logger
 	events  *eventLog
 	watcher *watcher

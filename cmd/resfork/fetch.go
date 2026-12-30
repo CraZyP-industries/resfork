@@ -199,6 +199,28 @@ type fetchOptions struct {
 	AllowPrivate bool
 	Force        bool
 	ArchiveAuth  *archiveCredentials
+
+	// UserAgent overrides the default "ResFork/<version>" request header.
+	UserAgent string
+	// CheckRedirect, when set, is called for every redirect target.
+	CheckRedirect func(*url.URL) error
+	// CheckResponse, when set, is called with the successful response and the
+	// temporary file holding the complete download, before it is moved into
+	// place. An error discards the download.
+	CheckResponse func(resp *http.Response, tmpPath string) error
+	// StatusError, when set, turns a non-success HTTP status into an error.
+	// It is not called for Internet Archive login failures.
+	StatusError func(resp *http.Response) error
+}
+
+// fetchHTTPError is a non-success HTTP status from a remote server.
+type fetchHTTPError struct {
+	Status     int
+	RetryAfter string
+}
+
+func (e *fetchHTTPError) Error() string {
+	return fmt.Sprintf("remote server returned HTTP %d %s", e.Status, http.StatusText(e.Status))
 }
 
 type fetchResult struct {
@@ -270,13 +292,20 @@ func downloadURL(ctx context.Context, opts fetchOptions) (result fetchResult, re
 		if len(via) > 0 && isArchiveLogin(req.URL) && (isArchiveHost(parsed) || isArchiveHost(via[len(via)-1].URL)) {
 			return archiveDeniedError(0, authTransport != nil && authTransport.sent, opts.ArchiveAuth, parsed)
 		}
+		if opts.CheckRedirect != nil {
+			return opts.CheckRedirect(req.URL)
+		}
 		return nil
 	}
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, parsed.String(), nil)
 	if err != nil {
 		return fetchResult{}, err
 	}
-	req.Header.Set("User-Agent", "ResFork/"+version)
+	if opts.UserAgent != "" {
+		req.Header.Set("User-Agent", opts.UserAgent)
+	} else {
+		req.Header.Set("User-Agent", "ResFork/"+version)
+	}
 
 	resp, err := client.Do(req)
 	if err != nil {
@@ -292,7 +321,10 @@ func downloadURL(ctx context.Context, opts fetchOptions) (result fetchResult, re
 		if (resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden) && isArchiveHost(final) {
 			return fetchResult{}, archiveDeniedError(resp.StatusCode, authTransport != nil && authTransport.active, opts.ArchiveAuth, parsed)
 		}
-		return fetchResult{}, fmt.Errorf("remote server returned HTTP %d %s", resp.StatusCode, http.StatusText(resp.StatusCode))
+		if opts.StatusError != nil {
+			return fetchResult{}, opts.StatusError(resp)
+		}
+		return fetchResult{}, &fetchHTTPError{Status: resp.StatusCode, RetryAfter: resp.Header.Get("Retry-After")}
 	}
 	if resp.ContentLength > maxBytes {
 		return fetchResult{}, fmt.Errorf("%w (%d bytes > limit %d bytes)", errFetchTooLarge, resp.ContentLength, maxBytes)
@@ -358,6 +390,12 @@ func downloadURL(ctx context.Context, opts fetchOptions) (result fetchResult, re
 		return fetchResult{}, err
 	}
 	_ = os.Chmod(tmpPath, 0o644)
+
+	if opts.CheckResponse != nil {
+		if err := opts.CheckResponse(resp, tmpPath); err != nil {
+			return fetchResult{}, err
+		}
+	}
 
 	if err := moveAtomicFile(tmpPath, destPath); err != nil {
 		return fetchResult{}, err

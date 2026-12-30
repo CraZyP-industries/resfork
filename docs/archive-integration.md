@@ -1,7 +1,7 @@
 # Archive integration
 
 !!! note "Archive search is planned"
-    Built-in archive search is **planned**. The Internet Archive account credentials described below are unreleased and weren't part of ResFork v0.5.0.
+    Internet Archive search is available but off by default. See [Internet Archive search](#internet-archive-search). The Internet Archive features described here are unreleased and weren't part of ResFork v0.5.0.
 
 ## Available today: direct URL fetch
 
@@ -34,6 +34,24 @@ You can configure your own Internet Archive S3-style access key and secret key f
 - Your account's permissions on Internet Archive still determine which files you can download.
 
 The [Internet Archive credentials guide](https://archive.org/developers/tutorial-get-ia-credentials.html) says that downloading access-restricted content requires logged-in cookies. ResFork supports optional cookies from your own account alongside the S3 keys, with the same host and redirect rules.
+
+## Internet Archive search
+
+ResFork can search Internet Archive, list the files in one item, and download one file. This is **off by default**. An administrator turns it on with `archive_internet_archive_enabled: true` or `--archive-internet-archive-enabled` on the server. For the command line, use `--config` with that setting, or `--enable-internet-archive` for one command. While it's off, ResFork sends no request to Internet Archive for these features and returns an error saying it's turned off.
+
+Use [`resfork archive`](cli.md#archive) or the [`/api/archive/` routes](api.md#get-apiarchiveconnectors). The web UI and mobile apps don't have these features yet.
+
+- **Only when you ask.** A search, listing, or download happens only when a user starts it. ResFork doesn't crawl, index, or check Internet Archive in the background.
+- **Public APIs.** Search uses [Advanced Search](https://archive.org/advancedsearch.php) with JSON output. Listings use the [metadata API](https://archive.org/developers/md-read.html). Downloads use `https://archive.org/download/`.
+- **Software by default.** Search looks only at software items. Use `--all-media` or `all_media=true` to search everything. Your search text is matched as a phrase.
+- **One page at a time.** Each search asks for one page, 25 results by default and up to 100. The next page is loaded only when asked for.
+- **Links back.** Every result, listing, and download includes the item page link, `https://archive.org/details/<identifier>`.
+- **Derived files.** Derived copies and metadata files are hidden in listings unless you ask to show them.
+- **Access.** Dark items, items marked as not downloadable, and access-restricted items are shown with a plain note. Dark and not-downloadable files can't be downloaded. Restricted files need your own [Internet Archive credentials](configuration.md#internet-archive-credentials), which may also need the login cookies.
+- **Safe downloads.** Downloads use the same protections as direct URL fetch: blocked private addresses, size limits, and no overwrite unless you choose it. Redirects must stay on HTTPS `archive.org` hosts. Your credentials follow the same host rules as before. If Internet Archive lists an MD5 or SHA-1 checksum, ResFork checks it before saving. A web page returned instead of a file is discarded.
+- **Polite requests.** Requests identify ResFork as `ResFork/<version> (+https://crazyp-industries.github.io/resfork/archive-integration/)`, and are spaced at least one second apart.
+- **Caching.** Search results are cached for 30 minutes and item listings for 6 hours, unless Internet Archive sends a shorter `max-age` or `no-store`. Cached entries are kept separately for anonymous use and for configured credentials, outside the share.
+- **Slowing down.** If Internet Archive answers 429 or 503, ResFork pauses requests to it for the time in `Retry-After`. Without that header, it waits about a minute, then longer after each repeat, up to an hour. The pause is saved, so it survives a restart. ResFork doesn't retry a download by itself.
 
 ## Planned archive integration
 

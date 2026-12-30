@@ -10,6 +10,7 @@ The RetroNAS installer module lives in Paul Doyle's own RetroNAS fork. It is sti
 
 ### Added
 
+- Internet Archive search, item file listing, and single-file download in the `resfork archive` command and the `/api/archive/` routes. This is off by default and must be turned on by an administrator. Searches run only when a user starts one. Results link back to each item page, and downloads check the checksums Internet Archive lists.
 - Download files from Internet Archive with your own access and secret keys, and optional login cookies, in `resfork fetch` and `POST /api/fetch`. Credentials can come from environment variables, a secret file, or the config file. The API can save them to a private file when the administrator enables it.
 - Open-core and brand notice in the README ([#16](https://github.com/CraZyP-industries/resfork/pull/16)).
 

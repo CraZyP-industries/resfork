@@ -63,6 +63,10 @@ All other POST, PUT, and DELETE requests to `/api/` return 403.
 | GET | [`/api/archive-credentials`](#get-put-delete-apiarchive-credentials) | Show whether Internet Archive credentials are configured |
 | PUT | [`/api/archive-credentials`](#get-put-delete-apiarchive-credentials) | Save Internet Archive credentials |
 | DELETE | [`/api/archive-credentials`](#get-put-delete-apiarchive-credentials) | Delete saved Internet Archive credentials |
+| GET | [`/api/archive/connectors`](#get-apiarchiveconnectors) | List archive connectors and whether each is on |
+| GET | [`/api/archive/internet-archive/search`](#get-apiarchiveinternet-archivesearch) | Search Internet Archive |
+| GET | [`/api/archive/internet-archive/item`](#get-apiarchiveinternet-archiveitem) | List one Internet Archive item's files |
+| POST | [`/api/archive/internet-archive/download`](#post-apiarchiveinternet-archivedownload) | Download one file from an Internet Archive item |
 
 ## Server and browsing
 
@@ -229,6 +233,48 @@ Optional `logged_in_user` and `logged_in_sig` fields add Internet Archive login 
 Saving and deleting require the administrator to set `--archive-credentials-store` to a file outside the root and watch directories. ResFork writes that file atomically with `0600` permissions. If credentials come from a flag, environment variable, or config file, `PUT` and `DELETE` return 409.
 
 These routes use the server's normal authentication. Read-only mode allows `GET` and blocks `PUT` and `DELETE`. Changes don't accept query parameters or cross-origin browser requests. Use HTTPS through a reverse proxy when sending keys to a remote server.
+
+### GET /api/archive/connectors
+
+Lists the archive connectors and whether each is turned on. It sends no request to any archive site.
+
+```json
+{"ok":true,"connectors":[{"id":"internet-archive","name":"Internet Archive","site_url":"https://archive.org/","enabled":false}]}
+```
+
+### GET /api/archive/internet-archive/search
+
+Searches Internet Archive once, because a user asked. Parameters: `q` (required), `page` (default 1), `rows` (default 25, max 100), `all_media` (default false, which limits results to software), and `anonymous`.
+
+Returns `results`, each with `identifier`, `title`, `creator`, `year`, `mediatype`, `downloads`, and `item_url`, plus `total`, `search_url`, and `cached`.
+
+### GET /api/archive/internet-archive/item
+
+Lists one item's files. Parameters: `id` (required), `show_derived` (default false), and `anonymous`.
+
+Returns the item title, `item_url`, `access` (`open`, `restricted`, `dark`, `nodownload`, or `collection`), a plain `note` when access isn't open, and `files` with `name`, `size`, `format`, `md5`, `sha1`, `available`, `status`, and `download_url`. Derived and metadata files are hidden unless `show_derived` is true, and `hidden_files` counts them.
+
+### POST /api/archive/internet-archive/download
+
+Downloads one file from an item into the share.
+
+```json
+{"id":"mac_Paint_2","file":"Paint_2.dsk","dir":"incoming","unpack":true,"auto_fix":true}
+```
+
+`id` and `file` are required. `dir`, `filename`, `unpack`, `auto_fix` (or `fix`), `force`, `backend`, and `anonymous` work as they do for [`POST /api/fetch`](#post-apifetch).
+
+The file must be listed in the item. If Internet Archive lists an MD5 or SHA-1 checksum, ResFork checks it before saving and discards a file that doesn't match. A web page returned instead of the file is also discarded. An existing destination returns 409 unless `force` is true. The result includes `item_url`, the checksums, and `checksum_verified`.
+
+### Archive connector errors
+
+- Turned off: 403, with a message saying an administrator can turn it on.
+- Bad input: 400.
+- Unknown item or file: 404.
+- Dark, not downloadable, or restricted without credentials: 403.
+- Internet Archive asked clients to slow down (HTTP 429 or 503): 503, with the time ResFork will try again.
+- Read-only mode allows the GET routes and blocks the download.
+- The download rejects cross-origin browser requests, like the credential routes.
 
 ## Disk images
 

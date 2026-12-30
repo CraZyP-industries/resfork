@@ -35,6 +35,7 @@ Commands:
   audit     Scan a share for orphaned sidecars, missing codes, and corrupt metadata
   lookup    Search the built-in Classic Mac OS Type/Creator catalog
   fetch     Download a Classic Mac archive/image from a URL (with optional unpack & auto-fix)
+  archive   Search Internet Archive, list an item's files, or download one file
   hfs       List, extract, create, or BlueSCSI-prep Classic HFS disk images
   rsrc      Inspect Classic Mac OS resource forks and icons (rsrc ls)
   version   Print the version
@@ -76,6 +77,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cmdLookup(args[1:], stdout, stderr)
 	case "fetch":
 		err = cmdFetch(args[1:], stdout, stderr)
+	case "archive":
+		err = cmdArchive(args[1:], stdout, stderr)
 	case "hfs":
 		err = cmdHFS(args[1:], stdout, stderr)
 	case "rsrc":
