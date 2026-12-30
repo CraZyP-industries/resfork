@@ -19,6 +19,9 @@ type File struct {
 	Comment      string
 	Format       string // "macbinary", "binhex", "applesingle"
 	Version      string // e.g. "MacBinary II"
+	// ProDOS is AppleDouble/AppleSingle entry 11, when present.
+	ProDOS    []byte
+	HasProDOS bool
 }
 
 // Errors shared by codecs.

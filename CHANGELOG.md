@@ -10,11 +10,19 @@ The RetroNAS installer module lives in Paul Doyle's own RetroNAS fork. It is sti
 
 ### Added
 
+- Apple II ProDOS metadata support: `resfork prodos show`, `resfork prodos set`, and `resfork prodos repair`. ResFork stores the ProDOS file type, aux type, and access word as AppleDouble entry 11 in sidecars and AppleSingle files, or in the separate `user.resfork.ProDOSInfo` attribute on extended-attribute shares, and writes matching `pdos` Finder info for Apple II clients.
+- `audit` reports ProDOS mismatches: a record without `pdos` Finder info, `pdos` Finder info without a record, conflicting values, Mac Finder info beside a ProDOS record, and records with a bad length.
 - Open-core and brand notice in the README ([#16](https://github.com/CraZyP-industries/resfork/pull/16)).
 
 ### Changed
 
+- `migrate` carries ProDOS records between sidecars and extended attributes. With `--cleanup`, it keeps the source sidecar if the destination record does not match.
+- `fix-tc`, the watch daemon, fetch auto-fix, and `/api/fix-tc` skip Apple II files.
 - Updated the mobile companion app plan in [docs/MOBILE_APPS.md](docs/MOBILE_APPS.md) ([#16](https://github.com/CraZyP-industries/resfork/pull/16)).
+
+### Fixed
+
+- New Netatalk metadata attributes written by ResFork used private entry IDs that Netatalk 4.2.3 rejects. Netatalk deleted them when a client opened the file. New attributes now use Netatalk's own layout, and updating an older attribute rebuilds it.
 
 ## [0.5.0] - 2026-12-28
 

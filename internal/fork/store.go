@@ -43,6 +43,13 @@ type Meta struct {
 	Comment      string
 	Dates        Dates
 	HasDates     bool
+	// ProDOS holds AppleDouble entry 11 when the file has one.
+	ProDOS    ProDOSInfo
+	HasProDOS bool
+	// ProDOSRaw keeps the stored bytes when the record has a bad length.
+	ProDOSRaw     []byte
+	ProDOSInvalid bool
+	ProDOSSource  string
 }
 
 // Object is everything ResFork knows about one path.
@@ -132,6 +139,23 @@ func metaFromAD(ad *AppleDouble) Meta {
 	if d, ok := ad.Dates(); ok {
 		m.Dates = d
 		m.HasDates = true
+	}
+	if d, ok := ad.Get(IDProDOSInfo); ok {
+		m.ProDOSRaw = d
+		m.ProDOSSource = "sidecar"
+		if p, err := DecodeProDOSInfo(d); err == nil {
+			// Netatalk reserves an all-zero entry 11 in its v2 sidecars.
+			// Treat that placeholder as "no record".
+			if p != (ProDOSInfo{}) {
+				m.ProDOS = p
+				m.HasProDOS = true
+			} else {
+				m.ProDOSRaw = nil
+				m.ProDOSSource = ""
+			}
+		} else {
+			m.ProDOSInvalid = true
+		}
 	}
 	return m
 }
@@ -257,6 +281,11 @@ func WriteSidecar(path, style string, m Meta) error {
 			ad.Set(IDResourceFork, m.ResourceFork)
 		}
 	}
+	if m.HasProDOS {
+		ad.Set(IDProDOSInfo, m.ProDOS.Encode())
+	} else if m.ProDOSInvalid && len(m.ProDOSRaw) > 0 {
+		ad.Set(IDProDOSInfo, append([]byte(nil), m.ProDOSRaw...))
+	}
 	if style == StyleAppleDouble {
 		if err := os.MkdirAll(filepath.Dir(sp), 0o755); err != nil {
 			return err
@@ -315,6 +344,7 @@ func Load(path string) (*Object, error) {
 	if found {
 		obj.Meta = xm
 		obj.Backend = BackendXattr
+		attachProDOS(obj)
 		return obj, nil
 	}
 	if sp, style, ok := FindSidecar(path); ok {
@@ -327,7 +357,27 @@ func Load(path string) (*Object, error) {
 		obj.SidecarPath = sp
 		obj.SidecarStyle = style
 	}
+	attachProDOS(obj)
 	return obj, nil
+}
+
+// attachProDOS fills the ProDOS record from the separate xattr or a sidecar
+// when the metadata already read did not include it.
+func attachProDOS(obj *Object) {
+	if obj.Meta.HasProDOS || obj.Meta.ProDOSInvalid {
+		return
+	}
+	rec, err := ReadProDOSRecord(obj.Path)
+	if err != nil {
+		return
+	}
+	if rec.Found || rec.Invalid {
+		obj.Meta.ProDOS = rec.Info
+		obj.Meta.HasProDOS = rec.Found
+		obj.Meta.ProDOSInvalid = rec.Invalid
+		obj.Meta.ProDOSRaw = rec.Raw
+		obj.Meta.ProDOSSource = rec.Source
+	}
 }
 
 // LoadData reads the data fork too.
@@ -374,8 +424,21 @@ func ChooseBackend(path, want string) (backend, style string, err error) {
 
 // StoreMeta writes metadata for path using the chosen backend.
 func StoreMeta(path, backend, style string, m Meta) error {
+	var err error
 	if backend == BackendXattr {
-		return WriteXattrMeta(path, m)
+		err = WriteXattrMeta(path, m)
+	} else {
+		err = WriteSidecar(path, style, m)
 	}
-	return WriteSidecar(path, style, m)
+	if err != nil {
+		return err
+	}
+	if m.HasProDOS {
+		return WriteProDOSRecord(path, backend, style, m.ProDOS.Encode())
+	}
+	if m.ProDOSInvalid && len(m.ProDOSRaw) > 0 {
+		// Keep a record with an unexpected length exactly as stored.
+		return WriteProDOSRecord(path, backend, style, m.ProDOSRaw)
+	}
+	return nil
 }

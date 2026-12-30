@@ -55,6 +55,10 @@ func fromAppleContainer(b []byte, magic uint32, format string) (*File, error) {
 		f.Creator = fi.Creator()
 		f.Flags = fi.Flags()
 	}
+	if d, ok := ad.Get(fork.IDProDOSInfo); ok {
+		f.ProDOS = append([]byte(nil), d...)
+		f.HasProDOS = true
+	}
 	if dt, ok := ad.Dates(); ok {
 		f.Created = uint32(dt.Create)
 		f.Modified = uint32(dt.Modify)
@@ -91,5 +95,8 @@ func EncodeAppleSingle(f *File) []byte {
 	ad.Set(fork.IDFinderInfo, append([]byte(nil), fi.Raw[:]...))
 	ad.Set(fork.IDDataFork, append([]byte(nil), f.DataFork...))
 	ad.Set(fork.IDResourceFork, append([]byte(nil), f.ResourceFork...))
+	if f.HasProDOS {
+		ad.Set(fork.IDProDOSInfo, append([]byte(nil), f.ProDOS...))
+	}
 	return ad.Encode()
 }

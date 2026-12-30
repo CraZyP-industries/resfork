@@ -623,6 +623,11 @@ func (d *daemon) handleFixTC(w http.ResponseWriter, r *http.Request) {
 			errs = append(errs, fp+": "+err.Error())
 			return nil
 		}
+		if fork.IsAppleIIFile(fp) {
+			items = append(items, fixItem{Path: d.relPath(fp), Action: "skipped", Reason: "Apple II file",
+				OldType: code(obj.Meta.FinderInfo.Type()), OldCreator: code(obj.Meta.FinderInfo.Creator())})
+			return nil
+		}
 		fi := obj.Meta.FinderInfo
 		curT, curC := fi.Type(), fi.Creator()
 		missing := !obj.Meta.HasFinder || fork.IsBlank(curT) || fork.IsBlank(curC)

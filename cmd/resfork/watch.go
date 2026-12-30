@@ -464,6 +464,9 @@ func (w *watcher) fixTC(path string) {
 	if isSidecarPath(path) || strings.HasPrefix(base, ".") {
 		return
 	}
+	if fork.IsAppleIIFile(path) {
+		return
+	}
 	obj, err := fork.Load(path)
 	if err != nil || obj.IsDir {
 		return
