@@ -5,11 +5,11 @@
 Pull and run the published image for Linux amd64 or arm64:
 
 ```sh
-docker pull ghcr.io/crazyp-industries/resfork:0.5.0
+docker pull ghcr.io/crazyp-industries/resfork:0.6.0
 mkdir -p /srv/mac/incoming
 docker run -d --name resfork -p 8480:8480 \
   -v /srv/mac:/data \
-  ghcr.io/crazyp-industries/resfork:0.5.0
+  ghcr.io/crazyp-industries/resfork:0.6.0
 ```
 
 Open `http://<host>:8480/`. The image includes `unar`.
@@ -26,7 +26,7 @@ This watches the whole mounted share and automatically unpacks supported contain
 docker run -d --name resfork -p 8480:8480 \
   -v /srv/mac:/data \
   -e RESFORK_AUTH_TOKEN \
-  ghcr.io/crazyp-industries/resfork:0.5.0 \
+  ghcr.io/crazyp-industries/resfork:0.6.0 \
   serve --listen 0.0.0.0:8480 --root /data --watch /data/incoming --backend xattr
 ```
 
@@ -35,26 +35,26 @@ In this second example, set `RESFORK_AUTH_TOKEN` in your shell first, or remove 
 Run a single CLI command:
 
 ```sh
-docker run --rm -v /srv/mac:/data:ro ghcr.io/crazyp-industries/resfork:0.5.0 audit -r /data
+docker run --rm -v /srv/mac:/data:ro ghcr.io/crazyp-industries/resfork:0.6.0 audit -r /data
 ```
 
 Build your own image with an explicit version:
 
 ```sh
-docker build --build-arg VERSION=0.5.0 -t resfork .
+docker build --build-arg VERSION=0.6.0 -t resfork .
 ```
 
-Without `--build-arg VERSION=...`, a local Docker build reports `0.2.0`.
+Without `--build-arg VERSION=...`, a Docker build reports `dev`.
 
 ## Binary
 
-Download a static Linux build from the [v0.5.0 release](https://github.com/CraZyP-industries/resfork/releases/tag/v0.5.0). Use `arm64` in place of `amd64` for an ARM server.
+Download a static Linux build from the [v0.6.0 release](https://github.com/CraZyP-industries/resfork/releases/tag/v0.6.0). Use `arm64` in place of `amd64` for an ARM server.
 
 ```sh
-curl -LO https://github.com/CraZyP-industries/resfork/releases/download/v0.5.0/resfork_0.5.0_linux_amd64.tar.gz
-curl -LO https://github.com/CraZyP-industries/resfork/releases/download/v0.5.0/checksums.txt
+curl -LO https://github.com/CraZyP-industries/resfork/releases/download/v0.6.0/resfork_0.6.0_linux_amd64.tar.gz
+curl -LO https://github.com/CraZyP-industries/resfork/releases/download/v0.6.0/checksums.txt
 sha256sum --check --ignore-missing checksums.txt
-tar -xzf resfork_0.5.0_linux_amd64.tar.gz
+tar -xzf resfork_0.6.0_linux_amd64.tar.gz
 sudo install -m 755 resfork /usr/local/bin/resfork
 resfork version
 ```
@@ -78,12 +78,12 @@ The project requires Go 1.27.3 or later, as declared in `go.mod`.
 ```sh
 git clone https://github.com/CraZyP-industries/resfork.git
 cd resfork
-git checkout v0.5.0
-CGO_ENABLED=0 go build -ldflags "-X main.version=0.5.0" -o resfork ./cmd/resfork
+git checkout v0.6.0
+CGO_ENABLED=0 go build -ldflags "-X main.version=0.6.0" -o resfork ./cmd/resfork
 ./resfork version
 ```
 
-Always pass `-X main.version=...` with the version you are building. A plain `go build` reports the fallback value `0.1.0-mvp`.
+Always pass `-X main.version=...` with the version you are building. A plain `go build` reports the fallback value `dev`.
 
 ## RetroNAS
 

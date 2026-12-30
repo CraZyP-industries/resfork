@@ -48,7 +48,7 @@ ResFork blocks these addresses by default. If you trust the source, start the se
 
 ## The version looks old
 
-Builds without an explicit version report a fallback value: `0.1.0-mvp` for `go build`, and `0.2.0` for Docker. See [Install](install.md) for builds with an explicit version. Published releases report the correct version.
+Builds without an explicit version report the fallback value `dev`, for both `go build` and Docker, including the Docker `main` image. See [Install](install.md) for builds with an explicit version. Published releases report the correct version.
 
 ## A disk image won't open
 

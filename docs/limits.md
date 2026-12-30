@@ -18,7 +18,7 @@
 | MacBinary and BinHex names | Names are cut to 63 bytes when packing. |
 | Operating systems | Netatalk xattrs are supported on Linux only. Published release builds are for Linux amd64 and arm64. |
 
-## Known behavior in v0.5.0
+## Known behavior in v0.6.0
 
 - Uploading a file always replaces an existing file with the same name.
 - HFS extraction, HFS creation, and BlueSCSI preparation replace existing output files.

@@ -26,7 +26,7 @@ No, except for downloads you start with `resfork fetch`. The Type/Creator rules 
 
 ## Can ResFork search archive sites?
 
-Not in v0.5.0. It can download from a direct URL. Archive search is [planned](archive-integration.md).
+Not in v0.6.0. It can download from a direct URL. Archive search is [planned](archive-integration.md).
 
 ## Does the server need root?
 
