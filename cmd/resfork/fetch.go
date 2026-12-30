@@ -394,6 +394,9 @@ func repairDownloadedFile(path, backend string, det *typecreator.Detector) (bool
 	if err != nil || !st.Mode().IsRegular() {
 		return false, err
 	}
+	if fork.IsAppleIIFile(path) {
+		return false, nil
+	}
 	obj, err := fork.Load(path)
 	if err != nil {
 		return false, err

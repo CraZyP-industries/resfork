@@ -70,6 +70,7 @@ nav:
       - HFS disk images: hfs.md
       - BlueSCSI and ZuluSCSI: bluescsi.md
       - Netatalk and Samba: netatalk-samba.md
+      - Apple II ProDOS metadata: prodos.md
       - Archive integration: archive-integration.md
   - Help:
       - Troubleshooting: troubleshooting.md
