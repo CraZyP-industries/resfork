@@ -105,6 +105,50 @@ button.info-close { display:inline-flex; align-items:center; justify-content:cen
   .info-pair > label input:not([type=checkbox]) { flex-grow:1; }
 }
 #inspector > table td, #inspector > table th { overflow-wrap:anywhere; }
+
+#tab-archive [hidden] { display:none !important; }
+#tab-archive { overflow-wrap:anywhere; }
+#tab-archive h3 { font-size:15px; margin:14px 0 8px; }
+#tab-archive a { color:var(--accent2); }
+#tab-archive .ia-field { display:flex; flex-direction:column; gap:4px; width:100%; margin:0; }
+#tab-archive input[type=text], #tab-archive input[type=search] { font:inherit; padding:7px 8px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); width:100%; min-width:0; }
+#tab-archive .info-pair.ia-grow { display:flex; flex:1 1 16em; min-width:0; }
+#tab-archive .ia-grow > label { flex:1 1 auto; width:100%; }
+#tab-archive .ia-list { list-style:none; padding:0; margin:0; }
+#tab-archive .ia-entry { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px 16px; padding:10px 0; border-bottom:1px solid var(--line); }
+#tab-archive .ia-entry:last-child { border-bottom:0; }
+#tab-archive .ia-entry-text { flex:1 1 20em; min-width:0; }
+#tab-archive .ia-title { font-weight:600; }
+#tab-archive .ia-meta { color:var(--muted); font-size:13px; margin-top:3px; display:flex; flex-wrap:wrap; gap:3px 12px; align-items:center; }
+#tab-archive .ia-note { padding:8px 10px; border:1px solid var(--line); border-radius:8px; margin:10px 0; background:var(--bg); }
+#tab-archive .ia-note.err { color:var(--err); background:rgba(178,58,58,.12); }
+#tab-archive .ia-note.ok { color:var(--ok); background:rgba(46,125,79,.12); }
+#tab-archive .ia-download, #tab-archive .ia-picker { border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin:12px 0; }
+#tab-archive .ia-download h3 { margin-top:0; }
+#tab-archive .ia-picker .ia-list { max-height:240px; overflow:auto; }
+#tab-archive .ia-picker .ia-entry { padding:3px 0; }
+#tab-archive .ia-danger { color:var(--err); border-color:var(--err); }
+#tab-archive progress { width:100%; height:14px; accent-color:var(--accent); }
+#tab-archive code { white-space:normal; overflow-wrap:anywhere; }
+#tab-archive dl { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:3px 12px; margin:10px 0; }
+#tab-archive dt { color:var(--muted); }
+#tab-archive dd { margin:0; }
+@media (max-width:860px) {
+  #tab-archive .ia-grow { flex-basis:100%; }
+  #tab-archive .ia-grow > label { max-width:calc(100% - 42px); }
+  #tab-archive .ia-entry-text { flex-basis:100%; }
+  #tab-archive dl { grid-template-columns:minmax(5.5em,auto) minmax(0,1fr); gap:3px 10px; }
+  #tab-archive dd { margin-bottom:0; }
+  #tab-archive button:not(.info-btn):not(.info-close) { min-height:40px; max-width:100%; }
+  #tab-archive input[type=text], #tab-archive input[type=search], #tab-archive select { font-size:16px; }
+}
+
+#tab-archive .info-pair > label.ia-field { display:flex; flex-direction:column; align-items:stretch; }
+#tab-archive .info-pair > label.ia-field input { width:100%; flex:0 0 auto; }
+#tab-archive .ia-field { text-align:left; }
+@media (max-width:860px), (pointer:coarse) {
+ #tab-archive .info-pair-grow > label.ia-field { flex:1 1 auto; }
+}
 </style>
 </head>
 <body>
@@ -117,6 +161,7 @@ button.info-close { display:inline-flex; align-items:center; justify-content:cen
     <button data-tab="migrate">Migrate</button>
     <button data-tab="lookup">Lookup</button>
     <button data-tab="hfs">HFS Images</button>
+    <button data-tab="archive">archive.org</button>
     <button data-tab="rules">Rules</button>
     <button id="authOut" type="button" hidden>Sign out</button>
   </nav>
@@ -291,6 +336,109 @@ button.info-close { display:inline-flex; align-items:center; justify-content:cen
       <div id="bsOutBox"></div>
     </div>
   </section>
+  <section id="tab-archive" hidden>
+    <div class="card">
+      <h2 id="iaHeading">Search archive.org</h2>
+      <div id="iaStateMsg" class="ia-note" role="status" hidden></div>
+      <div id="iaEnabled" hidden>
+        <div class="row"><span id="iaAccount"></span><button type="button" class="mini" id="iaRefresh">Refresh account</button></div>
+        <div id="iaReadOnly" class="ia-note" hidden>This server is in read-only mode. You can search and view files, but you can't download them to the share.</div>
+        <form id="iaSearchForm" autocomplete="off">
+          <div class="row">
+            <label class="ia-field ia-search-field" for="iaQuery">Search text <input type="search" id="iaQuery" name="q" placeholder="For example, MacPaint" maxlength="300" required></label>
+          </div>
+          <div class="row">
+            <label for="iaScope">Search in <select id="iaScope"><option value="software">Software</option><option value="all">All media</option></select></label>
+            <button class="act" type="submit" id="iaSearchBtn">Search</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <div class="card" id="iaItemCard" hidden>
+      <div class="row"><button type="button" class="sec" id="iaBack">Back to results</button></div>
+      <h2 id="iaItemTitle" tabindex="-1">Item details</h2>
+      <div id="iaItemMsg" role="status"></div>
+      <div id="iaItemBody" hidden>
+        <div id="iaItemDetails"></div>
+        <div id="iaDownloadPanel" class="ia-download" hidden>
+          <h3>Download file</h3>
+          <div id="iaDownloadSource" class="mono"></div>
+          <form id="iaDownloadForm" autocomplete="off">
+            <div class="row">
+              <label class="ia-field" for="iaDir">Destination folder <input type="text" id="iaDir" placeholder="Share root"></label>
+              <button type="button" class="sec" id="iaChooseDir">Choose folder</button>
+            </div>
+            <div id="iaPicker" class="ia-picker" hidden>
+              <div class="row">
+                <span id="iaPickerPath" class="mono"></span>
+                <button type="button" class="mini" id="iaPickerUp">Up</button>
+                <button type="button" class="mini" id="iaPickerRoot">Share root</button>
+              </div>
+              <div id="iaPickerList"></div>
+              <div id="iaPickerMsg" role="status"></div>
+              <div class="row">
+                <button type="button" class="act" id="iaPickerUse">Use this folder</button>
+                <button type="button" class="sec" id="iaPickerClose">Close folder list</button>
+              </div>
+            </div>
+            <div class="row">
+              <label class="ia-field" for="iaName">Save as <input type="text" id="iaName"></label>
+            </div>
+            <div class="row">
+              <label><input type="checkbox" id="iaUnpack"> Auto-unpack</label>
+              <label><input type="checkbox" id="iaFix"> Auto-fix</label>
+              <label id="iaAnonymousLabel" hidden><input type="checkbox" id="iaAnonymous"> Download without my account</label>
+            </div>
+            <div class="row">
+              <button class="act" type="submit" id="iaDownloadBtn">Download to share</button>
+              <button class="sec" type="button" id="iaDownloadCancel">Cancel selection</button>
+            </div>
+          </form>
+          <div id="iaConflict" class="ia-note" role="alert" hidden>
+            <p id="iaConflictText"></p>
+            <div class="row">
+              <button type="button" class="sec" id="iaKeep">Keep existing file</button>
+              <button type="button" class="sec" id="iaRename">Use another name</button>
+              <button type="button" class="sec ia-danger" id="iaReplace">Replace existing file</button>
+            </div>
+          </div>
+          <div id="iaProgressBox" hidden>
+            <progress id="iaProgress" aria-label="Downloading from archive.org"></progress>
+          </div>
+          <div id="iaDownloadMsg" role="status"></div>
+          <div id="iaDownloadActions" class="row" hidden>
+            <button type="button" class="sec" id="iaOpenSaved">Open in Share Browser</button>
+          </div>
+        </div>
+
+        <h3>Files</h3>
+        <div class="row">
+          <label class="ia-field" for="iaFilter">Filter files <input type="search" id="iaFilter" placeholder="File name or format"></label>
+          <label><input type="checkbox" id="iaDerived"> Show derived and metadata files</label>
+        </div>
+        <div id="iaFiles"></div>
+        <div class="row" id="iaFilePaging" hidden>
+          <button type="button" class="sec" id="iaFilesPrev">Previous files</button>
+          <span id="iaFilesPage" class="muted"></span>
+          <button type="button" class="sec" id="iaFilesNext">Next files</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="iaResultsCard" hidden>
+      <h2>Search results</h2>
+      <div id="iaResultsMsg" role="status"></div>
+      <div id="iaResults"></div>
+      <div class="row" id="iaPaging" hidden>
+        <button type="button" class="sec" id="iaPrev">Previous</button>
+        <span id="iaPage" class="muted"></span>
+        <button type="button" class="sec" id="iaNext">Next</button>
+      </div>
+      <div id="iaSearchLink"></div>
+    </div>
+  </section>
+
   <section id="tab-rules" hidden>
     <div class="card">
       <h2>Custom Type/Creator Rules</h2>
@@ -347,7 +495,12 @@ async function api(url, opts) {
   }
   const ct = r.headers.get("content-type") || "";
   const body = ct.includes("json") ? await r.json() : await r.text();
-  if (!r.ok) throw new Error((body && body.error) || ("HTTP " + r.status));
+  if (!r.ok) {
+    const err = new Error((body && body.error) || ("HTTP " + r.status));
+    err.status = r.status;
+    err.body = body;
+    throw err;
+  }
   $("#authCard").hidden = true;
   return body;
 }
@@ -358,10 +511,11 @@ const tc = (e) => e.has_finder_info ? esc(e.type || "") : '<span class="muted">â
 
 function showTab(name) {
   document.querySelectorAll("nav button[data-tab]").forEach(x => x.classList.toggle("active", x.dataset.tab === name));
-  ["dash","browse","audit","migrate","lookup","hfs","rules"].forEach(t => $("#tab-" + t).hidden = t !== name);
+  ["dash","browse","audit","migrate","lookup","hfs","rules","archive"].forEach(t => $("#tab-" + t).hidden = t !== name);
   if (name === "browse") browse(curDir);
   if (name === "lookup") runLookup();
   if (name === "rules") loadRules();
+  if (name === "archive" && window.loadArchiveUI) loadArchiveUI();
 }
 document.querySelectorAll("nav button[data-tab]").forEach(b => b.onclick = () => showTab(b.dataset.tab));
 $("#authForm").onsubmit = async (ev) => {
@@ -370,6 +524,7 @@ $("#authForm").onsubmit = async (ev) => {
   if (authToken) { sessionStorage.setItem("resfork_token", authToken); $("#authOut").hidden = false; }
   $("#authInput").value = "";
   await loadStatus(); loadActivity(); loadQuickAudit();
+  if (!$("#tab-archive").hidden && window.loadArchiveUI) await loadArchiveUI();
 };
 
 // ---------- File Upload ----------
@@ -446,6 +601,7 @@ function applyReadOnlyUI() {
     if (el && isReadOnly) el.disabled = true;
   });
   if ($("#rulesSave") && (isReadOnly || !rulesWritable)) $("#rulesSave").disabled = true;
+  if (window.refreshArchiveUI) refreshArchiveUI();
 }
 
 // ---------- Resource Fork & Icons ----------
@@ -1104,6 +1260,7 @@ $("#bsForm").onsubmit = runBlueSCSI;
 loadStatus(); loadActivity(); loadQuickAudit();
 setInterval(() => { loadStatus(); loadActivity(); }, 5000);
 </script>
+<script src="/static/archive.js"></script>
 <script src="/static/info.js"></script>
 </body>
 </html>

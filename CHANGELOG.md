@@ -10,6 +10,7 @@ The RetroNAS installer module lives in Paul Doyle's own RetroNAS fork. It is sti
 
 ### Added
 
+- **archive.org** tab in the web UI: search Internet Archive, browse result pages and item files, and download a file to a chosen folder on the share. Downloads ask before replacing an existing file.
 - Internet Archive search, item file listing, and single-file download in the `resfork archive` command and the `/api/archive/` routes. This is off by default and must be turned on by an administrator. Searches run only when a user starts one. Results link back to each item page, and downloads check the checksums Internet Archive lists.
 
 ## [0.6.0] - 2026-12-30

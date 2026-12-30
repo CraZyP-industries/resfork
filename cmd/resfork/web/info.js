@@ -112,6 +112,33 @@ const INFO = {
   rlHex: {"name":"Magic Hex","text":"Enter identifying bytes as hexadecimal, such as 53 49 54 21. This takes priority if you also enter ASCII magic.","at":["#rlHex"]},
   rlOffset: {"name":"Offset","text":"The position in the data fork where the identifying bytes start; 0 is the first byte.","at":["#rlOffset"]},
   ruleAdd: {"name":"Add or update rule","text":"Adds this rule to the list or updates the rule being edited. Press Save Rules afterward to write your changes to disk.","at":["#ruleAddBtn"]},
+  tabArchive: {"name":"archive.org","text":"Search Internet Archive, see the files in an item, and download a file to this share. An administrator must turn this on.","at":["nav [data-tab=\"archive\"]"]},
+  iaAccount: {"name":"Refresh Internet Archive account","text":"Checks whether this server has Internet Archive credentials. Your keys stay on the server.","at":["#iaRefresh"]},
+  iaQuery: {"name":"Search archive.org","text":"Searches for the exact words you enter as a phrase. Internet Archive receives a search only when you press Search or change the results page.","at":["#iaQuery"]},
+  iaScope: {"name":"Search in","text":"Software finds programs and games. All media also finds books, pictures, audio, video, and other items.","at":["#iaScope"]},
+  iaSearch: {"name":"Search","text":"Shows the first page of results from Internet Archive. Recent searches may use saved results.","at":["#iaSearchBtn"]},
+  iaPrev: {"name":"Previous results","text":"Shows the previous page of the search you started.","at":["#iaPrev"]},
+  iaNext: {"name":"Next results","text":"Loads the next page of the search you started.","at":["#iaNext"]},
+  iaBack: {"name":"Back to results","text":"Returns to your search results without searching again.","at":["#iaBack"]},
+  iaItem: {"name":"Item details","text":"Shows information from Internet Archive and a link to the original item. Check the license there before using a file.","at":["#iaItemTitle"]},
+  iaDir: {"name":"Destination folder","text":"Enter an existing folder inside the share, such as Games, or leave this empty to save to the share root.","at":["#iaDir"]},
+  iaChooseDir: {"name":"Choose folder","text":"Browse the folders on this share and select where to save the file.","at":["#iaChooseDir","#iaPickerUse"]},
+  iaPickerNav: {"name":"Browse destination folders","text":"Up opens the parent folder, and Share root opens the top folder of the share.","at":["#iaPickerUp"]},
+  iaName: {"name":"Save as","text":"The name to use for the file on this share. Change it to keep both files if this name already exists.","at":["#iaName"]},
+  iaUnpack: {"name":"Auto-unpack for archive.org","text":"After downloading, unpacks an archive or Mac transfer file and keeps the original. Leave this off for plain files.","at":["#iaUnpack"]},
+  iaFix: {"name":"Auto-fix for archive.org","text":"After downloading, fills in missing Type and Creator codes and repairs icon flags. Existing Type and Creator codes are kept.","at":["#iaFix"]},
+  iaAnonymous: {"name":"Download without my account","text":"Downloads this file without sending your Internet Archive credentials. The site's default limits apply.","at":["#iaAnonymous"]},
+  iaDownload: {"name":"Download to share","text":"Downloads the chosen file to the destination folder on this server. If a file with that name exists, it stops and asks what to do.","at":["#iaDownloadBtn"]},
+  iaCancel: {"name":"Cancel selection","text":"Closes the download options without downloading a file.","at":["#iaDownloadCancel"]},
+  iaKeep: {"name":"Keep existing file","text":"Stops here and leaves the file already on the share as it is.","at":["#iaKeep"]},
+  iaRename: {"name":"Use another name","text":"Lets you enter a different name, so the existing file and the new download can both be saved.","at":["#iaRename"]},
+  iaReplace: {"name":"Replace existing file","text":"Downloads this file and overwrites the existing file with the same name. With Auto-unpack on, it can also overwrite unpacked files.","at":["#iaReplace"]},
+  iaOpenSaved: {"name":"Open in Share Browser","text":"Opens the folder where the downloaded file was saved.","at":["#iaOpenSaved"]},
+  iaFilter: {"name":"Filter files","text":"Narrows this item's file list by name or format. It doesn't send a request to Internet Archive.","at":["#iaFilter"]},
+  iaDerived: {"name":"Derived and metadata files","text":"Shows extra copies that Internet Archive made, along with its metadata files. These are usually hidden.","at":["#iaDerived"]},
+  iaFiles: {"name":"Files","text":"Choose a file to save it to the share. Files that Internet Archive doesn't allow you to download can't be chosen.","at":[{"sel":"#iaItemBody h3","text":["Files"]}]},
+  iaFilePaging: {"name":"File list pages","text":"Shows the previous or next 50 files from this item without loading the item again.","at":["#iaFilesPrev"]},
+  iaProgress: {"name":"Download progress","text":"ResFork is downloading the file and will check it before saving. This page doesn't receive a percentage from the server.","at":["#iaProgress"]},
 };
 
 (() => {
@@ -172,7 +199,8 @@ const INFO = {
     } else {
       const pair = document.createElement("span");
       pair.className = "info-pair";
-      if (anchor.id === "fetchUrl") pair.classList.add("info-pair-grow");
+      if (anchor.id === "fetchUrl" || anchor.matches("#tab-archive .ia-field")) pair.classList.add("info-pair-grow");
+      if (anchor.matches("#tab-archive .ia-field")) pair.classList.add("ia-grow");
       anchor.before(pair);
       pair.append(anchor, btn);
       pair.hidden = anchor.hidden;

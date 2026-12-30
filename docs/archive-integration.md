@@ -41,7 +41,7 @@ The [Internet Archive credentials guide](https://archive.org/developers/tutorial
 
 ResFork can search Internet Archive, list the files in one item, and download one file. This is **off by default**. An administrator turns it on with `archive_internet_archive_enabled: true` or `--archive-internet-archive-enabled` on the server. For the command line, use `--config` with that setting, or `--enable-internet-archive` for one command. While it's off, ResFork sends no request to Internet Archive for these features and returns an error saying it's turned off.
 
-Use [`resfork archive`](cli.md#archive) or the [`/api/archive/` routes](api.md#get-apiarchiveconnectors). The web UI and mobile apps don't have these features yet.
+Use [`resfork archive`](cli.md#archive) or the [`/api/archive/` routes](api.md#get-apiarchiveconnectors). You can also use the [web UI](#searching-in-the-web-ui). The mobile apps don't have these features yet.
 
 - **Only when you ask.** A search, listing, or download happens only when a user starts it. ResFork doesn't crawl, index, or check Internet Archive in the background.
 - **Public APIs.** Search uses [Advanced Search](https://archive.org/advancedsearch.php) with JSON output. Listings use the [metadata API](https://archive.org/developers/md-read.html). Downloads use `https://archive.org/download/`.
@@ -55,6 +55,16 @@ Use [`resfork archive`](cli.md#archive) or the [`/api/archive/` routes](api.md#g
 - **Caching.** Search results are cached for 30 minutes and item listings for 6 hours, unless Internet Archive sends a shorter `max-age` or `no-store`. Cached entries are kept separately for anonymous use and for configured credentials, outside the share.
 - **Slowing down.** If Internet Archive answers 429 or 503, ResFork pauses requests to it for the time in `Retry-After`. Without that header, it waits about a minute, then longer after each repeat, up to an hour. The pause is saved, so it survives a restart. ResFork doesn't retry a download by itself.
 
+### Searching in the web UI
+
+Open the **archive.org** tab. Enter search text and press **Search**. By default, the search covers software; choose **All media** to search everything. **Previous** and **Next** move between pages of 25 results.
+
+Press **View files** to see an item and its files. **Show derived and metadata files** includes extra copies and metadata that are usually hidden. Press **Choose** on a file, pick an existing destination folder on the share, and press **Download to share**. **Auto-unpack** and **Auto-fix** are off unless you turn them on.
+
+If the destination already has a file with that name, ResFork stops and asks you to keep it, use another name, or replace it. The page shows an indeterminate progress bar while the server downloads and checks the file.
+
+The page shows whether the server has Internet Archive credentials, but it never receives the keys. In read-only mode, you can search and view items, but you can't download files to the share.
+
 ## Planned archive integration
 
 The following behavior is planned for a future release:
@@ -66,4 +76,4 @@ The following behavior is planned for a future release:
 - **Credit.** Every file will link back to its original listing on the site.
 - **Backing off.** ResFork will back off when a site asks it to.
 
-Until then, the local [Type/Creator catalog](catalog.md) is the only search built into ResFork.
+The local [Type/Creator catalog](catalog.md) remains available for offline searches.
