@@ -29,6 +29,7 @@ When a command uses the common recursive walker, `-r` visits regular files and s
 | [`audit`](#audit) | Report problems on a share |
 | [`lookup`](#lookup) | Search the Type/Creator catalog |
 | [`fetch`](#fetch) | Download a file from a URL |
+| [`archive`](#archive) | Search Internet Archive, list an item's files, or download one file |
 | [`rsrc`](#rsrc) | Read a resource fork |
 | [`hfs`](#hfs) | Work with disk images |
 | [`serve` / `watch`](#serve-and-watch) | Run the daemon and web UI |
@@ -310,6 +311,46 @@ Downloads one file from an HTTP or HTTPS URL. See [Archive integration](archive-
 ```sh
 resfork fetch --dir /srv/mac/incoming --unpack --fix https://example.com/game.sit
 resfork fetch --archive-credentials-file /etc/resfork/archive.json --dir /srv/mac/incoming https://archive.org/download/ITEM/file.sit
+```
+
+## archive
+
+```text
+resfork archive status [options]
+resfork archive search [options] <text...>
+resfork archive files [options] <identifier>
+resfork archive download [options] <identifier> <file>
+```
+
+Searches Internet Archive, lists the files in one item, or downloads one file. See [Archive integration](archive-integration.md#internet-archive-search).
+
+Internet Archive search is off by default. Turn it on with `archive_internet_archive_enabled: true` in a config file passed with `--config`, or with `--enable-internet-archive` for one command. When it's off, the command stops with an error and sends no request.
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--json` | off | Output JSON |
+| `--config PATH` | — | Config file with the archive settings and Internet Archive credentials |
+| `--enable-internet-archive` | off | Turn on Internet Archive search for this command |
+| `--archive-cache-dir DIR` | user cache directory | Where cached searches, listings, and pause state are kept |
+| `--archive-credentials-file PATH` | — | JSON file with your Internet Archive access and secret keys |
+| `--anonymous` | off | Don't use configured Internet Archive credentials |
+| `--page N` | `1` | Search results page |
+| `--rows N` | `25` | Search results per page, up to 100 |
+| `--all-media` | off | Search every media type, not only software |
+| `--show-derived` | off | Also list derived and metadata files |
+| `--dir DIR` | `.` | Download destination directory |
+| `--filename NAME` | file's own name | Download output file name |
+| `--unpack` | off | Unpack the downloaded archive or container |
+| `--fix`, `--auto-fix` | off | Repair Type/Creator codes and Finder icon flags after download |
+| `--force` | off | Overwrite an existing destination file |
+| `--backend` | `xattr` | Storage backend for `--unpack` and `--fix` |
+| `--max-size-mb` | `512` | Maximum download size in MiB |
+| `--allow-private-fetch` | off | Allow loopback, private, and link-local addresses |
+
+```sh
+resfork archive search --enable-internet-archive macpaint
+resfork archive files --enable-internet-archive mac_Paint_2
+resfork archive download --enable-internet-archive --dir ~/Downloads --unpack mac_Paint_2 Paint_2.dsk
 ```
 
 ## rsrc

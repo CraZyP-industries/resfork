@@ -27,6 +27,8 @@ type serverConfig struct {
 	MDNSName          string // mDNS instance name (default "ResFork")
 	AllowPrivateFetch bool   // allow POST /api/fetch to reach loopback/private/link-local IPs
 	ArchiveAuth       archiveAuthConfig
+	ArchiveInternetArchiveEnabled bool   // allow Internet Archive search, listing and connector downloads (off by default)
+	ArchiveCacheDir               string // directory for archive connector cache and pause state, outside the share
 }
 
 func defaultServerConfig() serverConfig {
@@ -170,6 +172,14 @@ func setConfigValue(cfg *serverConfig, key, val string) error {
 		cfg.ArchiveAuth.File = val
 	case "archive_credentials_store":
 		cfg.ArchiveAuth.Store = val
+	case "archive_internet_archive_enabled":
+		b, err := parseBool(val)
+		if err != nil {
+			return err
+		}
+		cfg.ArchiveInternetArchiveEnabled = b
+	case "archive_cache_dir":
+		cfg.ArchiveCacheDir = val
 	case "allow_private_fetch":
 		b, err := parseBool(val)
 		if err != nil {
