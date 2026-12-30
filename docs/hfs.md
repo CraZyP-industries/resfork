@@ -28,7 +28,7 @@ Listing and extracting don't change the image. Extraction keeps both forks, Find
 Extraction has no `--force` option and replaces existing files with the same names. Extract into a new folder if you're unsure.
 
 !!! warning "Folder custom icons"
-    A Classic Mac folder stores its custom icon in a file named `Icon` followed by a carriage return. In v0.5.0, extraction replaces that control character, so the file becomes `Icon_`. This also affects `hfs fix-icons` and `hfs bluescsi` when they repack an existing image.
+    A Classic Mac folder stores its custom icon in a file named `Icon` followed by a carriage return. In v0.6.0, extraction replaces that control character, so the file becomes `Icon_`. This also affects `hfs fix-icons` and `hfs bluescsi` when they repack an existing image.
 
 ## Create an image
 

@@ -8,6 +8,8 @@ The RetroNAS installer module lives in Paul Doyle's own RetroNAS fork. It is sti
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-30
+
 ### Added
 
 - Apple II ProDOS metadata support: `resfork prodos show`, `resfork prodos set`, and `resfork prodos repair`. ResFork stores the ProDOS file type, aux type, and access word as AppleDouble entry 11 in sidecars and AppleSingle files, or in the separate `user.resfork.ProDOSInfo` attribute on extended-attribute shares, and writes matching `pdos` Finder info for Apple II clients.
@@ -20,11 +22,12 @@ The RetroNAS installer module lives in Paul Doyle's own RetroNAS fork. It is sti
 
 - `migrate` carries ProDOS records between sidecars and extended attributes. With `--cleanup`, it keeps the source sidecar if the destination record does not match.
 - `fix-tc`, the watch daemon, fetch auto-fix, and `/api/fix-tc` skip Apple II files.
+- Builds without an explicit version now report `dev`.
 - Updated the mobile companion app plan in [docs/MOBILE_APPS.md](docs/MOBILE_APPS.md) ([#16](https://github.com/CraZyP-industries/resfork/pull/16)).
 
 ### Fixed
 
-- New Netatalk metadata attributes written by ResFork used private entry IDs that Netatalk 4.2.3 rejects. Netatalk deleted them when a client opened the file. New attributes now use Netatalk's own layout, and updating an older attribute rebuilds it.
+- New Netatalk metadata attributes written by ResFork used private entry IDs that Netatalk 4.2.3 rejects. Netatalk deleted them when a client opened the file. New attributes now use Netatalk's own layout, and writing Finder info to an older attribute rebuilds it.
 
 ## [0.5.0] - 2026-12-28
 
@@ -81,7 +84,8 @@ First tagged release.
 - Pure-Go listing and extraction of Classic HFS disk images with `resfork hfs ls` and `resfork hfs extract` ([#4](https://github.com/CraZyP-industries/resfork/pull/4)).
 - Static Linux builds for amd64 and arm64.
 
-[Unreleased]: https://github.com/CraZyP-industries/resfork/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/CraZyP-industries/resfork/compare/v0.6.0...HEAD
+[0.6.0]: https://github.com/CraZyP-industries/resfork/compare/v0.5.0...v0.6.0
 [0.5.0]: https://github.com/CraZyP-industries/resfork/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/CraZyP-industries/resfork/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/CraZyP-industries/resfork/compare/v0.2.0...v0.3.0

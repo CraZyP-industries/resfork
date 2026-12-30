@@ -4,6 +4,8 @@ Apple II and IIgs files carry a ProDOS file type, an auxiliary type (often a loa
 
 This is the metadata part of Apple II support. Disk images, ShrinkIt archives, and the Apple II file type catalog are not included yet. See the [roadmap](roadmap.md).
 
+ProDOS metadata support is available starting with ResFork v0.6.0.
+
 ## Where the information lives
 
 | Storage | Finder info | Full ProDOS record |

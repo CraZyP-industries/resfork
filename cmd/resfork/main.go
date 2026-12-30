@@ -16,7 +16,7 @@ import (
 	"github.com/CraZyP-industries/resfork/internal/fork"
 )
 
-var version = "0.1.0-mvp"
+var version = "dev"
 
 const usageText = `resfork - Classic Mac OS file, resource fork, and Type/Creator manager
 
