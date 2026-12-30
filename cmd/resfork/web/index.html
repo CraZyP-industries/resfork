@@ -821,6 +821,7 @@ async function useInInspector(e) {
 async function loadStatus() {
   try {
     const s = await api("/api/status");
+    if ($("#msg").textContent.startsWith("Status failed: ")) { $("#msg").textContent = ""; $("#msg").className = "msg"; }
     const items = [["Status", s.status], ["Version", s.version], ["Backend", s.backend], ["Watched dir", s.watch_enabled ? s.watch_dir : "(disabled)"],
       ["Share root", s.root], ["Auto fix-tc", s.auto_fix_tc ? "on" : "off"], ["Poll interval", s.poll_interval], ["Uptime", s.uptime], ["Listen", s.listen],
       ["Mode", s.read_only ? "Read-Only" : "Read/Write"], ["Auth", s.auth_enabled ? "Enabled" : "Off"]];
