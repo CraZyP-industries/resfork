@@ -10,6 +10,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
+
+	"github.com/CraZyP-industries/resfork/internal/fork"
 )
 
 func (d *daemon) maxUploadBytes() int64 {
@@ -78,48 +81,6 @@ func isMaxBytesErr(err error) bool {
 	return errors.As(err, &mbe)
 }
 
-func moveAtomicFile(tmpPath, destPath string) error {
-	if err := os.Rename(tmpPath, destPath); err == nil {
-		return nil
-	}
-	// Fallback if tmpPath and destPath are on different filesystems:
-	// copy to a temp file in destPath's directory and rename atomically.
-	src, err := os.Open(tmpPath)
-	if err != nil {
-		return err
-	}
-	defer src.Close()
-	destTmp, err := os.CreateTemp(filepath.Dir(destPath), ".resfork-upload-*.tmp")
-	if err != nil {
-		return err
-	}
-	destTmpPath := destTmp.Name()
-	cleanup := true
-	defer func() {
-		if cleanup {
-			_ = os.Remove(destTmpPath)
-		}
-	}()
-	if _, err := io.Copy(destTmp, src); err != nil {
-		_ = destTmp.Close()
-		return err
-	}
-	if err := destTmp.Sync(); err != nil {
-		_ = destTmp.Close()
-		return err
-	}
-	if err := destTmp.Close(); err != nil {
-		return err
-	}
-	_ = os.Chmod(destTmpPath, 0644)
-	if err := os.Rename(destTmpPath, destPath); err != nil {
-		return err
-	}
-	cleanup = false
-	_ = os.Remove(tmpPath)
-	return nil
-}
-
 func (d *daemon) handleUpload(w http.ResponseWriter, r *http.Request) {
 	limit := d.maxUploadBytes()
 	r.Body = http.MaxBytesReader(w, r.Body, limit)
@@ -128,6 +89,7 @@ func (d *daemon) handleUpload(w http.ResponseWriter, r *http.Request) {
 	dir := q.Get("dir")
 	unpackParam := q.Get("unpack")
 	forceParam := q.Get("force")
+	overwriteParam := q.Get("overwrite")
 	backendParam := q.Get("backend")
 
 	mediaType, _, _ := mime.ParseMediaType(r.Header.Get("Content-Type"))
@@ -201,7 +163,7 @@ func (d *daemon) handleUpload(w http.ResponseWriter, r *http.Request) {
 			}
 			field := part.FormName()
 			switch field {
-			case "dir", "unpack", "force", "backend", "filename":
+			case "dir", "unpack", "force", "overwrite", "backend", "filename":
 				b, rerr := io.ReadAll(io.LimitReader(part, 4096))
 				_ = part.Close()
 				if rerr != nil {
@@ -220,6 +182,8 @@ func (d *daemon) handleUpload(w http.ResponseWriter, r *http.Request) {
 					unpackParam = val
 				case "force":
 					forceParam = val
+				case "overwrite":
+					overwriteParam = val
 				case "backend":
 					backendParam = val
 				case "filename":
@@ -311,7 +275,15 @@ func (d *daemon) handleUpload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if err := moveAtomicFile(tmpPath, destPath); err != nil {
+	replace, _ := parseBool(overwriteParam)
+	if f, _ := parseBool(forceParam); f {
+		replace = true
+	}
+	if err := moveOutputFile(tmpPath, destPath, replace); err != nil {
+		if errors.Is(err, fork.ErrExists) {
+			apiError(w, http.StatusConflict, fmt.Errorf("%s already exists; nothing was written (upload again with overwrite=true, or force=true, to replace it)", d.relPath(destPath)))
+			return
+		}
 		apiError(w, http.StatusInternalServerError, err)
 		return
 	}
@@ -353,4 +325,59 @@ func (d *daemon) handleUpload(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeAPIJSON(w, http.StatusOK, resp)
+}
+
+// moveOutputFile places a finished temporary file at destPath. Without
+// overwrite an existing file is never replaced: the temporary file is hard
+// linked into place, which fails if destPath already exists. With overwrite
+// the destination is replaced by a rename, so a failed write leaves the
+// original. The temporary file is removed on success.
+func moveOutputFile(tmpPath, destPath string, overwrite bool) error {
+	if filepath.Dir(tmpPath) == filepath.Dir(destPath) || sameDevice(tmpPath, filepath.Dir(destPath)) {
+		if err := fork.CommitTemp(tmpPath, destPath, overwrite); err != nil {
+			return err
+		}
+		_ = os.Remove(tmpPath)
+		return nil
+	}
+	// Different filesystems: copy into a temp file beside the destination.
+	src, err := os.Open(tmpPath)
+	if err != nil {
+		return err
+	}
+	defer src.Close()
+	destTmp, err := os.CreateTemp(filepath.Dir(destPath), ".resfork-upload-*.tmp")
+	if err != nil {
+		return err
+	}
+	destTmpPath := destTmp.Name()
+	defer os.Remove(destTmpPath)
+	if _, err := io.Copy(destTmp, src); err != nil {
+		destTmp.Close()
+		return err
+	}
+	if err := destTmp.Sync(); err != nil {
+		destTmp.Close()
+		return err
+	}
+	if err := destTmp.Close(); err != nil {
+		return err
+	}
+	_ = os.Chmod(destTmpPath, 0o644)
+	if err := fork.CommitTemp(destTmpPath, destPath, overwrite); err != nil {
+		return err
+	}
+	_ = os.Remove(tmpPath)
+	return nil
+}
+
+func sameDevice(path, dir string) bool {
+	var a, b syscall.Stat_t
+	if err := syscall.Stat(path, &a); err != nil {
+		return false
+	}
+	if err := syscall.Stat(dir, &b); err != nil {
+		return false
+	}
+	return a.Dev == b.Dev
 }

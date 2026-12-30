@@ -25,7 +25,7 @@ resfork hfs extract --out /srv/mac/from-image --backend xattr disk.img
 
 Listing and extracting don't change the image. Extraction keeps both forks, Finder info, and dates. File and folder names are written safely for Linux: `/`, backslashes, and control characters become `_`; `.` becomes `_`; and `..` becomes `__`. If two names in the image become the same, the later one gets `~2`, `~3`, and so on.
 
-Extraction has no `--force` option and replaces existing files with the same names. Extract into a new folder if you're unsure.
+By default, extraction refuses to write anything if any output file, or an AppleDouble sidecar for one, already exists, and reports which path exists. Add `--overwrite` to replace existing files. In the API, send `overwrite: true` (or `force: true`); otherwise an existing output returns 409.
 
 !!! warning "Folder custom icons"
     A Classic Mac folder stores its custom icon in a file named `Icon` followed by a carriage return. In v0.6.0, extraction replaces that control character, so the file becomes `Icon_`. This also affects `hfs fix-icons` and `hfs bluescsi` when they repack an existing image.
