@@ -1,0 +1,346 @@
+// Descriptions and the reusable info button for the ResFork web UI.
+const INFO = {
+  tabDashboard: {"name":"Dashboard","text":"Shows server settings, recent activity, and a quick check of the share root for metadata problems.","at":["nav [data-tab=\"dash\"]"]},
+  tabBrowse: {"name":"Share Browser","text":"Browse folders on the share, add files, and select a file to view or change its Mac metadata.","at":["nav [data-tab=\"browse\"]"]},
+  tabAudit: {"name":"Audit","text":"Checks the share for missing Type/Creator codes and damaged, duplicate, or orphaned metadata without changing files.","at":["nav [data-tab=\"audit\"]",{"sel":"h2","text":["Audit share"]}]},
+  tabMigrate: {"name":"Migrate","text":"Copies resource forks and Finder info from sidecar files into the server's configured storage backend.","at":["nav [data-tab=\"migrate\"]",{"sel":"h2","text":["Migrate sidecars"]}]},
+  tabLookup: {"name":"Lookup","text":"Searches the built-in offline catalog of Classic Mac Type and Creator codes.","at":["nav [data-tab=\"lookup\"]"]},
+  tabHFS: {"name":"HFS Images","text":"Browse and extract Mac disk images, or create images for floppies, BlueSCSI, and ZuluSCSI.","at":["nav [data-tab=\"hfs\"]"]},
+  tabRules: {"name":"Rules","text":"Manage your own rules for recognizing files and assigning Type and Creator codes.","at":["nav [data-tab=\"rules\"]"]},
+  readOnly: {"name":"Read-only mode","text":"This server lets you browse and preview files, but it blocks changes to the share.","at":["#roBadge"]},
+  auth: {"name":"Authentication token","text":"Enter the token configured on this ResFork server, which the page keeps for this browser tab until you sign out or close the tab.","at":["#authInput"]},
+  backend: {"name":"Backend","text":"This is where Mac resource forks and Finder info are stored: xattr keeps them as file attributes, while appledouble and dotunderscore use separate sidecar files.","at":[{"sel":"#status .k","text":["Backend"]},{"sel":"#files th","text":["Backend"]},{"sel":"#inspector tbody th","text":["Backend"]}]},
+  watch: {"name":"Watched folder","text":"ResFork watches this folder and automatically unpacks incoming archives and Mac transfer files once they stop changing.","at":[{"sel":"#status .k","text":["Watched dir"]}]},
+  root: {"name":"Share root","text":"This is the top folder on the server that the web UI can browse and work in.","at":[{"sel":"#status .k","text":["Share root"]}]},
+  autoFixStatus: {"name":"Auto fix-tc","text":"When on, the watcher writes missing Type and Creator codes to new or changed files in the watched folder.","at":[{"sel":"#status .k","text":["Auto fix-tc"]}]},
+  poll: {"name":"Poll interval","text":"How often ResFork checks the watched folder for new or changed files.","at":[{"sel":"#status .k","text":["Poll interval"]}]},
+  listen: {"name":"Listen","text":"The address and port where this server accepts connections.","at":[{"sel":"#status .k","text":["Listen"]}]},
+  mode: {"name":"Mode","text":"Read/Write lets you change files on the share, while Read-Only only allows browsing and previews.","at":[{"sel":"#status .k","text":["Mode"]}]},
+  authStatus: {"name":"Authentication","text":"When enabled, requests to manage or read the share need the server's access token.","at":[{"sel":"#status .k","text":["Auth"]}]},
+  activity: {"name":"Recent activity","text":"Shows up to 50 recent events held in memory since the server started.","at":[{"sel":"h2","text":["Recent activity"]}]},
+  quickAudit: {"name":"Quick audit summary","text":"Shows metadata problems across the whole share, checked when this page loaded. Use the Audit tab to run a fresh scan.","at":[{"sel":"h2","text":["Quick audit summary"]}]},
+  crumbs: {"name":"Current folder","text":"Open a folder by selecting it, or select a file to inspect it. Uploaded and fetched files are saved in the folder shown here.","at":["#crumbs"]},
+  uploadUnpack: {"name":"Auto-unpack for uploads","text":"After uploading, write unpacked files with their resource forks and Finder info, keeping the uploaded file. Turn this off for plain files that aren't archives or Mac transfer files.","at":["#uploadUnpack"]},
+  upload: {"name":"Upload File","text":"Choose a file to upload to the current folder; the upload starts as soon as you choose it and overwrites any existing file with the same name.","at":["#btnUpload"]},
+  fetchUrl: {"name":"Archive URL","text":"Enter a direct HTTP or HTTPS link to a file. Private and local network addresses are blocked unless the server allows them.","at":["#fetchUrl"]},
+  fetchUnpack: {"name":"Auto-unpack for URL downloads","text":"After downloading, write unpacked files with their resource forks and Finder info, keeping the downloaded file. Uncheck this if the link is to a plain file.","at":["#fetchUnpack"]},
+  fetchFix: {"name":"Auto-fix","text":"After downloading, this changes Finder metadata to fill in missing Type and Creator codes and repair icon flags. Existing Type and Creator codes are kept.","at":["#fetchFix"]},
+  fetch: {"name":"Fetch URL","text":"Downloads the file from the URL into the current folder on the server. It stops without overwriting if a file with the same name already exists.","at":["#btnFetch"]},
+  dataFork: {"name":"Data fork","text":"The main contents of a file, such as text, an image, or audio.","at":[{"sel":"#files th","text":["Data"]},{"sel":"#inspector tbody th","text":["Data fork"]},{"sel":"#hfsTable th","text":["Data Fork"]}]},
+  resourceFork: {"name":"Resource fork","text":"The second part of a Classic Mac file, which can hold icons, sounds, menus, and other resources.","at":[{"sel":"#files th","text":["Resource"]},{"sel":"#inspector tbody th","text":["Resource fork"]},{"sel":"#hfsTable th","text":["Resource Fork"]}]},
+  type: {"name":"Type","text":"A four-character code that tells Classic Mac OS what kind of file this is, such as TEXT.","at":[{"sel":"#files th","text":["Type"]},{"sel":"#inspector tbody th","text":["Type"]},"#tcType","#rlType",{"sel":"#hfsTable th","text":["Type"]},{"sel":"#lkTable th","text":["Type"]}]},
+  creator: {"name":"Creator","text":"A four-character code that tells Classic Mac OS which application made or should open the file, such as ttxt for SimpleText.","at":[{"sel":"#files th","text":["Creator"]},{"sel":"#inspector tbody th","text":["Creator"]},"#tcCreator","#rlCreator",{"sel":"#hfsTable th","text":["Creator"]},{"sel":"#lkTable th","text":["Creator"]}]},
+  inspector: {"name":"File Inspector","text":"Shows the selected file's forks and Finder metadata, and lets you change, unpack, or pack it.","at":["#inspector > h2:first-child"]},
+  finderFlags: {"name":"Finder flags","text":"Settings such as labels, visibility, and icon behavior, shown as a hexadecimal number.","at":[{"sel":"#inspector tbody th","text":["Finder flags"]},{"sel":"#hfsTable th","text":["Flags"]}]},
+  sidecar: {"name":"Sidecar","text":"The separate file that stores this item's resource fork and Finder metadata.","at":[{"sel":"#inspector tbody th","text":["Sidecar"]}]},
+  resources: {"name":"Resources and icons","text":"Shows the contents of this file's resource fork, including icons, versions, sounds, and text. Viewing these doesn't change the file.","at":[{"sel":"#rsrcBox h2","text":["Resources & Icons"]}]},
+  flagsValue: {"name":"Flags","text":"The complete Finder flags value in hexadecimal (such as 0x2000) or decimal. Saving it replaces all existing Finder flags.","at":["#tcFlags"]},
+  setTC: {"name":"Set Type/Creator","text":"Writes these codes and flags to the file, overwriting its current Finder metadata but leaving the file contents unchanged.","at":["#btnSet"]},
+  fixPrev: {"name":"Preview fix-tc","text":"Shows which Type and Creator codes ResFork would detect and write, without changing the file.","at":["#btnFixPrev"]},
+  fix: {"name":"Apply fix-tc","text":"Writes the detected Type and Creator to the file's Finder metadata. By default it only fills in missing codes.","at":["#btnFix"]},
+  force: {"name":"Force","text":"When checked, fix-tc can overwrite existing Type and Creator codes with the ones it detects.","at":["#fixForce"]},
+  label: {"name":"Finder label","text":"Choose the color label shown in the Classic Mac Finder; nothing changes until you press Save Flags.","at":["#flgLabel"]},
+  bundle: {"name":"HasBundle","text":"Tells the Finder that this file contains a bundle describing its icons and file types.","at":["#flgBundle"]},
+  custom: {"name":"HasCustomIcon","text":"Tells the Finder to show the custom icon stored with this file.","at":["#flgCustom"]},
+  invisible: {"name":"Invisible","text":"Hides the file from normal Finder windows.","at":["#flgInvis"]},
+  stationery: {"name":"Stationery","text":"Marks the document as a template that opens as a new untitled copy.","at":["#flgStat"]},
+  inited: {"name":"Inited","text":"Marks the file as already processed by the Finder; clearing it makes the Finder look at the file again.","at":["#flgInit"]},
+  saveFlags: {"name":"Save Flags","text":"Changes the file's Finder metadata to use the label and flags selected here.","at":["#btnSaveFlags"]},
+  iconsPrev: {"name":"Fix Icons (Dry Run)","text":"Shows the icon and bundle flag changes ResFork would make, and any desktop files it would delete, without changing anything.","at":["#btnFixIconsPrev"]},
+  iconsApply: {"name":"Fix Icons (Apply)","text":"Changes this file's Finder flags to match the icons and bundles in its resource fork. If strip Desktop DB is checked, it also deletes this file when it is named Desktop DB or Desktop DF.","at":["#btnFixIcons"]},
+  stripDB: {"name":"Strip Desktop DB","text":"Makes Fix Icons delete the selected file if it is Desktop DB or Desktop DF, the databases the Finder uses to store icon information.","at":["#fixIconsStripDB"]},
+  unpackPrev: {"name":"Preview unpack","text":"Shows where the unpacked contents would be written, without writing any files.","at":["#btnUnpackPrev"]},
+  unpack: {"name":"Unpack","text":"Writes the unpacked contents next to this file and keeps the original. It stops if the output files already exist.","at":["#btnUnpack"]},
+  download: {"name":"Download MacBinary .bin","text":"Downloads a single MacBinary file containing both forks and the Finder info to your device. No file is created on the share.","at":["#btnDownload"]},
+  pack: {"name":"Pack .bin next to file","text":"Creates a MacBinary file containing both forks and Finder info next to the original. It stops if that packed file already exists.","at":["#btnPack"]},
+  btnHFS: {"name":"Inspect HFS Image","text":"Opens this file in the HFS Images tab to list its contents, without changing it.","at":["#btnHFS"]},
+  auditPath: {"name":"Audit path","text":"The folder to scan, relative to the share root. Leave it empty to scan from the root.","at":["#auditPath"]},
+  recursive: {"name":"Recursive","text":"When checked, include all subfolders; when unchecked, process only the chosen folder.","at":["#auditRec","#migRec"]},
+  auditRun: {"name":"Run audit","text":"Scans for missing Type/Creator codes, damaged or duplicate metadata, and orphaned sidecar files. This only reports problems and doesn't repair files.","at":["#auditRun"]},
+  migPath: {"name":"Migration path","text":"The folder containing sidecar files, relative to the share root. Leave it empty to use the whole share.","at":["#migPath"]},
+  migClean: {"name":"Remove sidecars after migration","text":"Deletes each original sidecar file after it is migrated successfully. Leave this unchecked to keep the original sidecar files.","at":["#migClean"]},
+  migPrev: {"name":"Preview migration","text":"Lists the sidecar files that would be migrated, without writing or deleting anything.","at":["#migPreview"]},
+  migApply: {"name":"Apply migration","text":"Writes the sidecar metadata into the server's configured backend, which can overwrite metadata already stored there.","at":["#migApply"]},
+  lookupSec: {"name":"Type/Creator Lookup","text":"Look up codes in the offline catalog; searching doesn't change files or detection rules. Every filter you fill in must match.","at":[{"sel":"h2","text":["Type/Creator Lookup"]}]},
+  lkQ: {"name":"Search","text":"Find text anywhere in the codes, application, publisher, description, or extensions, ignoring capitalization.","at":["#lkQ"]},
+  lkType: {"name":"Type filter","text":"Find an exact Type code, including any spaces, such as PDF followed by a space. Capitalization matters unless you ignore case.","at":["#lkType"]},
+  lkCreator: {"name":"Creator filter","text":"Find an exact Creator code, including any spaces. Capitalization matters unless you ignore case.","at":["#lkCreator"]},
+  lkExt: {"name":"Extension filter","text":"Find files with this extension, with or without the leading dot.","at":["#lkExt"]},
+  lkGroup: {"name":"Group","text":"Limit results to a category of files or applications.","at":["#lkGroup"]},
+  lkIC: {"name":"Ignore case","text":"Treat uppercase and lowercase letters as the same when matching the Type and Creator filters.","at":["#lkIC"]},
+  lkLimit: {"name":"Limit","text":"The maximum number of matching catalog entries to display.","at":["#lkLimit"]},
+  lkActions: {"name":"Lookup actions","text":"Use in Inspector fills in the selected file's Type and Creator fields without saving, or copies the codes if no file is selected. Copy puts the codes on your clipboard.","at":[{"sel":"#lkTable th","text":["Actions"]}]},
+  hfsSec: {"name":"HFS Disk Images","text":"Read Classic HFS, HFS+, and HFSX disk images stored on the share, including Disk Copy, DMG, and Toast images.","at":[{"sel":"h2","text":["HFS Disk Images"]}]},
+  hfsPath: {"name":"Image path","text":"Enter the disk image path relative to the share root, such as images/disk.dsk.","at":["#hfsPath"]},
+  hfsInspect: {"name":"Inspect","text":"Lists the disk image's volume details and contents without changing the image.","at":["#hfsInspect"]},
+  hfsFind: {"name":"Find images in share","text":"Searches non-hidden folders for .dsk, .img, .dc42, .toast, and .hfs files, stopping after 500 folders or 200 images. You can still type the path of another image, such as a .dmg file.","at":["#hfsFind"]},
+  hfsFilesystem: {"name":"Filesystem","text":"The disk format inside the image: Classic HFS or Mac OS Extended (HFS+ or HFSX).","at":[{"sel":"#hfsVol .k","text":["Filesystem"]}]},
+  hfsContainer: {"name":"Container","text":"The outer format that holds the disk image, such as a raw image, Disk Copy, or a partitioned disk.","at":[{"sel":"#hfsVol .k","text":["Container"]}]},
+  hfsBlock: {"name":"Block size","text":"The size of one storage unit on this volume; each file uses one or more whole blocks.","at":[{"sel":"#hfsVol .k","text":["Block size"]}]},
+  hfsExtractSec: {"name":"Extract image","text":"Copies the inspected image's files and folders onto the share, keeping both forks and Finder info.","at":[{"sel":"h2","text":["Extract image"]}]},
+  hfsOut: {"name":"Extraction output folder","text":"Choose a subfolder of the share root, or leave this empty to use a folder named after the image with -extracted added. Changing it requires a new preview.","at":["#hfsOut"]},
+  hfsBackend: {"name":"Extraction backend","text":"Choose how to store extracted resource forks and Finder info: xattr as file attributes, appledouble in .AppleDouble folders, or dotunderscore as ._ files.","at":["#hfsBackend"]},
+  hfsPreview: {"name":"Preview Extract","text":"Shows what extracting would write and enables Extract Image, without changing any files.","at":["#hfsPreview"]},
+  hfsExtract: {"name":"Extract Image","text":"Writes the image's contents to the output folder and overwrites existing files with the same names. The original image stays unchanged.","at":["#hfsExtract"]},
+  hfsFixIcons: {"name":"Fix Icons in Image","text":"Creates a Classic HFS copy named after the image with -fixed added, repairing icon flags and leaving out Desktop DB and Desktop DF files. It replaces an existing file with that output name and leaves the original unchanged.","at":["#hfsFixIconsBtn"]},
+  createSec: {"name":"Pack Folder to HFS Image","text":"Builds a Classic HFS disk image from a folder, including resource forks and Finder info.","at":[{"sel":"h2","text":["Pack Folder to HFS Image"]}]},
+  createSrc: {"name":"Source folder","text":"The folder on the share whose contents go into the image.","at":["#hfsCreateSrc"]},
+  createOut: {"name":"Output image","text":"The path for the new image, which must be outside the source folder. Leave it empty to save the image beside the source folder.","at":["#hfsCreateOut"]},
+  createName: {"name":"Volume name","text":"The disk name the Mac displays, up to 27 characters. Leave it empty to use the folder name.","at":["#hfsCreateName"]},
+  createSize: {"name":"Image size","text":"Auto chooses a size that fits the contents, or you can choose a fixed floppy or hard disk size. Packing fails if the contents don't fit.","at":["#hfsCreateSize"]},
+  createFormat: {"name":"Image format","text":"Raw creates a plain .dsk or .img file, while Disk Copy 4.2 wraps the same disk with a header for older Mac disk utilities.","at":["#hfsCreateFmt"]},
+  createMeta: {"name":"Source metadata","text":"Choose where to read resource forks and Finder info: auto checks attributes first, then sidecar files. Plain ignores that metadata and packs only the main file contents.","at":["#hfsCreateBackend"]},
+  createBtn: {"name":"Pack Folder to HFS Image","text":"Writes a disk image from the source folder and overwrites an existing file at the output path. The source folder stays unchanged.","at":["#hfsCreateBtn"]},
+  bsSec: {"name":"BlueSCSI / ZuluSCSI Image Prep","text":"Makes a named image file for a BlueSCSI or ZuluSCSI SD card. Copy the resulting file to the card yourself.","at":[{"sel":"h2","text":["BlueSCSI / ZuluSCSI Image Prep"]}]},
+  bsSrc: {"name":"BlueSCSI source","text":"Enter a folder or an existing disk image to turn into a hard disk image. CD-ROM mode requires an existing disc image.","at":["#bsSrc"]},
+  bsOut: {"name":"BlueSCSI output folder","text":"Where to save the prepared image; the folder is created if it doesn't exist. Leave it empty to use the folder containing the source.","at":["#bsOutDir"]},
+  bsLabel: {"name":"BlueSCSI label","text":"A name of up to 32 characters used in the output filename; it also names the volume when you pack a folder. Other characters become underscores.","at":["#bsLabel"]},
+  bsKind: {"name":"Device kind","text":"Create a Classic HFS hard disk (.hda) or a CD-ROM (.iso) image.","at":["#bsKind"]},
+  bsID: {"name":"SCSI ID","text":"The device number from 0 to 6 that BlueSCSI or ZuluSCSI will use. Give each device a different ID; the Mac itself usually uses 7.","at":["#bsID"]},
+  bsSize: {"name":"Hard disk size","text":"Choose the size of the hard disk image, or use auto to fit the contents.","at":["#bsSize"]},
+  bsStrip: {"name":"Strip Desktop DB/DF","text":"Leaves Desktop, Desktop DB, and Desktop DF files at the top of the source out of the new hard disk image, so the Finder rebuilds them.","at":["#bsStripDesktop"]},
+  bsPreview: {"name":"Output filename preview","text":"Shows the filename that BlueSCSI and ZuluSCSI will read to identify the device type, SCSI ID, and sector size.","at":["#bsPreview"]},
+  bsBtn: {"name":"Prepare BlueSCSI Image","text":"Writes the prepared image to the output folder and overwrites an existing file with the same name. It doesn't write to an SD card.","at":["#bsBtn"]},
+  rulesSec: {"name":"Custom Type/Creator Rules","text":"Your rules help ResFork assign Type and Creator codes. All rules that match file contents are checked before any rules that match file extensions.","at":[{"sel":"h2","text":["Custom Type/Creator Rules"]}]},
+  ruleActions: {"name":"Rule actions","text":"Edit loads a rule into the form below, and Delete removes it from this list. Neither change is written to disk until you press Save Rules.","at":[{"sel":"#rulesTableWrap th","text":["Actions"]}]},
+  rulesSave: {"name":"Save Rules","text":"Overwrites the custom rules file with this list and applies the rules immediately. It doesn't change existing files until another action repairs them.","at":["#rulesSave"]},
+  rulesReload: {"name":"Reload rules","text":"Discards unsaved rule changes and loads the custom rules file again.","at":["#rulesReload"]},
+  ruleForm: {"name":"Custom rule form","text":"Create or edit a rule using at least one extension or a pattern of file contents.","at":["#ruleFormTitle"]},
+  rlName: {"name":"Rule name","text":"An optional name that identifies this rule in lists and results.","at":["#rlName"]},
+  rlExt: {"name":"Extensions","text":"Enter one or more file extensions separated by commas, such as .foo, .bar. If the rule also has a content pattern, only that pattern is used.","at":["#rlExt"]},
+  rlMagic: {"name":"Magic (ASCII)","text":"Enter readable characters that identify the file's contents, such as SIT!.","at":["#rlMagic"]},
+  rlHex: {"name":"Magic Hex","text":"Enter identifying bytes as hexadecimal, such as 53 49 54 21. This takes priority if you also enter ASCII magic.","at":["#rlHex"]},
+  rlOffset: {"name":"Offset","text":"The position in the data fork where the identifying bytes start; 0 is the first byte.","at":["#rlOffset"]},
+  ruleAdd: {"name":"Add or update rule","text":"Adds this rule to the list or updates the rule being edited. Press Save Rules afterward to write your changes to disk.","at":["#ruleAddBtn"]},
+};
+
+(() => {
+  "use strict";
+  const popup = document.createElement("div");
+  popup.id = "resfork-info-popup";
+  popup.className = "info-popup";
+  popup.setAttribute("role", "dialog");
+  popup.setAttribute("aria-labelledby", "resfork-info-title");
+  popup.setAttribute("aria-describedby", "resfork-info-text");
+  popup.tabIndex = -1;
+  popup.hidden = true;
+
+  const bar = document.createElement("div");
+  bar.className = "info-popup-head";
+  const title = document.createElement("strong");
+  title.id = "resfork-info-title";
+  const close = document.createElement("button");
+  close.type = "button";
+  close.className = "info-close";
+  close.setAttribute("aria-label", "Close description");
+  close.textContent = "×";
+  const body = document.createElement("p");
+  body.id = "resfork-info-text";
+  bar.append(title, close);
+  popup.append(bar, body);
+  document.body.append(popup);
+
+  let active = null;
+  let focusedSlot = null;
+
+  function ownText(el) {
+    return Array.from(el.childNodes)
+      .filter(n => !(n.nodeType === 1 && n.classList.contains("info-btn")))
+      .map(n => n.textContent).join("").trim();
+  }
+
+  function attach(anchor, key, slot) {
+    if (anchor.matches("input, select, textarea")) anchor = anchor.closest("label") || anchor;
+    const inside = anchor.matches("h2, th, .k");
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "info-btn";
+    btn.dataset.info = key;
+    btn.dataset.slot = slot;
+    btn.setAttribute("aria-label", "About " + INFO[key].name);
+    btn.setAttribute("aria-expanded", "false");
+    btn.setAttribute("aria-controls", popup.id);
+    const glyph = document.createElement("span");
+    glyph.className = "info-glyph";
+    glyph.setAttribute("aria-hidden", "true");
+    btn.append(glyph);
+
+    if (inside) {
+      anchor.append(btn);
+    } else if (key === "crumbs") {
+      anchor.prepend(btn);
+    } else {
+      const pair = document.createElement("span");
+      pair.className = "info-pair";
+      if (anchor.id === "fetchUrl") pair.classList.add("info-pair-grow");
+      anchor.before(pair);
+      pair.append(anchor, btn);
+      pair.hidden = anchor.hidden;
+    }
+    return btn;
+  }
+
+  function decorate() {
+    for (const [key, item] of Object.entries(INFO)) {
+      item.at.forEach((target, ti) => {
+        const sel = typeof target === "string" ? target : target.sel;
+        document.querySelectorAll(sel).forEach((el, ei) => {
+          if (typeof target !== "string" && !target.text.includes(ownText(el))) return;
+          const slot = key + "-" + ti + "-" + (typeof target === "string" ? ei : 0);
+          const anchor = el.matches("input, select, textarea") ? (el.closest("label") || el) : el;
+          const inside = anchor.matches("h2, th, .k");
+          let present = false;
+          if (inside || key === "crumbs") {
+            present = Array.from(anchor.children).some(c => c.matches(".info-btn") && c.dataset.info === key);
+          } else {
+            present = !!(anchor.parentElement && anchor.parentElement.classList.contains("info-pair") &&
+              anchor.parentElement.querySelector(".info-btn"));
+          }
+          if (!present) {
+            attach(anchor, key, slot);
+          }
+        });
+      });
+    }
+    document.querySelectorAll(".info-pair").forEach(pair => {
+      const hidden = pair.firstElementChild.hidden;
+      if (pair.hidden !== hidden) pair.hidden = hidden;
+    });
+    if (active && !active.isConnected) {
+      const replacement = document.querySelector('.info-btn[data-slot="' + active.dataset.slot + '"]');
+      if (replacement) {
+        active = replacement;
+        active.setAttribute("aria-expanded", "true");
+        active.setAttribute("aria-describedby", body.id);
+      } else {
+        closeInfo(false);
+      }
+    }
+    if (active && (!active.getClientRects().length || active.closest("[hidden]"))) closeInfo(false);
+    if (focusedSlot) {
+      const current = document.querySelector('.info-btn[data-slot="' + focusedSlot + '"]');
+      if (current && document.activeElement === document.body) current.focus({preventScroll: true});
+    }
+    if (active) position();
+  }
+
+  function position() {
+    if (!active) return;
+    const m = 10, gap = 6;
+    const vw = document.documentElement.clientWidth;
+    const vv = window.visualViewport;
+    const vh = vv ? vv.height : window.innerHeight;
+    const topLimit = vv ? vv.offsetTop : 0;
+    const r = active.getBoundingClientRect();
+    popup.style.maxWidth = Math.max(0, vw - 2 * m) + "px";
+    popup.style.maxHeight = Math.max(0, vh - 2 * m) + "px";
+    const w = popup.offsetWidth;
+    const h = popup.offsetHeight;
+    const left = Math.min(Math.max(m, r.left + r.width / 2 - w / 2), Math.max(m, vw - w - m));
+    const below = topLimit + vh - m - (r.bottom + gap);
+    const above = r.top - gap - (topLimit + m);
+    let top;
+    if (h <= below) top = r.bottom + gap;
+    else if (h <= above) top = r.top - gap - h;
+    else {
+      const space = Math.max(below, above);
+      if (space >= 100) {
+        popup.style.maxHeight = space + "px";
+        top = below >= above ? r.bottom + gap : r.top - gap - popup.offsetHeight;
+      } else {
+        top = topLimit + Math.max(m, (vh - h) / 2);
+      }
+    }
+    popup.style.left = left + "px";
+    popup.style.top = Math.max(topLimit + m, Math.min(top, topLimit + vh - m - popup.offsetHeight)) + "px";
+  }
+
+  function closeInfo(restoreFocus) {
+    const prev = active;
+    active = null;
+    popup.hidden = true;
+    if (prev) {
+      prev.setAttribute("aria-expanded", "false");
+      prev.removeAttribute("aria-describedby");
+      if (restoreFocus && prev.isConnected) prev.focus({preventScroll: true});
+    }
+  }
+
+  function openInfo(btn) {
+    closeInfo(false);
+    const item = INFO[btn.dataset.info];
+    if (!item) return;
+    active = btn;
+    title.textContent = item.name;
+    body.textContent = item.text;
+    popup.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    btn.setAttribute("aria-describedby", body.id);
+    position();
+  }
+
+  close.addEventListener("click", () => closeInfo(true));
+
+  document.addEventListener("pointerdown", ev => {
+    if (!active) return;
+    if (popup.contains(ev.target) || active.contains(ev.target)) return;
+    const other = ev.target instanceof Element && ev.target.closest(".info-btn");
+    if (!other) closeInfo(false);
+  }, true);
+
+  document.addEventListener("click", ev => {
+    const target = ev.target instanceof Element ? ev.target : null;
+    const btn = target && target.closest(".info-btn");
+    if (btn) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (active === btn) closeInfo(false);
+      else openInfo(btn);
+      return;
+    }
+    if (active && !popup.contains(ev.target)) closeInfo(false);
+  }, true);
+
+  document.addEventListener("keydown", ev => {
+    if (ev.key === "Escape" && active) {
+      ev.preventDefault();
+      closeInfo(true);
+    }
+  });
+
+  document.addEventListener("focusin", ev => {
+    const target = ev.target instanceof Element ? ev.target : null;
+    const btn = target && target.closest(".info-btn");
+    focusedSlot = btn ? btn.dataset.slot : null;
+    if (active && !active.contains(ev.target) && !popup.contains(ev.target)) closeInfo(false);
+  });
+  document.addEventListener("focusout", ev => {
+    if (ev.target instanceof Element && ev.target === active && ev.relatedTarget) focusedSlot = null;
+  });
+  document.addEventListener("pointerdown", ev => {
+    if (!(ev.target instanceof Element && ev.target.closest(".info-btn"))) focusedSlot = null;
+  }, true);
+
+  window.addEventListener("resize", position);
+  window.addEventListener("scroll", () => {
+    if (!active) return;
+    const r = active.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > window.innerHeight) closeInfo(false);
+    else position();
+  }, true);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", position);
+    window.visualViewport.addEventListener("scroll", position);
+  }
+
+  decorate();
+  const observer = new MutationObserver(records => {
+    const relevant = records.some(r => {
+      if (popup.contains(r.target)) return false;
+      if (r.type === "attributes") return r.attributeName === "hidden" && r.target !== popup;
+      return true;
+    });
+    if (relevant) decorate();
+  });
+  observer.observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"]});
+})();
