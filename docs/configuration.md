@@ -39,7 +39,7 @@ ResFork applies settings in this order. Later settings win:
 | `--archive-credentials-store PATH` | `archive_credentials_store` | None | Writable JSON file outside the share. Enables saving Internet Archive keys through the API. |
 | — | `archive_access_key`, `archive_secret_key` | None | Your Internet Archive access key and secret key, stored directly in the config file. |
 | — | `archive_logged_in_user`, `archive_logged_in_sig` | None | Optional Internet Archive login cookies, used together with the keys. |
-| `--archive-internet-archive-enabled` | `archive_internet_archive_enabled` | `false` | Turn on Internet Archive search, item file listing, and connector downloads. |
+| `--archive-internet-archive-enabled` | `archive_internet_archive_enabled` | `false` | Turn on Internet Archive search, item file listing, and connector downloads, including the **archive.org** web UI tab. |
 | `--archive-cache-dir DIR` | `archive_cache_dir` | user cache directory, `resfork/archive` | Directory outside the share for cached archive searches, listings, and pause state. |
 
 To turn off a boolean that the config file enables, pass the flag as `--auto-fix-tc=false`, `--read-only=false`, or `--allow-private-fetch=false`.

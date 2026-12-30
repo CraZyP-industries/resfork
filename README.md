@@ -160,6 +160,7 @@ Open `http://<host>:8480/`.
 - **Resource forks, uploads, and downloads**: open a file in the Share Browser to see its resource fork, icons, sounds, and text. Use **Upload File** to add a file, or **Fetch URL** to download one from a URL.
 - **Rules** tab: view and edit custom Type/Creator rules. Editing needs a custom rules file set with `--rules`.
 - **Lookup** tab: search the built-in 18,984-entry Type/Creator catalog by text, Type, Creator, extension, or group, with a case-insensitive option. Each result can be copied as `TYPE/CREA`, or **Use in Inspector** fills the Set Type/Creator form for the file currently selected in the Share Browser.
+- **archive.org** tab: search Internet Archive, view an item's files, and download a file to a chosen folder on the share. This is off by default; see [Archive integration](docs/archive-integration.md#searching-in-the-web-ui).
 - **HFS Images** tab: enter an HFS disk image path under `--root`, or press **Find images in share** to list `.dsk`, `.img`, `.dc42`, `.toast`, and `.hfs` files. **Inspect** shows the volume name, container format, dates, block size, and file/folder counts, plus a table of every folder and file (path, Type, Creator, Finder flags, data fork size, resource fork size). Choose an output subfolder and backend (`xattr`, `appledouble`, or `dotunderscore`), run **Preview Extract (Dry Run)** to see what would be written, then **Extract Image**. In the Share Browser inspector, **Inspect HFS Image** opens the selected file in this tab.
 
 ### HTTP API
