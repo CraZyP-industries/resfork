@@ -79,7 +79,7 @@ func findSidecars(root string, recursive bool, from string) ([]sidecarRef, error
 		if !d.IsDir() {
 			return nil
 		}
-		if d.Name() == ".AppleDouble" && path != root {
+		if (d.Name() == ".AppleDouble" || d.Name() == ".resfork-prodos-backup") && path != root {
 			return filepath.SkipDir
 		}
 		return visitDir(path)
@@ -152,11 +152,25 @@ func cmdMigrate(args []string, stdout, stderr io.Writer) error {
 				m.ResourceFork = rs
 				m.HasResource = true
 			}
-			if !m.HasFinder && !m.HasResource {
-				if *asJSON {
-					note(migrateResult{Sidecar: r.Path, Target: r.Target, Action: "skipped", Reason: "no Finder info or resource fork", DryRun: *dry})
+			if d, ok := ad.Get(fork.IDProDOSInfo); ok {
+				m.ProDOSRaw = d
+				if p, derr := fork.DecodeProDOSInfo(d); derr == nil {
+					// Skip the all-zero placeholder entry that Netatalk reserves.
+					if p != (fork.ProDOSInfo{}) {
+						m.ProDOS = p
+						m.HasProDOS = true
+					} else {
+						m.ProDOSRaw = nil
+					}
 				} else {
-					fmt.Fprintf(stdout, "skip %s: no Finder info or resource fork\n", r.Path)
+					m.ProDOSInvalid = true
+				}
+			}
+			if !m.HasFinder && !m.HasResource && !m.HasProDOS && !m.ProDOSInvalid {
+				if *asJSON {
+					note(migrateResult{Sidecar: r.Path, Target: r.Target, Action: "skipped", Reason: "no Finder info, resource fork, or ProDOS info", DryRun: *dry})
+				} else {
+					fmt.Fprintf(stdout, "skip %s: no Finder info, resource fork, or ProDOS info\n", r.Path)
 				}
 				continue
 			}
@@ -198,6 +212,13 @@ func cmdMigrate(args []string, stdout, stderr io.Writer) error {
 					r.Path, r.Target, dest, code(m.FinderInfo.Type()), code(m.FinderInfo.Creator()), len(m.ResourceFork))
 			}
 			if *cleanup {
+				if m.HasProDOS || m.ProDOSInvalid {
+					rec, rerr := fork.ReadProDOSRecord(r.Target)
+					if rerr != nil || !(rec.Found || rec.Invalid) || string(rec.Raw) != string(m.ProDOSRaw) {
+						errs = append(errs, fmt.Errorf("%s: ProDOS info was not verified at %s; source sidecar kept", r.Path, r.Target))
+						continue
+					}
+				}
 				if err := os.Remove(r.Path); err != nil {
 					errs = append(errs, err)
 					continue
@@ -326,7 +347,7 @@ func auditDir(root string, recursive bool) (*auditReport, error) {
 				return err
 			}
 			if d.IsDir() {
-				if d.Name() == ".AppleDouble" && path != root {
+				if (d.Name() == ".AppleDouble" || d.Name() == ".resfork-prodos-backup") && path != root {
 					return filepath.SkipDir
 				}
 				dirs = append(dirs, path)
@@ -428,7 +449,13 @@ func auditDir(root string, recursive bool) (*auditReport, error) {
 				}
 			}
 			if e.Type().IsRegular() {
-				if !obj.Meta.HasFinder {
+				if kind, detail := checkProDOS(p, obj); kind != "" {
+					add(p, kind, detail)
+				}
+				appleII := obj.Meta.HasProDOS || obj.Meta.ProDOSInvalid || (obj.Meta.HasFinder && fork.IsProDOSFinder(obj.Meta.FinderInfo))
+				if appleII {
+					// Apple II files are covered by the ProDOS checks.
+				} else if !obj.Meta.HasFinder {
 					add(p, "missing_type_creator", "no Finder info")
 				} else if fork.IsBlank(obj.Meta.FinderInfo.Type()) || fork.IsBlank(obj.Meta.FinderInfo.Creator()) {
 					add(p, "missing_type_creator", fmt.Sprintf("type %s creator %s",

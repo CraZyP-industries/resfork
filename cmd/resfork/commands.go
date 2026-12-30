@@ -261,6 +261,14 @@ func cmdFixTC(args []string, stdout, stderr io.Writer) error {
 		if err != nil {
 			return err
 		}
+		if fork.IsAppleIIFile(p) {
+			if *asJSON {
+				results = append(results, fixTCResult{Path: p, Action: "skipped", OldType: code(obj.Meta.FinderInfo.Type()), OldCreator: code(obj.Meta.FinderInfo.Creator()), Reason: "Apple II file"})
+				return nil
+			}
+			fmt.Fprintf(stdout, "skip %s: Apple II file\n", p)
+			return nil
+		}
 		fi := obj.Meta.FinderInfo
 		curT, curC := fi.Type(), fi.Creator()
 		missing := !obj.Meta.HasFinder || fork.IsBlank(curT) || fork.IsBlank(curC)
@@ -589,6 +597,21 @@ func unpackOne(p, outDir, backend, style string, dry, force bool, stdout io.Writ
 		m.ResourceFork = f.ResourceFork
 		m.HasResource = true
 	}
+	if f.HasProDOS {
+		if p, derr := fork.DecodeProDOSInfo(f.ProDOS); derr == nil {
+			m.ProDOS = p
+			m.HasProDOS = true
+			// Apple II clients read the type from Finder info. If the container
+			// has no pdos Finder info, add the matching mapping.
+			if !m.HasFinder || (!fork.IsProDOSFinder(m.FinderInfo) && fork.IsBlank(m.FinderInfo.Type()) && fork.IsBlank(m.FinderInfo.Creator())) {
+				m.FinderInfo = fork.ApplyProDOSFinder(m.FinderInfo, p)
+				m.HasFinder = true
+			}
+		} else {
+			m.ProDOSRaw = f.ProDOS
+			m.ProDOSInvalid = true
+		}
+	}
 	if err := fork.StoreMeta(dst, be, st, m); err != nil {
 		return res, err
 	}
@@ -657,6 +680,15 @@ func cmdPack(args []string, stdout, stderr io.Writer) error {
 			HasFinder:    obj.Meta.HasFinder,
 		}
 		f.FinderInfo = obj.Meta.FinderInfo.Raw
+		if *format == "applesingle" {
+			if obj.Meta.HasProDOS {
+				f.ProDOS = obj.Meta.ProDOS.Encode()
+				f.HasProDOS = true
+			} else if obj.Meta.ProDOSInvalid {
+				f.ProDOS = obj.Meta.ProDOSRaw
+				f.HasProDOS = true
+			}
+		}
 		if obj.Meta.HasDates {
 			f.Created = uint32(obj.Meta.Dates.Create)
 			f.Modified = uint32(obj.Meta.Dates.Modify)

@@ -33,6 +33,7 @@ Commands:
   pack      Pack live forked files into MacBinary III .bin files
   migrate   Move legacy .AppleDouble/ or ._* metadata into xattrs (or sidecars)
   audit     Scan a share for orphaned sidecars, missing codes, and corrupt metadata
+  prodos    Show, set, or repair Apple II ProDOS file type, aux type, and access
   lookup    Search the built-in Classic Mac OS Type/Creator catalog
   fetch     Download a Classic Mac archive/image from a URL (with optional unpack & auto-fix)
   archive   Search Internet Archive, list an item's files, or download one file
@@ -73,6 +74,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cmdMigrate(args[1:], stdout, stderr)
 	case "audit":
 		err = cmdAudit(args[1:], stdout, stderr)
+	case "prodos":
+		err = cmdProDOS(args[1:], stdout, stderr)
 	case "lookup":
 		err = cmdLookup(args[1:], stdout, stderr)
 	case "fetch":
@@ -182,7 +185,7 @@ func walk(paths []string, recursive bool, fn func(path string) error) error {
 			}
 			base := d.Name()
 			if d.IsDir() {
-				if base == ".AppleDouble" && path != p {
+				if (base == ".AppleDouble" || base == ".resfork-prodos-backup") && path != p {
 					return filepath.SkipDir
 				}
 				return nil

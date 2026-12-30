@@ -242,6 +242,30 @@ Reports problems without changing anything. Finding issues doesn't make the comm
 | `encoding` | A file name isn't valid UTF-8 or contains a line break |
 | `unreadable` | A file or folder couldn't be read |
 
+## prodos
+
+```
+resfork prodos show [options] <path...>
+resfork prodos set --type <t> [--aux <a>] [--access <x>] [options] <path...>
+resfork prodos repair [options] <dir...>
+```
+
+Shows, sets, or repairs Apple II ProDOS file type, aux type, and access information. `show` prints the saved ProDOS record and the Finder info. `set` writes matching `pdos` Finder info plus the full record. `repair` is a dry run unless you pass `--apply`. See [Apple II ProDOS metadata](prodos.md).
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--type` | — | ProDOS file type for `set`, e.g. `$06` |
+| `--aux` | saved value or 0 | ProDOS aux type for `set` |
+| `--access` | saved value or `$00C3` | ProDOS access word for `set` |
+| `--force` | off | `set` may replace existing Mac Finder info |
+| `--apply` | off | `repair` writes changes |
+| `--prefer` | `finder` | `repair` keeps `finder` or `record` when they differ |
+| `--backup-dir` | `.resfork-prodos-backup` next to the file | Where `repair` saves old metadata |
+| `--backend` | `auto` | Where to store: auto, xattr, appledouble, dotunderscore |
+| `--dry-run` | off | `set` shows changes without writing |
+| `--json` | off | Output JSON |
+| `-r`, `--recursive` | off | Recurse into directories |
+
 ## lookup
 
 ```text
