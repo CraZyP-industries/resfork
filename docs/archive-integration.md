@@ -1,18 +1,18 @@
 # Archive integration
 
-!!! note "Internet Archive search is not in a release yet"
-    Internet Archive search is on the main branch and off by default. It isn't part of ResFork v0.6.0. See [Internet Archive search](#internet-archive-search). The Internet Archive account credentials described below are available starting with ResFork v0.6.0.
+!!! note "Internet Archive search is off by default"
+    Internet Archive search is available starting with ResFork v0.7.0 and is off by default. See [Internet Archive search](#internet-archive-search). The Internet Archive account credentials described below are available starting with ResFork v0.6.0.
 
 ## Available today: direct URL fetch
 
-Today, ResFork can download one file from an HTTP or HTTPS URL that the user supplies. Use [`resfork fetch`](cli.md#fetch), [`POST /api/fetch`](api.md#post-apifetch), or **Fetch URL** in the web UI.
+Today, ResFork can download one file from an HTTP or HTTPS URL that the user supplies. Use [`resfork fetch`](cli.md#fetch), [`POST /api/fetch`](api.md#post-apifetch), or **Fetch URL** on the web UI **Add files** page.
 
 ```sh
 resfork fetch --dir /srv/mac/incoming --unpack https://example.com/game.sit
 ```
 
 - The download happens only when a user sends a fetch request. ResFork doesn't search or crawl websites.
-- The request identifies itself with the User-Agent `ResFork/<version>`, for example `ResFork/0.6.0`.
+- The request identifies itself with the User-Agent `ResFork/<version>`, for example `ResFork/0.7.0`.
 - Without configured credentials, the server sends no site account credentials.
 - ResFork doesn't store cookies received from a site for later requests.
 - The file is saved through a temporary file and then renamed into place. An existing file is kept unless the user chooses to overwrite it.
@@ -57,7 +57,7 @@ Use [`resfork archive`](cli.md#archive) or the [`/api/archive/` routes](api.md#g
 
 ### Searching in the web UI
 
-Open the **archive.org** tab. Enter search text and press **Search**. By default, the search covers software; choose **All media** to search everything. **Previous** and **Next** move between pages of 25 results.
+Open **Add files**, then **Search archive.org**. Enter search text and press **Search**. By default, the search covers software; choose **All media** to search everything. **Previous** and **Next** move between pages of 25 results.
 
 Press **View files** to see an item and its files. **Show derived and metadata files** includes extra copies and metadata that are usually hidden. Press **Choose** on a file, pick an existing destination folder on the share, and press **Download to share**. **Auto-unpack** and **Auto-fix** are off unless you turn them on.
 

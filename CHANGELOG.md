@@ -6,7 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 The RetroNAS installer module lives in Paul Doyle's own RetroNAS fork. It is still being fine-tuned and isn't in upstream RetroNAS yet.
 
-## [Unreleased]
+## [0.7.0] - 2026-12-30
+
+**Breaking changes:** the Docker image now starts read-only, does not watch the share, runs as user 568, and needs an access token. Uploads, HFS extraction, HFS image creation, `hfs fix-icons`, and BlueSCSI preparation no longer replace an existing file unless you ask them to. See **Changed** below and the upgrade notes in the install documentation.
+
+### Changed
+
+- The web UI is reorganized into four places named for jobs: **Files** (the first screen), **Fix problems**, **Add files**, and **More**. Files shows a plain list with each item's kind and size, and a file's most likely actions come first, with technical details and the other actions under **Advanced details**. The former Dashboard, Lookup, HFS Images, Rules, and Migrate pages are under **More**, Audit is under **Fix problems**, and uploads, URL downloads, and archive.org search are under **Add files**. A server that needs a token shows a sign-in screen, and a read-only server shows a **View only** banner. The HTTP API is unchanged. When an upload, HFS extract, HFS create, HFS fix-icons, or BlueSCSI prep is refused because the destination exists (HTTP 409), the web UI says so and offers **Replace existing file**, which asks for confirmation and then retries with `overwrite=true`.
+- Existing files are no longer replaced silently. HFS extraction, HFS image creation, `hfs fix-icons`, BlueSCSI image preparation, and uploads now refuse to replace an existing file by default, leave it unchanged, and say which path already exists. The command line accepts `--overwrite` for the HFS commands, and the API accepts `overwrite: true` or `force: true` and returns 409 when it refuses. Unpacking, packing, and downloads already refused existing outputs unless `--force` or `force` was set; they now also refuse when an AppleDouble sidecar for the output already exists, and they place new files so that a file created at the same moment is not replaced.
+- The Docker image now starts read-only, does not watch or automatically unpack the mounted share, runs as the unprivileged user 568, and refuses to start `serve` without an access token. Set `RESFORK_AUTH_TOKEN`, or set `RESFORK_ALLOW_UNAUTHENTICATED=1` to run without a token. See the upgrade notes in the install documentation. The `resfork` binary's own defaults are unchanged.
 
 ### Changed
 
@@ -15,7 +23,7 @@ The RetroNAS installer module lives in Paul Doyle's own RetroNAS fork. It is sti
 
 ### Added
 
-- **archive.org** tab in the web UI: search Internet Archive, browse result pages and item files, and download a file to a chosen folder on the share. Downloads ask before replacing an existing file.
+- **Search archive.org** on the web UI **Add files** page: search Internet Archive, browse result pages and item files, and download a file to a chosen folder on the share. Downloads ask before replacing an existing file.
 - Internet Archive search, item file listing, and single-file download in the `resfork archive` command and the `/api/archive/` routes. This is off by default and must be turned on by an administrator. Searches run only when a user starts one. Results link back to each item page, and downloads check the checksums Internet Archive lists.
 
 ## [0.6.0] - 2026-12-30

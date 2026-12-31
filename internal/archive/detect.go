@@ -21,7 +21,7 @@ const (
 	FormatStuffIt5 = "stuffit5"   // StuffIt 5.x ("StuffIt (c)1997-...")
 	FormatStuffItX = "stuffitx"   // StuffIt X ("StuffIt!" / "StuffIt?")
 	FormatCompact  = "compactpro" // Compact Pro (.cpt)
-	FormatSEA      = "sea"        // self-extracting archive recognised by extension only
+	FormatSEA      = "sea"        // self-extracting archive recognized by extension only
 )
 
 // HeadSize is how many leading bytes Detect needs.

@@ -18,8 +18,8 @@
 | MacBinary and BinHex names | Names are cut to 63 bytes when packing. |
 | Operating systems | Netatalk xattrs are supported on Linux only. Published release builds are for Linux amd64 and arm64. |
 
-## Known behavior in v0.6.0
+## Known behavior in v0.7.0
 
-- Uploading a file always replaces an existing file with the same name.
-- HFS extraction, HFS creation, and BlueSCSI preparation replace existing output files.
+- Since v0.7.0, uploading a file keeps an existing file with the same name and returns 409, unless `overwrite=true` or `force=true` is sent.
+- Since v0.7.0, HFS extraction, HFS creation, `hfs fix-icons`, and BlueSCSI preparation keep existing output files and report which path exists, unless `--overwrite` or `overwrite: true` is used.
 - HFS extraction renames the folder custom-icon file `Icon\r` to `Icon_`. See [HFS disk images](hfs.md).
