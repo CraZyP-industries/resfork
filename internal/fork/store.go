@@ -41,6 +41,7 @@ type Meta struct {
 	HasResource  bool
 	RealName     string
 	Comment      string
+	HasComment   bool
 	Dates        Dates
 	HasDates     bool
 	// ProDOS holds AppleDouble entry 11 when the file has one.
@@ -135,6 +136,7 @@ func metaFromAD(ad *AppleDouble) Meta {
 	}
 	if c, ok := ad.Get(IDComment); ok {
 		m.Comment = strings.TrimRight(string(c), "\x00")
+		m.HasComment = len(m.Comment) > 0
 	}
 	if d, ok := ad.Dates(); ok {
 		m.Dates = d
@@ -223,19 +225,31 @@ func RawMetadataXattr(path string) ([]byte, bool, error) {
 // m.HasFinder is true (merged into any existing metadata blob). The resource
 // fork xattr is written when m.HasResource is true and non-empty.
 func WriteXattrMeta(path string, m Meta) error {
-	if m.HasFinder {
+	if m.HasFinder || m.HasComment {
 		existing, _, err := getxattr(path, XattrMetadata)
 		if err != nil {
 			return err
 		}
-		blob, err := UpdateMetadataFinderInfo(existing, m.FinderInfo)
-		if err != nil {
-			// Existing blob is corrupt: replace it.
-			blob = NewNetatalkMetadata(m.FinderInfo)
+		blob := existing
+		if m.HasFinder {
+			blob, err = UpdateMetadataFinderInfo(blob, m.FinderInfo)
+			if err != nil {
+				// Existing blob is corrupt: replace it.
+				blob = NewNetatalkMetadata(m.FinderInfo)
+			}
 		}
-		if m.HasDates && len(existing) == 0 {
-			ad, _ := ParseAppleDouble(blob)
-			_ = ad
+		if m.HasComment {
+			if len(m.Comment) > MaxCommentLen {
+				return fmt.Errorf("%s: comment is %d bytes (Classic Mac limit is %d bytes)", path, len(m.Comment), MaxCommentLen)
+			}
+			blob, err = UpdateMetadataComment(blob, m.Comment)
+			if err != nil {
+				// Existing blob is corrupt: replace it.
+				blob, err = UpdateMetadataComment(nil, m.Comment)
+				if err != nil {
+					return err
+				}
+			}
 		}
 		if err := setxattr(path, XattrMetadata, blob); err != nil {
 			return fmt.Errorf("%s: set %s: %w", path, XattrMetadata, err)
@@ -275,6 +289,16 @@ func WriteSidecar(path, style string, m Meta) error {
 	}
 	if m.HasFinder {
 		ad.SetFinderInfo(m.FinderInfo)
+	}
+	if m.HasComment {
+		if len(m.Comment) > MaxCommentLen {
+			return fmt.Errorf("%s: comment is %d bytes (Classic Mac limit is %d bytes)", path, len(m.Comment), MaxCommentLen)
+		}
+		if m.Comment == "" {
+			ad.Remove(IDComment)
+		} else {
+			ad.Set(IDComment, []byte(m.Comment))
+		}
 	}
 	if m.HasResource {
 		if len(m.ResourceFork) > 0 {

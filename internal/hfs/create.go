@@ -236,6 +236,9 @@ func timeToMacSec(t time.Time) uint32 {
 }
 
 func sanitizeHFSName(name string, maxBytes int) []byte {
+	if name == SambaFruitIconName {
+		name = FolderIconName
+	}
 	name = strings.ReplaceAll(name, ":", "-")
 	b := EncodeMacRoman(name)
 	if len(b) > maxBytes {
@@ -372,13 +375,33 @@ func collectSourceItems(srcDir string, volNameMac []byte, backend string, nowMac
 				if mt == 0 {
 					mt = nowMac
 				}
+				cr, md, bk := mt, mt, uint32(0)
+				var fi [32]byte
+				if meta, merr := readMetaForCreate(full, backend); merr == nil {
+					if meta.HasFinder {
+						fi = meta.FinderInfo.Raw
+					}
+					if meta.HasDates {
+						if meta.Dates.Create != 0 {
+							cr = uint32(meta.Dates.Create)
+						}
+						if meta.Dates.Modify != 0 {
+							md = uint32(meta.Dates.Modify)
+						}
+						if meta.Dates.Backup != 0 {
+							bk = uint32(meta.Dates.Backup)
+						}
+					}
+				}
 				d := &srcItem{
 					isDir:      true,
 					cnid:       nextCNID,
 					parentCNID: parent.cnid,
 					name:       macName,
-					created:    mt,
-					modified:   mt,
+					finderInfo: fi,
+					created:    cr,
+					modified:   md,
+					backup:     bk,
 				}
 				nextCNID++
 				parent.valence++

@@ -25,4 +25,3 @@
 - Since v0.7.0, HFS extraction, HFS creation, `hfs fix-icons`, and BlueSCSI preparation keep existing output files and report which path exists, unless `--overwrite` or `overwrite: true` is used.
 - MFS and Mac ISO 9660 images are read-only.
 - PICT previews draw bitmaps and pixmaps (1, 2, 4, 8, 16, and 32-bit, packed or unpacked), rectangles, rounded rectangles, ovals, arcs (as ovals), lines, and polygons. Text, regions, clipping, patterns, and transfer modes are not drawn.
-- HFS extraction renames the folder custom-icon file `Icon\r` to `Icon_`. See [HFS disk images](hfs.md).

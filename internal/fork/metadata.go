@@ -8,6 +8,9 @@ import (
 // NetatalkEASize is the size of the Netatalk metadata xattr blob (AD_DATASZ_EA).
 const NetatalkEASize = 402
 
+// MaxCommentLen is the Classic Mac / Netatalk Finder comment byte limit.
+const MaxCommentLen = eaCommentLen
+
 // Offsets inside the Netatalk EA layout.
 const (
 	eaEntries     = 8
@@ -113,6 +116,53 @@ func UpdateMetadataFinderInfo(existing []byte, fi FinderInfo) ([]byte, error) {
 		}
 	}
 	return nil, fmt.Errorf("%w: metadata xattr has no Finder info entry", ErrCorrupt)
+}
+
+// UpdateMetadataComment returns a copy of an existing metadata blob with its
+// Finder comment replaced by comment, preserving Finder info, dates, and
+// private Netatalk fields. Passing "" clears the comment.
+func UpdateMetadataComment(existing []byte, comment string) ([]byte, error) {
+	if len(comment) > MaxCommentLen {
+		return nil, fmt.Errorf("comment is %d bytes (Classic Mac limit is %d bytes)", len(comment), MaxCommentLen)
+	}
+	if len(existing) == 0 {
+		existing = NewNetatalkMetadata(FinderInfo{})
+	}
+	if hasLegacyPrivateIDs(existing) {
+		existing = rebuildLegacyMetadata(existing)
+	}
+	if _, err := ParseMetadataEA(existing); err != nil {
+		return nil, err
+	}
+	// In the standard 402-byte Netatalk EA layout, patch the 200-byte comment
+	// slot and its entry length in place so private fields and offsets stay put.
+	if len(existing) >= eaCommentOff+eaCommentLen {
+		n := int(binary.BigEndian.Uint16(existing[24:26]))
+		for i := 0; i < n; i++ {
+			p := HeaderLen + i*EntryLen
+			if binary.BigEndian.Uint32(existing[p:p+4]) == IDComment {
+				off := int(binary.BigEndian.Uint32(existing[p+4 : p+8]))
+				if off == eaCommentOff {
+					out := append([]byte(nil), existing...)
+					clear(out[eaCommentOff : eaCommentOff+eaCommentLen])
+					copy(out[eaCommentOff:], comment)
+					binary.BigEndian.PutUint32(out[p+8:p+12], uint32(len(comment)))
+					return out, nil
+				}
+			}
+		}
+	}
+	// Non-standard AppleDouble metadata xattr: rebuild via AppleDouble encoder.
+	ad, err := ParseMetadataEA(existing)
+	if err != nil {
+		return nil, err
+	}
+	if comment == "" {
+		ad.Remove(IDComment)
+	} else {
+		ad.Set(IDComment, []byte(comment))
+	}
+	return ad.Encode(), nil
 }
 
 // hasLegacyPrivateIDs reports whether b is a metadata xattr written by an

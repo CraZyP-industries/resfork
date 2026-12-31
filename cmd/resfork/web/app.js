@@ -802,6 +802,7 @@ async function inspect(path, opts) {
       '<div style="display:contents"><dt>Finder flags</dt><dd class="mono">' + esc(f.finder_flags) + '</dd></div>' +
       '<div style="display:contents"><dt>Label</dt><dd>' + esc(f.label_name || "None") + ' <span class="muted">(' + (f.label || 0) + ')</span></dd></div>' +
       '<div style="display:contents"><dt>Backend</dt><dd>' + esc(backendWords(f)) + '</dd></div>' +
+      (f.comment ? '<div style="display:contents"><dt>Comment</dt><dd>' + esc(f.comment) + '</dd></div>' : '') +
       (f.sidecar ? '<div style="display:contents"><dt>Sidecar</dt><dd class="mono">' + esc(f.sidecar) + '</dd></div>' : '') +
       '<div style="display:contents"><dt>Path</dt><dd class="mono">' + esc(path) + '</dd></div>' +
       '</dl>';
@@ -833,6 +834,10 @@ async function inspect(path, opts) {
       '<label><input type="checkbox" id="flgStat"' + (f.stationery?' checked':'') + '> Stationery</label>' +
       '<label><input type="checkbox" id="flgInit"' + (f.inited?' checked':'') + '> Inited</label>' +
       '<button class="act" id="btnSaveFlags">Save Flags</button></div></div>';
+
+    h += '<div class="tool-group"><h3>Finder comment</h3><p class="muted">Get Info comment stored in Mac metadata (up to 200 bytes).</p>' +
+      '<div class="row"><input type="text" id="finderComment" maxlength="200" style="min-width:20em;flex:1" placeholder="No Finder comment" value="' + esc(f.comment || "") + '">' +
+      '<button class="act" id="btnSaveComment"' + (isReadOnly ? ' disabled' : '') + '>Save Comment</button></div></div>';
 
     h += '<div class="tool-group"><h3>Icons</h3><p class="muted">Repair the Finder icon settings for this file, or for every file if this is a folder.</p>' +
       '<div class="row"><button class="sec" id="btnFixIconsPrev">Fix Icons (Dry Run)</button><button class="act" id="btnFixIcons">Fix Icons (Apply)</button>' +
@@ -873,6 +878,14 @@ async function inspect(path, opts) {
     $("#btnFix").onclick = async () => {
       try { const x = await post("/api/fix-tc", { path, dry_run: false, force: $("#fixForce").checked }); const html = '<div class="result-box"><b>Done.</b>' + fixHTML(x) + '</div>'; showMsg("Fixed " + name, true); await inspect(path, { keepAdv: !has("btnFixPrev") }); const o = has("btnFixPrev") ? $("#quickOut") : $("#actOut"); if (o) o.innerHTML = html; browse(curDir); }
       catch (e) { showMsg("Couldn't fix the file: " + e.message); }
+    };
+    $("#btnSaveComment").onclick = async () => {
+      try {
+        const val = $("#finderComment").value;
+        await post("/api/set-comment", { path, comment: val });
+        showMsg(val ? "Saved Finder comment for " + name : "Cleared Finder comment for " + name, true);
+        await inspect(path, { keepAdv: true });
+      } catch (e) { showMsg("Couldn't save the Finder comment: " + e.message); }
     };
     $("#btnSaveFlags").onclick = async () => {
       try {
@@ -1034,16 +1047,67 @@ async function inspectHFS() {
       ["Block size", (v.allocation_block_size || 0) + " bytes"], ["Blocks", (v.allocation_blocks || 0) + " (" + (v.free_blocks || 0) + " free)"],
       ["Files", v.file_count], ["Folders", v.folder_count]];
     $("#hfsVol").innerHTML = '<div class="grid" style="margin:10px 0">' + items.map(([k, val]) => '<div><div class="k">' + esc(k) + '</div><div class="v mono">' + esc(val ?? "") + '</div></div>').join("") + '</div>';
+    const canEdit = !isReadOnly && (v.filesystem || "hfs") === "hfs" && ["raw", "diskcopy42", "apm"].includes(v.container || "");
     const rows = (x.entries || []).map(e => {
       const depth = e.path.split("/").length - 1;
       const pad = 'style="padding-left:' + (8 + depth * 18) + 'px"';
+      const actBtns = (!isReadOnly ? '<button type="button" class="sec mini" data-hfs-extract="' + esc(e.path) + '">Extract</button>' : '') +
+        (canEdit ? ' <button type="button" class="sec mini" data-hfs-rm="' + esc(e.path) + '" data-hfs-dir="' + (e.is_dir ? '1' : '0') + '">Remove</button>' : '');
       return '<tr><td class="mono" ' + pad + '>' + (e.is_dir ? "📁 " : "📄 ") + esc(e.name || e.path) + (e.is_dir ? "/" : "") + '</td>' +
         '<td class="mono code">' + (e.is_dir ? "" : esc(e.type || "")) + '</td><td class="mono code">' + (e.is_dir ? "" : esc(e.creator || "")) + '</td>' +
         '<td class="mono">' + (e.is_dir ? "" : esc(e.finder_flags || "")) + '</td>' +
-        '<td>' + (e.is_dir ? "" : fmtSize(e.data_size)) + '</td><td>' + (e.is_dir ? "" : (e.rsrc_size ? fmtSize(e.rsrc_size) : "0 B")) + '</td></tr>';
+        '<td>' + (e.is_dir ? "" : fmtSize(e.data_size)) + '</td><td>' + (e.is_dir ? "" : (e.rsrc_size ? fmtSize(e.rsrc_size) : "0 B")) + '</td>' +
+        '<td>' + actBtns + '</td></tr>';
     }).join("");
-    $("#hfsList").innerHTML = '<div class="scroll"><table id="hfsTable"><thead><tr><th>Path</th><th>Type</th><th>Creator</th><th>Flags</th><th>Data Fork</th><th>Resource Fork</th></tr></thead><tbody>' +
-      (rows || '<tr><td colspan="6" class="muted">The volume is empty.</td></tr>') + '</tbody></table></div>';
+    let listHTML = '<div class="scroll"><table id="hfsTable"><thead><tr><th>Path</th><th>Type</th><th>Creator</th><th>Flags</th><th>Data Fork</th><th>Resource Fork</th><th>Actions</th></tr></thead><tbody>' +
+      (rows || '<tr><td colspan="7" class="muted">The volume is empty.</td></tr>') + '</tbody></table></div>';
+    if (canEdit) {
+      listHTML += '<div class="tool-group" style="margin-top:12px"><h3>Edit Classic HFS image</h3>' +
+        '<p class="muted">Add or replace files from the share, or create a folder. Changes are written safely via atomic replace.</p>' +
+        '<div class="row"><label>Source file on share <input type="text" id="hfsEditSrc" class="mono" placeholder="path/to/file" style="width:16em"></label>' +
+        '<label>Path in image <input type="text" id="hfsEditDst" class="mono" placeholder="(optional, e.g. Apps/File)" style="width:16em"></label>' +
+        '<label><input type="checkbox" id="hfsEditOverwrite"> overwrite</label>' +
+        '<button type="button" class="act mini" id="hfsEditAddBtn">Add File</button></div>' +
+        '<div class="row" style="margin-top:6px"><label>New folder in image <input type="text" id="hfsEditMkdir" class="mono" placeholder="Apps/NewFolder" style="width:18em"></label>' +
+        '<button type="button" class="sec mini" id="hfsEditMkdirBtn">New Folder</button></div></div>';
+    }
+    $("#hfsList").innerHTML = listHTML;
+    $("#hfsList").querySelectorAll("[data-hfs-extract]").forEach(btn => {
+      btn.onclick = () => runHFSExtractSingle(btn.dataset.hfsExtract, false);
+    });
+    $("#hfsList").querySelectorAll("[data-hfs-rm]").forEach(btn => {
+      btn.onclick = async () => {
+        const target = btn.dataset.hfsRm;
+        const isDir = btn.dataset.hfsDir === "1";
+        if (!confirm("Remove " + target + (isDir ? " and its contents" : "") + " from " + hfsCurrent + "?")) return;
+        try {
+          await post("/api/hfs/rm", { path: hfsCurrent, entry: target, recursive: isDir });
+          hfsMsg("Removed " + target + " from " + hfsCurrent + ".", true);
+          await inspectHFS();
+        } catch (err) { hfsMsg("Remove failed: " + err.message); }
+      };
+    });
+    const addBtn = $("#hfsEditAddBtn");
+    if (addBtn) addBtn.onclick = async () => {
+      const src = $("#hfsEditSrc").value.trim();
+      const dst = $("#hfsEditDst").value.trim();
+      if (!src) { hfsMsg("Enter a source file path on the share."); return; }
+      try {
+        const r = await post("/api/hfs/add", { path: hfsCurrent, src, dst, overwrite: $("#hfsEditOverwrite").checked, parents: true });
+        hfsMsg((r.action === "replaced" ? "Replaced " : "Added ") + r.entry + " in " + hfsCurrent + ".", true);
+        await inspectHFS();
+      } catch (err) { hfsMsg("Add file failed: " + err.message); }
+    };
+    const mkdirBtn = $("#hfsEditMkdirBtn");
+    if (mkdirBtn) mkdirBtn.onclick = async () => {
+      const entry = $("#hfsEditMkdir").value.trim();
+      if (!entry) { hfsMsg("Enter a folder path to create inside the image."); return; }
+      try {
+        const r = await post("/api/hfs/mkdir", { path: hfsCurrent, entry, parents: true });
+        hfsMsg("Created folder " + r.entry + "/ in " + hfsCurrent + ".", true);
+        await inspectHFS();
+      } catch (err) { hfsMsg("New folder failed: " + err.message); }
+    };
     $("#hfsExtractCard").hidden = false;
     $("#hfsOut").value = "";
     $("#hfsOut").placeholder = defaultHFSOut(x.path) + " (default)";
@@ -1071,6 +1135,25 @@ function hfsExtractBody(dry) {
   const be = $("#hfsBackend").value;
   if (be) body.backend = be;
   return body;
+}
+async function runHFSExtractSingle(entryPath, overwrite) {
+  if (!hfsCurrent) { hfsMsg("Inspect an HFS image first."); return; }
+  try {
+    const body = hfsExtractBody(false);
+    body.entry = entryPath;
+    if (overwrite === true) body.overwrite = true;
+    const x = await post("/api/hfs/extract", body);
+    $("#hfsExtractOut").innerHTML = hfsExtractHTML(x);
+    hfsMsg("Extracted " + entryPath + " to " + (x.out || x.output), true);
+  } catch (e) {
+    $("#hfsExtractOut").innerHTML = "";
+    if (isExistsConflict(e)) {
+      hfsMsg("Nothing was extracted: a file in the output folder already exists.");
+      offerReplace("#hfsExtractOut", existsText(e, "A file in the output folder"), () => runHFSExtractSingle(entryPath, true));
+      return;
+    }
+    hfsMsg("Extract failed: " + e.message);
+  }
 }
 async function runHFSExtract(dry, overwrite) {
   if (!hfsCurrent) { hfsMsg("Inspect an HFS image first."); return; }
