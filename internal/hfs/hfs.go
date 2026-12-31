@@ -22,6 +22,7 @@ const (
 	ContainerHFSWrapped = "hfs-wrapped"
 	ContainerUDIF       = "udif"
 	ContainerNDIF       = "ndif"
+	ContainerDART       = "dart"
 )
 
 // Filesystem kinds reported by Volume.Info.
@@ -66,6 +67,9 @@ const (
 // ErrHFSPlus is kept for callers that previously checked for HFS+ rejection.
 // HFS+ and HFSX volumes are now supported directly.
 var ErrHFSPlus = errors.New("HFS+ volume")
+
+// errMFSVolume signals an MFS volume, which openVolumeReader then reads.
+var errMFSVolume = errors.New("MFS volume")
 
 // ErrNotHFS is returned when no HFS or HFS+ volume can be found in the image.
 var ErrNotHFS = errors.New("not an HFS disk image")
@@ -130,6 +134,9 @@ type Volume struct {
 
 	entries []Entry
 	byCNID  map[uint32]int
+
+	// alt is set for read-only MFS and ISO 9660 volumes.
+	alt *altVolume
 }
 
 // Info describes the volume.
@@ -206,6 +213,16 @@ func Open(path string) (*Volume, error) {
 		return nil, err
 	}
 
+	// A disk image wrapped in MacBinary, BinHex, or AppleSingle: decode the
+	// wrapper and open the image (and NDIF resource fork) stored inside it.
+	if w, ok, werr := readWrappedImage(path); ok {
+		f.Close()
+		if werr != nil {
+			return nil, fmt.Errorf("%s: %w", path, werr)
+		}
+		return w.open(path)
+	}
+
 	// Check if the file has an attached Macintosh resource fork (xattr, ._*, or
 	// .AppleDouble/) containing a Disk Copy 6 NDIF 'bcem' block map.
 	var finderType, finderCreator string
@@ -217,9 +234,37 @@ func Open(path string) (*Volume, error) {
 		if len(obj.Meta.ResourceFork) > 0 {
 			if _, hasBCEM, berr := extractRsrcByType(obj.Meta.ResourceFork, "bcem"); berr == nil && hasBCEM {
 				v, nerr := OpenNDIFReader(f, st.Size(), obj.Meta.ResourceFork)
+				if nerr != nil && isSegmentedNDIFErr(nerr) {
+					f.Close()
+					v, nerr = openSegmentedNDIF(path)
+					if nerr != nil {
+						return nil, fmt.Errorf("%s: %w", path, nerr)
+					}
+					return v, nil
+				}
 				if nerr != nil {
 					f.Close()
 					return nil, fmt.Errorf("%s: %w", path, nerr)
+				}
+				v.closer = f
+				return v, nil
+			} else if hasBCMSeg(obj.Meta.ResourceFork) {
+				f.Close()
+				v, nerr := openSegmentedNDIF(path)
+				if nerr != nil {
+					return nil, fmt.Errorf("%s: %w", path, nerr)
+				}
+				return v, nil
+			} else if isUDIF(f, st.Size()) {
+				bmr, uerr := openUDIFWithRsrc(f, st.Size(), obj.Meta.ResourceFork)
+				if uerr != nil {
+					f.Close()
+					return nil, fmt.Errorf("%s: %w", path, uerr)
+				}
+				v, verr := openVolumeReader(bmr, bmr.size, ContainerUDIF)
+				if verr != nil {
+					f.Close()
+					return nil, fmt.Errorf("%s: %w", path, verr)
 				}
 				v.closer = f
 				return v, nil
@@ -277,6 +322,13 @@ func OpenReader(r io.ReaderAt, size int64) (*Volume, error) {
 		}
 		return openVolumeReader(bmr, bmr.size, ContainerUDIF)
 	}
+	if isDART(r, size) {
+		dr, err := openDART(r, size)
+		if err != nil {
+			return nil, err
+		}
+		return openVolumeReader(dr, dr.size, ContainerDART)
+	}
 	return openVolumeReader(r, size, "")
 }
 
@@ -293,10 +345,33 @@ func openVolumeReader(r io.ReaderAt, size int64, outerContainer string) (*Volume
 	}
 	start, length, container, err := v.locate()
 	if err != nil {
+		// An Apple Partition Map without an HFS partition may still be a
+		// Mac-style ISO 9660 CD.
+		if ir, ok := detectISO(r, size); ok {
+			return v.openISOVolume(ir, outerContainer)
+		}
 		return nil, err
 	}
 	v.partStart, v.partSize, v.container = start, length, container
 	if err := v.readHeader(); err != nil {
+		if errors.Is(err, errMFSVolume) {
+			mdb, merr := v.readAt(v.partStart+mdbOffset, sectorSize)
+			if merr != nil {
+				return nil, merr
+			}
+			if merr := v.openMFS(mdb); merr != nil {
+				return nil, merr
+			}
+			if outerContainer != "" {
+				v.container = outerContainer
+			}
+			return v, nil
+		}
+		if !errors.Is(err, ErrCompressedImage) {
+			if ir, ok := detectISO(r, size); ok {
+				return v.openISOVolume(ir, outerContainer)
+			}
+		}
 		return nil, err
 	}
 	if outerContainer != "" {
@@ -488,7 +563,7 @@ func (v *Volume) readHeader() error {
 		}
 		return v.parseClassicMDB(hdr)
 	case sigMFS:
-		return fmt.Errorf("%w: MFS volume detected; only Classic HFS and HFS+ are supported", ErrNotHFS)
+		return errMFSVolume
 	default:
 		return fmt.Errorf("%w: no HFS/HFS+ signature at offset %d (found 0x%04x)", ErrNotHFS, v.partStart+mdbOffset, sig)
 	}
@@ -708,7 +783,8 @@ func parseBTree(data []byte) (*btree, error) {
 		leafHead: be32(h[10:14]),
 		nodeSize: nodeSize,
 		nodes:    be32(h[22:26]),
-		bigKeys:  be32(h[40:44])&btAttrBigKeys != 0,
+		// BTHeaderRec.attributes is at offset 38..42 (TN1150).
+		bigKeys:  be32(h[38:42])&btAttrBigKeys != 0,
 	}
 	maxNodes := uint32(len(data) / bt.nodeSize)
 	if bt.nodes == 0 || bt.nodes > maxNodes {
@@ -1168,6 +1244,9 @@ func (v *Volume) List() []Entry {
 
 // ReadFork returns the data fork, or the resource fork when resource is true.
 func (v *Volume) ReadFork(e Entry, resource bool) ([]byte, error) {
+	if v.alt != nil {
+		return v.readAltFork(e, resource)
+	}
 	if e.IsDir {
 		return nil, fmt.Errorf("%s is a folder", e.Path)
 	}

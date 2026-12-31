@@ -263,13 +263,20 @@ function applyReadOnlyUI() {
 }
 
 // ---------- Resource Fork & Icons ----------
+function isPictureFile(f) {
+  const t = (f && f.type) || "";
+  const n = ((f && f.name) || "").toLowerCase();
+  return t === "PICT" || t === "PNTG" || /\.(pict|pct|mac|pntg)$/.test(n);
+}
+
 async function loadRsrc(path) {
   const box = $("#rsrcBox");
   if (!box) return;
   box.innerHTML = '<h2 style="margin-top:14px">Resources &amp; Icons</h2><p class="muted">Loading resource fork…</p>';
   try {
     const x = await api("/api/rsrc?path=" + encodeURIComponent(path));
-    if (!x.has_resource_fork) { box.innerHTML = ""; return; }
+    const pics = x.pictures || [];
+    if (!x.has_resource_fork && !pics.length) { box.innerHTML = ""; return; }
     let h = '<h2 style="margin-top:14px">Resources &amp; Icons</h2>';
     const pills = (x.types || []).map(t => '<span class="pill mono">' + esc(t.type) + ': ' + t.count + '</span>').join(" ");
     h += '<p class="muted"><b>' + x.count + '</b> resource' + (x.count === 1 ? '' : 's') + ' (' + fmtSize(x.size) + ')</p><div class="row">' + pills + '</div>';
@@ -284,6 +291,16 @@ async function loadRsrc(path) {
     (x.versions || []).forEach(v => meta.push('<div><b>vers #' + v.id + ':</b> ' + esc(v.long || v.short || (v.major + "." + v.minor + "." + v.bugfix)) + ' <span class="muted">(' + esc(v.stage) + ')</span></div>'));
     (x.bundles || []).forEach(b => meta.push('<div><b>BNDL #' + b.id + ':</b> owner <span class="mono">' + esc(b.owner) + '</span>' + (b.file_types && b.file_types.length ? ' — types: <span class="mono">' + esc(b.file_types.join(", ")) + '</span>' : '') + '</div>'));
     if (meta.length) h += '<div class="rsrc-meta">' + meta.join("") + '</div>';
+    if (pics.length) {
+      h += '<div class="picture-list">' + pics.map(pc => {
+        const label = pc.kind + (pc.source === 'resource' ? ' resource #' + pc.id : ' file') +
+          (pc.name ? ' ' + pc.name : '');
+        const size = pc.width ? (' <span class="muted">(' + pc.width + 'x' + pc.height + (pc.version ? ', PICT v' + pc.version : '') + ')</span>') : '';
+        const note = pc.note ? '<div class="muted small">' + esc(pc.note) + '</div>' : '';
+        const img = pc.data_url ? '<div><img class="mac-picture" src="' + esc(pc.data_url) + '" alt="' + esc(label) + '" style="max-width:100%;image-rendering:pixelated;background:#fff"></div>' : '';
+        return '<div class="picture-row"><div><span class="mono"><b>' + esc(label) + '</b></span>' + size + '</div>' + img + note + '</div>';
+      }).join("") + '</div>';
+    }
     if (x.sounds && x.sounds.length) {
       h += '<div class="sound-list">' + x.sounds.map(s => {
         const ch = s.channels === 2 ? 'stereo' : (s.channels === 1 ? 'mono' : '');
@@ -540,12 +557,13 @@ const KIND_BY_TYPE = {
 };
 const KIND_BY_EXT = {
   ".sit": "StuffIt archive", ".sitx": "StuffIt X archive", ".sea": "Self-extracting archive", ".cpt": "Compact Pro archive",
+  ".dd": "DiskDoubler archive", ".pit": "PackIt archive",
   ".bin": "MacBinary file", ".hqx": "BinHex file", ".as": "AppleSingle file", ".zip": "Zip archive",
   ".dsk": "Disk image", ".img": "Disk image", ".dc42": "Disk Copy image", ".toast": "CD image", ".hfs": "Disk image", ".dmg": "Disk image", ".iso": "CD image", ".cdr": "CD image", ".smi": "Self-mounting image",
   ".txt": "Text file", ".gif": "GIF image", ".jpg": "JPEG image", ".jpeg": "JPEG image", ".png": "PNG image", ".pdf": "PDF document",
   ".mov": "QuickTime movie", ".aif": "Sound file", ".aiff": "Sound file", ".wav": "Sound file", ".mp3": "Sound file",
 };
-const ARCHIVE_EXTS = [".sit", ".sitx", ".sea", ".cpt", ".zip"];
+const ARCHIVE_EXTS = [".sit", ".sitx", ".sea", ".cpt", ".zip", ".dd", ".pit"];
 const CONTAINER_EXTS = [".bin", ".hqx", ".as"];
 const IMAGE_EXTS = [".dsk", ".img", ".dc42", ".toast", ".hfs", ".dmg", ".iso", ".cdr", ".smi"];
 function isArchiveEntry(e) { return ARCHIVE_EXTS.includes(extOf(e.name)) || CONTAINER_EXTS.includes(extOf(e.name)) || /MacBinary|BinHex|AppleSingle|StuffIt/i.test(e.container || ""); }
@@ -642,6 +660,7 @@ async function browse(dir) {
     folderIssues = issues;
     renderCrumbs(b);
     renderList();
+    updateFolderDownload();
     updateAddDest();
     if (isPhoneLayout() && !(selected && parentOf(selected) === curDir && !$("#inspector").hidden)) showDetailPane(false);
     if (!selected && !isPhoneLayout() && !$("#inspector").querySelector(".detail-head")) resetDetail();
@@ -828,6 +847,7 @@ async function inspect(path, opts) {
       '<div class="row">' + (has("btnUnpackPrev") ? '' : '<button class="sec" id="btnUnpackPrev">Preview unpack</button>') + '<button class="act" id="btnUnpack">Unpack</button>' +
       (has("btnDownload") ? '' : '<a id="btnDownload" class="mono" href="/api/pack?download=1&path=' + encodeURIComponent(path) + '">Download MacBinary .bin</a>') +
       '<button class="sec" id="btnPack">Pack .bin next to file</button></div>' +
+      (archive && !sidecar ? '<p class="muted small">Repack turns this archive into a file older Macs can open: <a href="#" id="btnRepackHFS">download as HFS disk image</a> · <a href="#" id="btnRepackZip">download as Mac ZIP</a></p>' : '') +
       (has("btnUnpackPrev") ? '<p class="muted small">Use <b>Unpack</b> above to preview. Unpack here writes the files.</p>' : '') + '</div>';
 
     if (!has("btnHFS")) h += '<div class="tool-group"><h3>Disk image</h3><div class="row"><button class="sec" id="btnHFS">Inspect HFS Image</button>' + (image ? ' <span class="pill">disk image</span>' : '') + '</div></div>';
@@ -910,6 +930,13 @@ async function inspect(path, opts) {
       try { const x = await post("/api/unpack", { path }); showMsg("Unpacked to " + x.result.output, true); await browse(curDir); const o = $("#quickOut"); } 
       catch (e) { showMsg("Unpack failed: " + e.message); }
     };
+    const repackBtn = (fmt) => async (ev) => {
+      ev.preventDefault();
+      try { const n = await downloadAPI("/api/repack?format=" + fmt + "&path=" + encodeURIComponent(path), name); showMsg("Downloaded " + n, true); }
+      catch (e) { showMsg("Repack failed: " + e.message); }
+    };
+    if ($("#btnRepackHFS")) $("#btnRepackHFS").onclick = repackBtn("hfs");
+    if ($("#btnRepackZip")) $("#btnRepackZip").onclick = repackBtn("zip");
     $("#btnPack").onclick = async () => {
       try { const x = await post("/api/pack", { path }); showMsg("Packed to " + x.output, true); browse(curDir); }
       catch (e) { showMsg("Pack failed: " + e.message); }
@@ -929,7 +956,7 @@ async function inspect(path, opts) {
       } catch (e) { showMsg("Download failed: " + e.message); }
     };
     if (opts && opts.keepAdv) $("#advDetails").open = true;
-    $("#advDetails").addEventListener("toggle", () => { if ($("#advDetails").open && f.resource_fork_size > 0 && $("#rsrcBox") && !$("#rsrcBox").childElementCount) loadRsrc(path); });
+    $("#advDetails").addEventListener("toggle", () => { if ($("#advDetails").open && (f.resource_fork_size > 0 || isPictureFile(f)) && $("#rsrcBox") && !$("#rsrcBox").childElementCount) loadRsrc(path); });
     applyReadOnlyUI();
     markSelected();
     if (fromList && isPhoneLayout()) { window.scrollTo(0, 0); const bh = $("#detailBack"); if (bh) bh.focus({ preventScroll: true }); }
@@ -1438,3 +1465,44 @@ $("#destUse").onclick = async () => {
   updateAddDest();
   showMsg("New files will be saved in " + (curDir || "All files") + ".", true);
 };
+
+// ---------- Download a folder, or repack an archive, as one file ----------
+
+async function downloadAPI(url, fallbackName) {
+  const hdrs = {};
+  if (authToken) hdrs["Authorization"] = "Bearer " + authToken;
+  const rr = await fetch(url, { headers: hdrs });
+  if (!rr.ok) {
+    let msg = "HTTP " + rr.status;
+    try { const j = await rr.json(); if (j && j.error) msg = j.error; } catch (e) { /* not JSON */ }
+    throw new Error(msg);
+  }
+  let name = fallbackName;
+  const cd = rr.headers.get("Content-Disposition") || "";
+  const m = /filename\*=UTF-8''([^;]+)/.exec(cd);
+  if (m) { try { name = decodeURIComponent(m[1]); } catch (e) { /* keep fallback */ } }
+  const blob = await rr.blob();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  return name;
+}
+
+function updateFolderDownload() {
+  const base = curDir ? baseOf(curDir) : "share";
+  const z = $("#btnFolderZip"), h = $("#btnFolderHFS");
+  if (z) z.onclick = async (ev) => {
+    ev.preventDefault();
+    try { const n = await downloadAPI("/api/bundle?format=zip&path=" + encodeURIComponent(curDir), base + ".zip"); showMsg("Downloaded " + n, true); }
+    catch (e) { showMsg("Download failed: " + e.message); }
+  };
+  if (h) h.onclick = async (ev) => {
+    ev.preventDefault();
+    try { const n = await downloadAPI("/api/bundle?format=hfs&path=" + encodeURIComponent(curDir), base + ".dsk"); showMsg("Downloaded " + n, true); }
+    catch (e) { showMsg("Download failed: " + e.message); }
+  };
+}

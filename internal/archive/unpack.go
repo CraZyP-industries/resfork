@@ -102,11 +102,15 @@ type item struct {
 func Unpack(archive string, opts Options) (*Result, error) {
 	format, ok := Detect(archive)
 	if !ok {
-		return nil, fmt.Errorf("%s: not a StuffIt or Compact Pro archive", archive)
+		return nil, fmt.Errorf("%s: not a StuffIt, Compact Pro, DiskDoubler, PackIt, or ZIP archive", archive)
 	}
-	unar, err := FindUnar(opts.Unar)
-	if err != nil {
-		return nil, fmt.Errorf("%s: %w", archive, err)
+	var unar string
+	var err error
+	if format != FormatZip {
+		unar, err = FindUnar(opts.Unar)
+		if err != nil {
+			return nil, fmt.Errorf("%s: %w", archive, err)
+		}
 	}
 	if opts.OutDir == "" {
 		return nil, errors.New("archive unpack needs an output directory")
@@ -129,20 +133,26 @@ func Unpack(archive string, opts Options) (*Result, error) {
 	}
 	// -D: never add a containing folder; -forks hidden: write "._name"
 	// AppleDouble sidecars; -f: never prompt; -nr: leave nested archives packed.
-	cmd := exec.CommandContext(ctx, unar, "-q", "-f", "-D", "-nr", "-forks", "hidden", "-o", tmp, abs)
-	cmd.Stdin = nil
-	var out bytes.Buffer
-	cmd.Stdout = &out
-	cmd.Stderr = &out
-	if err := cmd.Run(); err != nil {
-		msg := strings.TrimSpace(out.String())
-		if ctx.Err() == context.DeadlineExceeded {
-			return nil, fmt.Errorf("%s: unar timed out after %s", archive, timeout)
+	if format == FormatZip {
+		if err := extractZip(abs, tmp); err != nil {
+			return nil, fmt.Errorf("%s: %w", archive, err)
 		}
-		if msg == "" {
-			msg = err.Error()
+	} else {
+		cmd := exec.CommandContext(ctx, unar, "-q", "-f", "-D", "-nr", "-forks", "hidden", "-o", tmp, abs)
+		cmd.Stdin = nil
+		var out bytes.Buffer
+		cmd.Stdout = &out
+		cmd.Stderr = &out
+		if err := cmd.Run(); err != nil {
+			msg := strings.TrimSpace(out.String())
+			if ctx.Err() == context.DeadlineExceeded {
+				return nil, fmt.Errorf("%s: unar timed out after %s", archive, timeout)
+			}
+			if msg == "" {
+				msg = err.Error()
+			}
+			return nil, fmt.Errorf("%s: unar failed: %s", archive, msg)
 		}
-		return nil, fmt.Errorf("%s: unar failed: %s", archive, msg)
 	}
 
 	items, err := collect(tmp)

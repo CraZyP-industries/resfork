@@ -18,6 +18,7 @@ import (
 
 	"github.com/CraZyP-industries/resfork/internal/codec"
 	"github.com/CraZyP-industries/resfork/internal/fork"
+	"github.com/CraZyP-industries/resfork/internal/hfs"
 	"github.com/CraZyP-industries/resfork/internal/typecreator"
 )
 
@@ -114,6 +115,8 @@ func (d *daemon) routes() http.Handler {
 	mux.HandleFunc("POST /api/fix-tc", d.handleFixTC)
 	mux.HandleFunc("POST /api/fix-icons", d.handleFixIcons)
 	mux.HandleFunc("POST /api/unpack", d.handleUnpack)
+	mux.HandleFunc("GET /api/bundle", d.handleBundle)
+	mux.HandleFunc("GET /api/repack", d.handleRepack)
 	mux.HandleFunc("GET /api/pack", d.handlePack)
 	mux.HandleFunc("POST /api/pack", d.handlePack)
 	mux.HandleFunc("GET /api/audit", d.handleAudit)
@@ -294,6 +297,7 @@ type browseEntry struct {
 	Backend          string `json:"backend,omitempty"`
 	Container        string `json:"container,omitempty"`
 	Sidecar          bool   `json:"sidecar,omitempty"`
+	IsDiskImage      bool   `json:"is_disk_image,omitempty"`
 	ModTime          string `json:"mod_time"`
 	Error            string `json:"error,omitempty"`
 }
@@ -320,6 +324,9 @@ func (d *daemon) describe(full string, e browseEntry) browseEntry {
 	e.ResourceForkSize = l.RsrcSize
 	e.Backend = l.Backend
 	e.Container = l.Format
+	if !e.Sidecar {
+		e.IsDiskImage = hfs.IsDiskImage(full)
+	}
 	if l.HasFinder {
 		e.HasFinderInfo = true
 		e.Type = code(l.Type)
@@ -422,6 +429,9 @@ func (d *daemon) handleInspect(w http.ResponseWriter, r *http.Request) {
 	}
 	if l.obj != nil && l.obj.SidecarPath != "" {
 		j.Sidecar = d.relPath(l.obj.SidecarPath)
+	}
+	if !l.IsDir && !isSidecarPath(full) {
+		j.IsDiskImage = hfs.IsDiskImage(full)
 	}
 	resp := map[string]any{"ok": true, "file": j, "sidecar_style": ""}
 	if l.obj != nil {

@@ -48,6 +48,8 @@ All other POST, PUT, and DELETE requests to `/api/` return 403.
 | POST | [`/api/fix-tc`](#post-apifix-tc) | Repair Type/Creator |
 | POST | [`/api/fix-icons`](#post-apifix-icons) | Repair icon flags |
 | POST | [`/api/unpack`](#post-apiunpack) | Unpack a file |
+| GET | [`/api/bundle`](#get-apibundle) | Download a folder as a Mac ZIP or HFS image |
+| GET | [`/api/repack`](#get-apirepack) | Download an archive repacked as an HFS image or Mac ZIP |
 | GET, POST | [`/api/pack`](#get-post-apipack) | Pack or download a file |
 | GET, POST | [`/api/audit`](#get-post-apiaudit) | Audit a folder |
 | POST | [`/api/migrate`](#post-apimigrate) | Migrate sidecars |
@@ -89,7 +91,7 @@ Returns `{"events":[...]}`, newest first, with up to 200 events. Each event has 
 
 ### GET /api/browse
 
-Query: `path`. Returns `path`, `parent`, `at_root`, and `entries`. Folders come first, then files by name. Entries include fork sizes, Type/Creator, backend, container format, and modification time.
+Query: `path`. Returns `path`, `parent`, `at_root`, and `entries`. Folders come first, then files by name. Entries include fork sizes, Type/Creator, backend, container format, and modification time. `is_disk_image` is `true` when a file looks like a disk image ResFork can open, judged by extension, Finder type, content, or a MacBinary, BinHex, or AppleSingle wrapper around an image. It is a hint for clients and is left out when false.
 
 ### GET /api/inspect
 
@@ -145,7 +147,15 @@ All three boolean options default to false. Optional: `backend`. Returns `scanne
 {"path":"incoming/Game.bin","out":"games","dry_run":false,"force":false}
 ```
 
-`out` is optional. Optional: `backend`. Returns `{"ok":true,"result":{...}}`.
+`out` is optional. Optional: `backend`. Returns `{"ok":true,"result":{...}}`. Besides containers, this unpacks StuffIt, Compact Pro, DiskDoubler, PackIt, and Mac ZIP archives; see [Mac archives](archives.md).
+
+### GET /api/bundle
+
+`GET /api/bundle?path=<folder>&format=zip|hfs` downloads a folder as one file that keeps forks: a Mac ZIP with `__MACOSX` AppleDouble entries (default) or a Classic HFS disk image. Optional: `image_format=raw|dc42`, `name`, `size`. Works in read-only mode.
+
+### GET /api/repack
+
+`GET /api/repack?path=<archive>&format=hfs|zip` unpacks an archive and downloads its contents as a Classic HFS disk image (default) or Mac ZIP. Optional: `image_format`, `name`, `size`. Nothing is written to the share. See [Mac archives](archives.md#repack-an-archive-for-older-macs).
 
 ### GET, POST /api/pack
 
@@ -185,7 +195,7 @@ PUT replaces all custom rules with `{"rules":[...]}` or a bare JSON array. See [
 
 ### GET /api/rsrc
 
-Query: `path` and optional `backend` (`auto` by default, `xattr`, `appledouble`, or `dotunderscore`). Returns `has_resource_fork`, `size`, `count`, `types`, `resources`, `icons`, `sounds`, and `texts`, plus decoded versions, strings, bundles, and file references. An invalid resource fork returns 422.
+Query: `path` and optional `backend` (`auto` by default, `xattr`, `appledouble`, or `dotunderscore`). Returns `has_resource_fork`, `size`, `count`, `types`, `resources`, `icons`, `sounds`, and `texts`, plus decoded versions, strings, bundles, and file references. It also returns `pictures`: PNG previews of a PICT file (with or without the 512-byte PICT file header), of `PICT` resources in the resource fork, and of a MacPaint file (Type `PNTG`, or a `.mac` or `.pntg` name). Each picture has `kind`, `source` (`data`, `data+512`, or `resource`), `width`, `height`, and `data_url`. A PICT that uses an opcode the preview does not draw stops there and returns what was drawn with `partial: true` and a `note`. An invalid resource fork returns 422.
 
 ## Uploads and downloads
 

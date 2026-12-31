@@ -39,6 +39,7 @@ type inspectJSON struct {
 	Comment          string `json:"comment,omitempty"`
 	Sidecar          string `json:"sidecar,omitempty"`
 	IsDir            bool   `json:"is_dir,omitempty"`
+	IsDiskImage      bool   `json:"is_disk_image,omitempty"`
 }
 
 func cmdInspect(args []string, stdout, stderr io.Writer) error {
@@ -513,7 +514,7 @@ func cmdUnpack(args []string, stdout, stderr io.Writer) error {
 	dry := fs.Bool("dry-run", false, "show what would be written")
 	force := fs.Bool("force", false, "overwrite existing output files")
 	asJSON := fs.Bool("json", false, "output JSON")
-	unarPath := fs.String("unar", "", "path to the unar tool used for .sit/.sitx/.sea/.cpt archives (default: unar in PATH)")
+	unarPath := fs.String("unar", "", "path to the unar tool used for .sit/.sitx/.sea/.cpt/.dd/.pit archives (default: unar in PATH)")
 	paths, err := parseFlags(fs, args)
 	if err != nil {
 		return err

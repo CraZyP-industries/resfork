@@ -22,7 +22,7 @@ const hfsUsage = `Usage:
   resfork hfs rm [-r] [--json] <image> <hfs-path>
   resfork hfs mkdir [-p] [--json] <image> <hfs-path>
 
-Reads Classic Mac OS Standard (HFS) and Mac OS Extended (HFS+/HFSX) disk images
+Reads Classic Mac OS Standard (HFS), Mac OS Extended (HFS+/HFSX), MFS, and Mac ISO 9660 CD disk images
 (raw images, Disk Copy 4.2 .dc42/.img, Apple Partition Map / .toast CD images,
 and HFS+-wrapped volumes) and creates Classic HFS disk images (.dsk/.img/.dc42).
 `
