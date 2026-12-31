@@ -183,6 +183,16 @@ func Open(path string) (*Volume, error) {
 		return nil, err
 	}
 
+	// A disk image wrapped in MacBinary, BinHex, or AppleSingle: decode the
+	// wrapper and open the image (and NDIF resource fork) stored inside it.
+	if w, ok, werr := readWrappedImage(path); ok {
+		f.Close()
+		if werr != nil {
+			return nil, fmt.Errorf("%s: %w", path, werr)
+		}
+		return w.open(path)
+	}
+
 	// Check if the file has an attached Macintosh resource fork (xattr, ._*, or
 	// .AppleDouble/) containing a Disk Copy 6 NDIF 'bcem' block map.
 	var finderType, finderCreator string

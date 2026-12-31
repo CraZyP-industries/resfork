@@ -10,10 +10,11 @@ ResFork reads Classic HFS (Mac OS Standard), HFS+, and HFSX disk images in pure 
 | Disk Copy 4.2 | `.dc42`, and `.img` files with an 84-byte Disk Copy 4.2 header |
 | Apple Partition Map | Partitioned disks and `.toast` CD images, including 2048-byte blocks |
 | Wrapped HFS+ | HFS+ volume embedded in an HFS wrapper |
-| UDIF | `.dmg` images using zero-fill, raw, ADC, zlib, or bzip2 data |
-| Disk Copy 6 NDIF | Images using raw, zero-fill, or ADC data described by the `bcem` resource |
+| UDIF | `.dmg` images using zero-fill, raw, ADC, zlib, bzip2, LZFSE, or LZMA (xz) data |
+| Disk Copy 6 NDIF | Images using raw, zero-fill, ADC, or KenCode data described by the `bcem` resource |
+| Wrapped images | Any of the above inside a MacBinary (`.bin`), BinHex (`.hqx`), or AppleSingle file |
 
-Newer UDIF codecs such as LZFSE and LZMA, and NDIF images using KenCode, are not supported. An NDIF image needs its `bcem` resource fork attached.
+An NDIF image needs its `bcem` resource fork attached, either as a sidecar or xattr, or inside the MacBinary, BinHex, or AppleSingle wrapper. Segmented NDIF images, encrypted ShrinkWrap images, and ShrinkWrap's RLE and LZH chunk types are not supported.
 
 ## List and extract
 

@@ -332,6 +332,13 @@ func lzmaDecodeChunk(rc *lzmaRange, p *lzmaProbs, st *lzmaState, out []byte, lim
 
 // decodeLZMA2 decodes an LZMA2 stream into at most wantLen bytes.
 func decodeLZMA2(src []byte, wantLen int) ([]byte, error) {
+	out, _, err := decodeLZMA2Consumed(src, wantLen)
+	return out, err
+}
+
+// decodeLZMA2Consumed also returns the number of input bytes used, up to and
+// including the LZMA2 end marker.
+func decodeLZMA2Consumed(src []byte, wantLen int) ([]byte, int, error) {
 	out := make([]byte, 0, wantLen)
 	var p *lzmaProbs
 	st := &lzmaState{}
@@ -340,30 +347,30 @@ func decodeLZMA2(src []byte, wantLen int) ([]byte, error) {
 	pos := 0
 	for {
 		if pos >= len(src) {
-			return nil, fmt.Errorf("lzma2: missing end marker")
+			return nil, 0, fmt.Errorf("lzma2: missing end marker")
 		}
 		ctrl := src[pos]
 		pos++
 		if ctrl == 0 {
-			return out, nil
+			return out, pos, nil
 		}
 		if ctrl == 1 || ctrl == 2 {
 			if pos+2 > len(src) {
-				return nil, fmt.Errorf("lzma2: truncated uncompressed chunk header")
+				return nil, 0, fmt.Errorf("lzma2: truncated uncompressed chunk header")
 			}
 			size := int(binary.BigEndian.Uint16(src[pos:pos+2])) + 1
 			pos += 2
 			if pos+size > len(src) {
-				return nil, fmt.Errorf("lzma2: truncated uncompressed chunk")
+				return nil, 0, fmt.Errorf("lzma2: truncated uncompressed chunk")
 			}
 			if ctrl == 1 {
 				dictStart = len(out)
 			} else if needDictReset {
-				return nil, fmt.Errorf("lzma2: first chunk does not reset the dictionary")
+				return nil, 0, fmt.Errorf("lzma2: first chunk does not reset the dictionary")
 			}
 			needDictReset = false
 			if len(out)+size > wantLen {
-				return nil, fmt.Errorf("lzma2: output exceeds declared size %d", wantLen)
+				return nil, 0, fmt.Errorf("lzma2: output exceeds declared size %d", wantLen)
 			}
 			out = append(out, src[pos:pos+size]...)
 			pos += size
@@ -371,10 +378,10 @@ func decodeLZMA2(src []byte, wantLen int) ([]byte, error) {
 			continue
 		}
 		if ctrl < 0x80 {
-			return nil, fmt.Errorf("lzma2: invalid control byte 0x%02x", ctrl)
+			return nil, 0, fmt.Errorf("lzma2: invalid control byte 0x%02x", ctrl)
 		}
 		if pos+4 > len(src) {
-			return nil, fmt.Errorf("lzma2: truncated chunk header")
+			return nil, 0, fmt.Errorf("lzma2: truncated chunk header")
 		}
 		unpackSize := (int(ctrl&0x1F) << 16) | int(binary.BigEndian.Uint16(src[pos:pos+2]))
 		unpackSize++
@@ -383,11 +390,11 @@ func decodeLZMA2(src []byte, wantLen int) ([]byte, error) {
 		reset := (ctrl >> 5) & 3
 		if reset >= 2 {
 			if pos >= len(src) {
-				return nil, fmt.Errorf("lzma2: missing properties byte")
+				return nil, 0, fmt.Errorf("lzma2: missing properties byte")
 			}
 			np, err := newLZMAProbs(src[pos])
 			if err != nil {
-				return nil, err
+				return nil, 0, err
 			}
 			p = np
 			pos++
@@ -395,35 +402,35 @@ func decodeLZMA2(src []byte, wantLen int) ([]byte, error) {
 			p.reset()
 		}
 		if p == nil {
-			return nil, fmt.Errorf("lzma2: compressed chunk before properties")
+			return nil, 0, fmt.Errorf("lzma2: compressed chunk before properties")
 		}
 		if reset == 3 {
 			dictStart = len(out)
 		} else if needDictReset {
-			return nil, fmt.Errorf("lzma2: first chunk does not reset the dictionary")
+			return nil, 0, fmt.Errorf("lzma2: first chunk does not reset the dictionary")
 		}
 		needDictReset = false
 		if reset >= 1 {
 			st = &lzmaState{}
 		}
 		if pos+packSize > len(src) {
-			return nil, fmt.Errorf("lzma2: truncated compressed chunk")
+			return nil, 0, fmt.Errorf("lzma2: truncated compressed chunk")
 		}
 		if len(out)+unpackSize > wantLen {
-			return nil, fmt.Errorf("lzma2: output exceeds declared size %d", wantLen)
+			return nil, 0, fmt.Errorf("lzma2: output exceeds declared size %d", wantLen)
 		}
 		rc := &lzmaRange{in: src[pos : pos+packSize]}
 		if err := rc.init(); err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		before := len(out)
 		var err error
 		out, err = lzmaDecodeChunk(rc, p, st, out, before+unpackSize, dictStart)
 		if err != nil {
-			return nil, err
+			return nil, 0, err
 		}
 		if len(out) != before+unpackSize {
-			return nil, fmt.Errorf("lzma2: chunk produced %d bytes, expected %d", len(out)-before, unpackSize)
+			return nil, 0, fmt.Errorf("lzma2: chunk produced %d bytes, expected %d", len(out)-before, unpackSize)
 		}
 		pos += packSize
 	}
@@ -575,7 +582,29 @@ func decodeXZ(src []byte, wantLen int) ([]byte, error) {
 			}
 			pos = end + checkSize
 		} else {
-			return nil, fmt.Errorf("xz: block without compressed size is not supported")
+			// Some writers (for example Python's lzma module) omit the sizes
+			// from the block header; the LZMA2 end marker gives the length.
+			blk, used, err := decodeLZMA2Consumed(src[dataStart:dataStart+dataLen], blockLimit)
+			if err != nil {
+				return nil, err
+			}
+			if haveUncomp && uint64(len(blk)) != uncompSize {
+				return nil, fmt.Errorf("xz: block produced %d bytes, expected %d", len(blk), uncompSize)
+			}
+			end := dataStart + used
+			end += (4 - used%4) % 4
+			if end+checkSize > len(src) {
+				return nil, fmt.Errorf("xz: truncated block")
+			}
+			if checkID == 1 && crc32.ChecksumIEEE(blk) != binary.LittleEndian.Uint32(src[end:end+4]) {
+				return nil, fmt.Errorf("xz: block CRC32 mismatch")
+			}
+			pos = end + checkSize
+			out = append(out, blk...)
+			if len(out) > wantLen {
+				return nil, fmt.Errorf("xz: output exceeds declared size %d", wantLen)
+			}
+			continue
 		}
 		out = append(out, blk...)
 		if len(out) > wantLen {

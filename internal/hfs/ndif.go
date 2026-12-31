@@ -52,10 +52,6 @@ func parseBCEM(data io.ReaderAt, dataSize int64, bcem []byte) (*blockMapReader, 
 	// The bcem header is: version u16, driver u16, name Str63 (64 bytes),
 	// then sectors, max sectors per chunk, data offset, CRC, segmented flag.
 	totalBlocks := uint64(be32(bcem[68:72]))
-	if totalBlocks == 0 {
-		// Older synthetic fixtures stored the sector count at offset 64.
-		totalBlocks = uint64(be32(bcem[64:68]))
-	}
 	dataOffset := uint64(be32(bcem[76:80]))
 	if be32(bcem[84:88]) != 0 {
 		return nil, fmt.Errorf("%w: segmented Disk Copy 6 NDIF images (split across several files) are not supported; join the segments with Disk Copy first", ErrCompressedImage)

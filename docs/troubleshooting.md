@@ -52,7 +52,7 @@ Builds without an explicit version report the fallback value `dev`, for both `go
 
 ## A disk image won't open
 
-Check the [supported image formats](hfs.md#supported-images). Convert LZFSE or LZMA disk images to another format first. For NDIF images, keep the resource fork that contains `bcem`.
+Check the [supported image formats](hfs.md#supported-images). For NDIF images, keep the resource fork that contains `bcem`.
 
 ## mDNS discovery doesn't find the server
 

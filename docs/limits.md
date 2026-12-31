@@ -10,7 +10,7 @@
 | Archives | Up to 4 GiB imported from one StuffIt or Compact Pro archive; `unar` has a 10-minute timeout. |
 | HFS creation | Classic HFS only. Explicit sizes from 64 KiB to 2 GiB. Volume names up to 27 bytes; file and folder names up to 31 bytes. |
 | HFS reading | One fork up to 2 GiB. UDIF virtual disks up to 4 GiB. |
-| Disk image compression | UDIF LZFSE and LZMA, and NDIF KenCode, aren't supported. |
+| Disk image compression | Segmented NDIF images, encrypted ShrinkWrap images, and ShrinkWrap NDIF chunk types (RLE, LZH, 0xf0) aren't supported. |
 | Preview data | Sounds up to 8 MiB each; text previews show the first 8 KiB. Uncompressed sounds only. |
 | API requests | Common JSON POST bodies: 1 MiB. Rules upload: 2 MiB. |
 | Catalog API | At most 500 results per request. |

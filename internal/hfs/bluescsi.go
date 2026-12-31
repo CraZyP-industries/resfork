@@ -1,6 +1,7 @@
 package hfs
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"io"
@@ -370,43 +371,61 @@ func normalizeImageToRaw(srcPath, outPath string, sectorAlign int64, overwrite b
 		container string
 	)
 
+	// 0. Disk image wrapped in MacBinary, BinHex, or AppleSingle: decode the
+	// wrapper and normalize the image stored inside it.
+	if w, ok, werr := readWrappedImage(srcPath); ok {
+		if werr != nil {
+			return 0, "", werr
+		}
+		data, inner, nerr := normalizeWrappedImage(w)
+		if nerr != nil {
+			return 0, "", nerr
+		}
+		srcReader = data
+		srcSize = int64(data.Len())
+		container = inner
+	}
+
 	// 1. Check for Disk Copy 6 NDIF ('bcem' in attached resource fork).
-	if obj, lerr := fork.Load(srcPath); lerr == nil && obj != nil && len(obj.Meta.ResourceFork) > 0 {
-		if bcem, hasBCEM, berr := extractRsrcByType(obj.Meta.ResourceFork, "bcem"); berr == nil && hasBCEM {
-			bmr, perr := parseBCEM(f, st.Size(), bcem)
-			if perr != nil {
-				return 0, "", perr
+	if srcReader == nil {
+		if obj, lerr := fork.Load(srcPath); lerr == nil && obj != nil && len(obj.Meta.ResourceFork) > 0 {
+			if bcem, hasBCEM, berr := extractRsrcByType(obj.Meta.ResourceFork, "bcem"); berr == nil && hasBCEM {
+				bmr, perr := parseBCEM(f, st.Size(), bcem)
+				if perr != nil {
+					return 0, "", perr
+				}
+				srcReader = io.NewSectionReader(bmr, 0, bmr.size)
+				srcSize = bmr.size
+				container = ContainerNDIF
+			}
+		}
+
+		// 2. Check for UDIF (.dmg).
+		if srcReader == nil && isUDIF(f, st.Size()) {
+			bmr, uerr := openUDIF(f, st.Size())
+			if uerr != nil {
+				return 0, "", uerr
 			}
 			srcReader = io.NewSectionReader(bmr, 0, bmr.size)
 			srcSize = bmr.size
-			container = ContainerNDIF
+			container = ContainerUDIF
 		}
-	}
 
-	// 2. Check for UDIF (.dmg).
-	if srcReader == nil && isUDIF(f, st.Size()) {
-		bmr, uerr := openUDIF(f, st.Size())
-		if uerr != nil {
-			return 0, "", uerr
-		}
-		srcReader = io.NewSectionReader(bmr, 0, bmr.size)
-		srcSize = bmr.size
-		container = ContainerUDIF
-	}
-
-	// 3. Check for Disk Copy 4.2 wrapper (84-byte header).
-	if srcReader == nil && st.Size() >= 84 {
-		hdr := make([]byte, 84)
-		if m, rerr := f.ReadAt(hdr, 0); (rerr == nil || rerr == io.EOF) && m == 84 {
-			nameLen := int(hdr[0])
-			dataSize := int64(be32(hdr[64:68]))
-			tagSize := int64(be32(hdr[68:72]))
-			if nameLen <= 63 && be16(hdr[82:84]) == 0x0100 && dataSize > 0 && 84+dataSize+tagSize == st.Size() {
-				srcReader = io.NewSectionReader(f, 84, dataSize)
-				srcSize = dataSize
-				container = ContainerDiskCopy
+		// 3. Check for Disk Copy 4.2 wrapper (84-byte header).
+		if srcReader == nil && st.Size() >= 84 {
+			hdr := make([]byte, 84)
+			if m, rerr := f.ReadAt(hdr, 0); (rerr == nil || rerr == io.EOF) && m == 84 {
+				nameLen := int(hdr[0])
+				dataSize := int64(be32(hdr[64:68]))
+				tagSize := int64(be32(hdr[68:72]))
+				if nameLen <= 63 && be16(hdr[82:84]) == 0x0100 && dataSize > 0 && 84+dataSize+tagSize == st.Size() {
+					srcReader = io.NewSectionReader(f, 84, dataSize)
+					srcSize = dataSize
+					container = ContainerDiskCopy
+				}
 			}
 		}
+
 	}
 
 	// 4. Fallback: raw .toast / .iso / .img.
@@ -466,4 +485,51 @@ func normalizeImageToRaw(srcPath, outPath string, sectorAlign int64, overwrite b
 	}
 	cleanup = false
 	return written, container, nil
+}
+
+// normalizeWrappedImage turns the image stored inside a decoded MacBinary,
+// BinHex, or AppleSingle wrapper into raw sectors, handling NDIF (using the
+// wrapped resource fork), UDIF, and Disk Copy 4.2 images.
+func normalizeWrappedImage(w *wrappedImage) (*bytes.Buffer, string, error) {
+	var (
+		r    io.ReaderAt = bytes.NewReader(w.data)
+		size             = int64(len(w.data))
+		kind             = ContainerRaw
+	)
+	switch {
+	case hasBCEM(w.rsrc):
+		bcem, _, err := extractRsrcByType(w.rsrc, "bcem")
+		if err != nil {
+			return nil, "", fmt.Errorf("ndif: parse resource fork: %w", err)
+		}
+		bmr, err := parseBCEM(r, size, bcem)
+		if err != nil {
+			return nil, "", err
+		}
+		r, size, kind = bmr, bmr.size, ContainerNDIF
+	case isUDIF(r, size):
+		bmr, err := openUDIF(r, size)
+		if err != nil {
+			return nil, "", err
+		}
+		r, size, kind = bmr, bmr.size, ContainerUDIF
+	case size >= 84:
+		hdr := make([]byte, 84)
+		if m, rerr := r.ReadAt(hdr, 0); (rerr == nil || rerr == io.EOF) && m == 84 {
+			nameLen := int(hdr[0])
+			dataSize := int64(be32(hdr[64:68]))
+			tagSize := int64(be32(hdr[68:72]))
+			if nameLen <= 63 && be16(hdr[82:84]) == 0x0100 && dataSize > 0 && 84+dataSize+tagSize == size {
+				r, size, kind = io.NewSectionReader(r, 84, dataSize), dataSize, ContainerDiskCopy
+			}
+		}
+	}
+	var buf bytes.Buffer
+	if _, err := io.Copy(&buf, io.NewSectionReader(r, 0, size)); err != nil {
+		return nil, "", err
+	}
+	if int64(buf.Len()) != size {
+		return nil, "", io.ErrUnexpectedEOF
+	}
+	return &buf, kind, nil
 }
