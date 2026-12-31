@@ -419,7 +419,7 @@ GET /api/archive/apple2-docs/suggest?path=disks/Prince%20of%20Persia.po
 
 `apple2` is false and `suggestions` is empty when the file isn't an Apple II disk image; in that case the mirror isn't contacted. `path` is required and must stay inside the share. Download a suggestion with `POST /api/archive/apple2-docs/download`, passing its `folder` as `id` and its `path` as `file`.
 
-Each suggestion is an object with five fields: `record`, `score`, `matched_on`, `path` and `folder`. `record` is a strict Manuals Hub version 1 index record and can be published to the shard for its platform as it is:
+Each suggestion is an object with five fields: `record`, `score`, `matched_on`, `path` and `folder`. `record` is a strict BookletVault version 1 index record and can be published to the shard for its platform as it is:
 
 - `id` is derived from the source and the decoded relative file path, as described below, so it stays the same across requests and when the configured mirror changes.
 - `source` is `apple2_docs`. `source_url` is the configured mirror base followed by the percent-encoded path from `index.txt`. Use it to open the manual on the mirror.

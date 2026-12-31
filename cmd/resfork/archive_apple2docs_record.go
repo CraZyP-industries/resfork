@@ -9,7 +9,7 @@ import (
 	"strings"
 )
 
-// apple2ManualRecord is a Manuals Hub version 1 index record.
+// apple2ManualRecord is a BookletVault version 1 index record.
 type apple2ManualRecord struct {
 	ID           string  `json:"id"`
 	Source       string  `json:"source"`

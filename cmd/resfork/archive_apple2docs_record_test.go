@@ -58,7 +58,7 @@ func schemaTypeMatches(t string, v any) bool {
 	return false
 }
 
-// validate checks the JSON Schema keywords used by the Manuals Hub schema.
+// validate checks the JSON Schema keywords used by the BookletVault schema.
 // Unsupported keywords fail the test rather than being silently ignored.
 func (sv *manualsSchemaValidator) validate(schema any, v any, loc string) error {
 	if b, ok := schema.(bool); ok {
