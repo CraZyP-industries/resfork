@@ -2,6 +2,7 @@ package main
 
 import (
 	"bufio"
+	"flag"
 	"fmt"
 	"os"
 	"strconv"
@@ -28,7 +29,51 @@ type serverConfig struct {
 	AllowPrivateFetch bool   // allow POST /api/fetch to reach loopback/private/link-local IPs
 	ArchiveAuth       archiveAuthConfig
 	ArchiveInternetArchiveEnabled bool   // allow Internet Archive search, listing and connector downloads (off by default)
+	ArchiveInfoMacEnabled         bool   // allow Info-Mac Archive connector (off by default)
+	ArchiveInfoMacMirror          string // HTTPS mirror URL for Info-Mac Archive
+	ArchiveAsimovEnabled          bool   // allow Asimov Apple II Archive connector (off by default)
+	ArchiveAsimovMirror           string // HTTPS mirror URL for Asimov Apple II Archive
+	ArchiveHotlineEnabled         bool   // allow Hotline connector (off by default)
+	ArchiveHotlineServers         string // comma-separated Hotline servers ([name=]host[:port])
+	ArchiveHotlineTrackers        string // comma-separated Hotline trackers (host[:port])
+	ArchiveSiteCredentialsFile    string // JSON file outside the share holding per-site/per-server login credentials
 	ArchiveCacheDir               string // directory for archive connector cache and pause state, outside the share
+	ExtraConfig                   map[string]string
+}
+
+var extraConfigKeys = map[string]func(*serverConfig, string) error{}
+var extraServeFlagHooks []func(*flag.FlagSet, *serverConfig) func(map[string]bool)
+
+// registerConfigKey registers an additional config key parser (used by optional/private connectors).
+func registerConfigKey(key string, fn func(*serverConfig, string) error) {
+	extraConfigKeys[key] = fn
+}
+
+// registerServeFlags registers additional CLI flags for "resfork serve".
+func registerServeFlags(fn func(*flag.FlagSet, *serverConfig) func(map[string]bool)) {
+	extraServeFlagHooks = append(extraServeFlagHooks, fn)
+}
+
+func (c *serverConfig) extraBool(key string) bool {
+	if c.ExtraConfig == nil {
+		return false
+	}
+	b, _ := parseBool(c.ExtraConfig[key])
+	return b
+}
+
+func (c *serverConfig) extraStr(key string) string {
+	if c.ExtraConfig == nil {
+		return ""
+	}
+	return c.ExtraConfig[key]
+}
+
+func (c *serverConfig) setExtra(key, val string) {
+	if c.ExtraConfig == nil {
+		c.ExtraConfig = map[string]string{}
+	}
+	c.ExtraConfig[key] = val
 }
 
 func defaultServerConfig() serverConfig {
@@ -178,6 +223,34 @@ func setConfigValue(cfg *serverConfig, key, val string) error {
 			return err
 		}
 		cfg.ArchiveInternetArchiveEnabled = b
+	case "archive_info_mac_enabled":
+		b, err := parseBool(val)
+		if err != nil {
+			return err
+		}
+		cfg.ArchiveInfoMacEnabled = b
+	case "archive_info_mac_mirror":
+		cfg.ArchiveInfoMacMirror = val
+	case "archive_asimov_enabled":
+		b, err := parseBool(val)
+		if err != nil {
+			return err
+		}
+		cfg.ArchiveAsimovEnabled = b
+	case "archive_asimov_mirror":
+		cfg.ArchiveAsimovMirror = val
+	case "archive_hotline_enabled":
+		b, err := parseBool(val)
+		if err != nil {
+			return err
+		}
+		cfg.ArchiveHotlineEnabled = b
+	case "archive_hotline_servers":
+		cfg.ArchiveHotlineServers = val
+	case "archive_hotline_trackers":
+		cfg.ArchiveHotlineTrackers = val
+	case "archive_site_credentials_file":
+		cfg.ArchiveSiteCredentialsFile = val
 	case "archive_cache_dir":
 		cfg.ArchiveCacheDir = val
 	case "allow_private_fetch":
@@ -187,6 +260,9 @@ func setConfigValue(cfg *serverConfig, key, val string) error {
 		}
 		cfg.AllowPrivateFetch = b
 	default:
+		if fn, ok := extraConfigKeys[key]; ok {
+			return fn(cfg, val)
+		}
 		return fmt.Errorf("unknown config key %q", key)
 	}
 	return nil

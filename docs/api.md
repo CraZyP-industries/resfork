@@ -289,6 +289,18 @@ Downloads one file from an item into the share.
 
 The file must be listed in the item. If Internet Archive lists an MD5 or SHA-1 checksum, ResFork checks it before saving and discards a file that doesn't match. A web page returned instead of the file is also discarded. An existing destination returns 409 unless `force` is true. The result includes `item_url`, the checksums, and `checksum_verified`.
 
+
+
+### Generic connector routes
+
+All registered connectors share the same route pattern:
+
+- \`GET /api/archive/{connector}/search\`
+- \`GET /api/archive/{connector}/item\`
+- \`POST /api/archive/{connector}/download\`
+
+\`GET /api/archive/connectors\` lists every registered connector with \`id\`, \`name\`, \`site_url\`, \`enabled\`, and \`caps\` (\`search\`, \`browse\`, \`supports_all_media\`, \`supports_derived\`, \`supports_auth\`, \`supports_folder_download\`). Existing \`/api/archive/internet-archive/...\` routes continue to work unchanged. On Hotline, downloading a folder entry saves the entire folder tree and returns \`is_folder: true\`, \`folder_files\`, and \`folder_dirs\`.
+
 ### Archive connector errors
 
 - Turned off: 403, with a message saying an administrator can turn it on.

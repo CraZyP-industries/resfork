@@ -17,6 +17,7 @@ import (
 	"path"
 	"strconv"
 	"strings"
+	"time"
 )
 
 // Internet Archive connector: user-started search, item file listing and
@@ -109,6 +110,7 @@ type archiveSearchHit struct {
 
 type archiveSearchResult struct {
 	OK        bool               `json:"ok"`
+	Connector string             `json:"connector,omitempty"`
 	Site      string             `json:"site"`
 	SiteURL   string             `json:"site_url"`
 	Query     string             `json:"query"`
@@ -265,6 +267,7 @@ type iaMetadata struct {
 
 type archiveItemFile struct {
 	Name      string `json:"name"`
+	IsDir     bool   `json:"is_dir,omitempty"`
 	Size      int64  `json:"size"`
 	Format    string `json:"format,omitempty"`
 	Source    string `json:"source,omitempty"`
@@ -278,6 +281,7 @@ type archiveItemFile struct {
 
 type archiveItemResult struct {
 	OK          bool              `json:"ok"`
+	Connector   string            `json:"connector,omitempty"`
 	Site        string            `json:"site"`
 	SiteURL     string            `json:"site_url"`
 	Identifier  string            `json:"identifier"`
@@ -424,6 +428,7 @@ type archiveDownloadOptions struct {
 	File       string
 	Dir        string
 	Filename   string
+	Backend    string
 	MaxBytes   int64
 	Force      bool
 	Anonymous  bool
@@ -431,7 +436,11 @@ type archiveDownloadOptions struct {
 
 type archiveDownloadResult struct {
 	fetchResult
-	Site       string `json:"site"`
+	Connector   string `json:"connector,omitempty"`
+	Site        string `json:"site"`
+	FolderFiles int    `json:"folder_files,omitempty"`
+	FolderDirs  int    `json:"folder_dirs,omitempty"`
+	IsFolder    bool   `json:"is_folder,omitempty"`
 	Identifier string `json:"identifier"`
 	File       string `json:"file"`
 	ItemURL    string `json:"item_url"`
@@ -571,4 +580,43 @@ func archiveDownload(ctx context.Context, rt *archiveRuntime, opts archiveDownlo
 		fetchResult: res, Site: "Internet Archive", Identifier: opts.Identifier, File: name,
 		ItemURL: item.ItemURL, MD5: gotMD5, SHA1: gotSHA1, Verified: verified, Access: item.Access,
 	}, nil
+}
+
+
+type internetArchiveConnector struct{}
+
+func init() {
+	registerConnector(internetArchiveConnector{})
+}
+
+func (internetArchiveConnector) connectorID() string   { return connectorInternetArchive }
+func (internetArchiveConnector) connectorName() string { return "Internet Archive" }
+func (internetArchiveConnector) siteURL() string       { return "https://archive.org/" }
+func (internetArchiveConnector) enabledIn(cfg serverConfig) bool {
+	return cfg.ArchiveInternetArchiveEnabled
+}
+func (internetArchiveConnector) caps() connectorCaps {
+	return connectorCaps{
+		Search:           true,
+		Browse:           false,
+		SupportsAllMedia: true,
+		SupportsDerived:  true,
+		SupportsAuth:     true,
+	}
+}
+func (internetArchiveConnector) minSpacing() time.Duration { return archiveMinSpacing }
+func (internetArchiveConnector) search(ctx context.Context, rt *archiveRuntime, cfg serverConfig, opts archiveSearchOptions) (archiveSearchResult, error) {
+	res, err := archiveSearch(ctx, rt, opts)
+	res.Connector = connectorInternetArchive
+	return res, err
+}
+func (internetArchiveConnector) item(ctx context.Context, rt *archiveRuntime, cfg serverConfig, id string, showDerived bool) (archiveItemResult, error) {
+	res, err := archiveItem(ctx, rt, id, showDerived)
+	res.Connector = connectorInternetArchive
+	return res, err
+}
+func (internetArchiveConnector) download(ctx context.Context, rt *archiveRuntime, cfg serverConfig, opts archiveDownloadOptions) (archiveDownloadResult, error) {
+	res, err := archiveDownload(ctx, rt, opts)
+	res.Connector = connectorInternetArchive
+	return res, err
 }

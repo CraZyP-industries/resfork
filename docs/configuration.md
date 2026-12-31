@@ -149,3 +149,33 @@ The daemon writes structured logs to stdout. It keeps the last 200 activity even
 ## Security
 
 Without a token, the API has no authentication. Set `RESFORK_AUTH_TOKEN` or bind to `127.0.0.1` on networks you don't fully trust. The server itself speaks HTTP; use a reverse proxy if you need HTTPS. Use `--read-only` to let people browse without changing files.
+
+
+## Additional archive connectors
+
+All connectors are off by default:
+
+\`\`\`yaml
+archive_info_mac_enabled: false
+archive_info_mac_mirror: https://ftp.nluug.nl/pub/pub/infomac/
+
+archive_asimov_enabled: false
+archive_asimov_mirror: https://mirrors.apple2.org.za/ftp.apple.asimov.net/
+
+archive_hotline_enabled: false
+archive_hotline_servers: "Retro=hotline.example.com:5500"
+archive_hotline_trackers: ""
+archive_site_credentials_file: /etc/resfork/site-credentials.json
+\`\`\`
+
+\`archive_site_credentials_file\` must live outside the share root and watch directories and uses JSON format:
+
+\`\`\`json
+{
+  "hotline": {
+    "servers": {
+      "hotline.example.com:5500": {"login": "user", "password": "secret"}
+    }
+  }
+}
+\`\`\`

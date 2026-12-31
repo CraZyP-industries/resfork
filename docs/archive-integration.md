@@ -77,3 +77,12 @@ The following behavior is planned for a future release:
 - **Backing off.** ResFork will back off when a site asks it to.
 
 The local [Type/Creator catalog](catalog.md) remains available for offline searches.
+
+
+## Additional public archive connectors
+
+Starting with the next release after v0.8.1, ResFork also includes three optional connectors that are **off by default**:
+
+- **Info-Mac Archive** (\`info-mac\`): turns on with \`archive_info_mac_enabled: true\` (or \`--archive-info-mac-enabled\`). Uses an HTTPS mirror (default \`https://ftp.nluug.nl/pub/pub/infomac/\`, override with \`archive_info_mac_mirror\`). Searches locally against the cached \`help/all-files.txt\` index (or \`category:query\` against \`00<category>-abstracts.txt\`), browses folders, and downloads files (mostly BinHex \`.hqx\`) spaced at least 2 seconds apart.
+- **Asimov Apple II Archive** (\`asimov\`): turns on with \`archive_asimov_enabled: true\` (or \`--archive-asimov-enabled\`). Uses an HTTPS mirror (default \`https://mirrors.apple2.org.za/ftp.apple.asimov.net/\`, override with \`archive_asimov_mirror\`). Searches locally against the cached \`site_index.txt\` index, browses folders, and downloads disk images spaced at least 2 seconds apart. ShrinkIt (\`.shk\`, \`.sdk\`, \`.bxy\`) files are kept as-is.
+- **Hotline** (\`hotline\`): turns on with \`archive_hotline_enabled: true\` (or \`--archive-hotline-enabled\`). Clean-room MIT Go client for Hotline v1 servers and trackers. Configure servers with \`archive_hotline_servers\` (\`[name=]host[:port]\`), optional trackers with \`archive_hotline_trackers\`, and optional per-server credentials in \`archive_site_credentials_file\` (outside the share). Supports folder browsing, single-file downloads, and whole-folder downloads while preserving Classic Mac data forks, resource forks, Type/Creator codes, and Finder flags.

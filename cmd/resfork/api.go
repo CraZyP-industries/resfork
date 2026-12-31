@@ -141,9 +141,9 @@ func (d *daemon) routes() http.Handler {
 	mux.HandleFunc("PUT /api/archive-credentials", d.handlePutArchiveCredentials)
 	mux.HandleFunc("DELETE /api/archive-credentials", d.handleDeleteArchiveCredentials)
 	mux.HandleFunc("GET /api/archive/connectors", d.handleArchiveConnectors)
-	mux.HandleFunc("GET /api/archive/internet-archive/search", d.handleArchiveSearch)
-	mux.HandleFunc("GET /api/archive/internet-archive/item", d.handleArchiveItem)
-	mux.HandleFunc("POST /api/archive/internet-archive/download", d.handleArchiveDownload)
+	mux.HandleFunc("GET /api/archive/{connector}/search", d.handleArchiveSearch)
+	mux.HandleFunc("GET /api/archive/{connector}/item", d.handleArchiveItem)
+	mux.HandleFunc("POST /api/archive/{connector}/download", d.handleArchiveDownload)
 	return securityHeaders(d.authMiddleware(d.readOnlyMiddleware(mux)))
 }
 
