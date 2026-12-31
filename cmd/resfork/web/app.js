@@ -148,14 +148,13 @@ $("#authForm").onsubmit = async (ev) => {
 // unpacked output.
 function isExistsConflict(e) { return !!e && e.status === 409; }
 function existsText(e, what) {
-  const detail = e && e.message ? " (" + e.message + ")" : "";
-  return (what || "A file with that name") + " already exists, so nothing was written and the existing file was kept." + detail;
+  return (what || "A file with that name") + " already exists, so nothing was written and the existing file was kept.";
 }
 function offerReplace(box, text, retry) {
   const el = typeof box === "string" ? $(box) : box;
   if (!el) return;
   el.innerHTML = '<div class="replace-box" role="alert"><p>' + esc(text) + '</p>' +
-    (isReadOnly ? '' : '<div class="row"><button type="button" class="sec replace-btn">Replace existing file</button><span class="muted small">You will be asked to confirm. The existing file is then replaced.</span></div>') +
+    (isReadOnly ? '' : '<div class="row"><button type="button" class="sec replace-btn">Replace existing file</button><span class="muted small">Asks you to confirm first.</span></div>') +
     '</div>';
   const b = el.querySelector(".replace-btn");
   if (b) b.onclick = async () => {
@@ -180,7 +179,7 @@ async function uploadFile(file, opts) {
     const fd = new FormData();
     fd.append("dir", dir);
     fd.append("unpack", unpack ? "true" : "false");
-    if (o.overwrite) fd.append("overwrite", "true");
+    if (o.overwrite === true) fd.append("overwrite", "true");
     fd.append("file", file, file.name);
     const x = await api("/api/upload", { method: "POST", body: fd });
     const msg = x.unpack ? ("Uploaded " + x.uploaded + " & unpacked -> " + x.unpack.output) : ("Uploaded " + x.uploaded + " (" + fmtSize(x.size) + ")");
@@ -1050,7 +1049,7 @@ async function runHFSExtract(dry, overwrite) {
   if (!hfsCurrent) { hfsMsg("Inspect an HFS image first."); return; }
   try {
     const body = hfsExtractBody(dry);
-    if (overwrite) body.overwrite = true;
+    if (overwrite === true) body.overwrite = true;
     const x = await post("/api/hfs/extract", body);
     $("#hfsExtractOut").innerHTML = hfsExtractHTML(x);
     if (dry) { $("#hfsExtract").disabled = isReadOnly; hfsMsg("Dry run finished. Nothing was written.", true); }
@@ -1095,7 +1094,7 @@ async function runHFSFixIcons(overwrite) {
   if (!confirm("Create a repaired copy of " + hfsCurrent + " with fixed icon flags and stripped Desktop DB?")) return;
   $("#hfsFixIconsBtn").disabled = true;
   try {
-    const x = await post("/api/hfs/fix-icons", overwrite ? { path: hfsCurrent, overwrite: true } : { path: hfsCurrent });
+    const x = await post("/api/hfs/fix-icons", overwrite === true ? { path: hfsCurrent, overwrite: true } : { path: hfsCurrent });
     const outPath = x.out || x.output || "";
     hfsMsg("Created fixed image " + outPath + " (" + (x.changed || 0) + " fixed, " + (x.deleted || 0) + " deleted).", true);
     $("#hfsExtractOut").innerHTML = '<div class="row" style="margin-top:8px"><span class="mono">' + esc(outPath) + '</span>' +
