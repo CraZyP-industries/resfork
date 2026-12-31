@@ -1,6 +1,6 @@
 # HFS disk images
 
-ResFork reads Classic HFS (Mac OS Standard), HFS+, and HFSX disk images in pure Go.
+ResFork reads Classic HFS (Mac OS Standard), HFS+, and HFSX disk images in pure Go. It also reads MFS floppy images and Mac-style ISO 9660 CD images, read-only.
 
 ## Supported images
 
@@ -10,10 +10,21 @@ ResFork reads Classic HFS (Mac OS Standard), HFS+, and HFSX disk images in pure 
 | Disk Copy 4.2 | `.dc42`, and `.img` files with an 84-byte Disk Copy 4.2 header |
 | Apple Partition Map | Partitioned disks and `.toast` CD images, including 2048-byte blocks |
 | Wrapped HFS+ | HFS+ volume embedded in an HFS wrapper |
-| UDIF | `.dmg` images using zero-fill, raw, ADC, zlib, or bzip2 data |
-| Disk Copy 6 NDIF | Images using raw, zero-fill, or ADC data described by the `bcem` resource |
+| UDIF | `.dmg` images using zero-fill, raw, ADC, zlib, bzip2, LZFSE, or LZMA (xz) data, with either an XML plist or a binary `blkx` resource fork |
+| Disk Copy 6 NDIF | Images using raw, zero-fill, ADC, KenCode, Apple RLE, Apple LZH, or ShrinkWrap StuffIt data described by the `bcem` resource, including segmented images |
+| DART | Apple DART floppy images (`.dart`, `.image`, or extensionless) using uncompressed, fast (RLE), or best (LZH) compression |
+| Wrapped images | Any of the above inside a MacBinary (`.bin`), BinHex (`.hqx`), or AppleSingle file |
+| MFS floppy | 400K MFS images, raw or in a Disk Copy 4.2 wrapper |
+| Mac ISO 9660 CD | `.iso`, `.cdr`, and raw 2352-byte `.bin` dumps that use the Apple ISO 9660 extensions |
 
-Newer UDIF codecs such as LZFSE and LZMA, and NDIF images using KenCode, are not supported. An NDIF image needs its `bcem` resource fork attached.
+An NDIF image needs its `bcem` resource fork attached, either as a sidecar or xattr, or inside the MacBinary, BinHex, or AppleSingle wrapper. A segmented NDIF image is joined from the other parts in the same folder: each part carries a `bcm#` resource with its segment number, the segment count, and an image ID shared by every part, and the parts are matched by that ID rather than by file name. Any part can be opened. Encrypted ShrinkWrap images are not supported, because they need the password they were encrypted with.
+
+## MFS floppies and Mac ISO 9660 CDs
+
+`hfs ls` and `hfs extract` (and the matching API routes) also open these older formats. Both are read-only: ResFork never writes to the image.
+
+- **MFS** is the flat file system of the original 400K Mac floppies. Every file is listed at the top level, with its data fork, resource fork, Type, Creator, Finder flags, and dates.
+- **Mac ISO 9660 CDs** store Mac files in an ordinary ISO 9660 file system. The resource fork is an ISO 9660 *associated file* with the same name, recorded just before the data fork. Type, Creator, and Finder flags are in the Apple `AA` (or older `BA`) System Use extension of the directory record. When the disc also has a Joliet tree, ResFork uses its longer names. When a disc has an Apple Partition Map with an HFS partition, that HFS partition is read instead. Files without Apple extensions are listed as `TEXT`/`hscd`, as the Mac ISO 9660 driver did. The `;1` version suffix and a trailing dot are removed from names. Hybrid discs that carry Mac files only as AppleDouble files in the ISO tree are not joined back together.
 
 ## List and extract
 
@@ -21,14 +32,23 @@ Newer UDIF codecs such as LZFSE and LZMA, and NDIF images using KenCode, are not
 resfork hfs ls disk.img
 resfork hfs extract --dry-run disk.img
 resfork hfs extract --out /srv/mac/from-image --backend xattr disk.img
+resfork hfs extract --out /srv/mac/picked disk.img "Apps/Docs/Letter" "Read Me"
 ```
 
-Listing and extracting don't change the image. Extraction keeps both forks, Finder info, and dates. File and folder names are written safely for Linux: `/`, backslashes, and control characters become `_`; `.` becomes `_`; and `..` becomes `__`. If two names in the image become the same, the later one gets `~2`, `~3`, and so on.
+Listing and extracting don't change the image. Pass one or more HFS paths after the image to extract only those files or folders instead of the whole volume. Extraction keeps both forks, Finder info (including folder Finder info), and dates. File and folder names are written safely for Linux: `/`, backslashes, and control characters become `_`; `.` becomes `_`; and `..` becomes `__`. The Classic Mac folder custom-icon file `Icon\r` is preserved verbatim (and Samba `vfs_fruit` `Icon\uf00d` maps back to `Icon\r` when packing), so custom folder icons survive extract and repack. If two names in the image become the same, the later one gets `~2`, `~3`, and so on.
 
 By default, extraction refuses to write anything if any output file, or an AppleDouble sidecar for one, already exists, and reports which path exists. Add `--overwrite` to replace existing files. In the API, send `overwrite: true` (or `force: true`); otherwise an existing output returns 409.
 
-!!! warning "Folder custom icons"
-    A Classic Mac folder stores its custom icon in a file named `Icon` followed by a carriage return. In v0.6.0, extraction replaces that control character, so the file becomes `Icon_`. This also affects `hfs fix-icons` and `hfs bluescsi` when they repack an existing image.
+## Edit an existing image
+
+```sh
+resfork hfs mkdir -p disk.img "Apps/Utilities"
+resfork hfs add disk.img /srv/mac/MyApp "Apps/Utilities/MyApp"
+resfork hfs replace disk.img /srv/mac/MyApp-v2 "Apps/Utilities/MyApp"
+resfork hfs rm -r disk.img "Apps/Utilities"
+```
+
+Editing works on Classic HFS raw (`.dsk`, `.img`, `.hfs`, `.hda`), Disk Copy 4.2 (`.dc42`), and Apple Partition Map (`.apm`, `.hda`) images. Added and replaced files keep their data fork, resource fork, Type/Creator, Finder info, and dates. Changes rebuild the Catalog B-tree, Extents B-tree, and Volume Bitmap cleanly, verify the result before writing, and replace the image atomically via a temporary copy.
 
 ## Create an image
 

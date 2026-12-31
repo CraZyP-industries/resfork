@@ -1,5 +1,7 @@
-// Package archive unpacks Classic Mac OS archives (StuffIt .sit/.sitx/.sea and
-// Compact Pro .cpt) with the external "unar" tool (The Unarchiver) and imports
+// Package archive unpacks Classic Mac OS archives (StuffIt .sit/.sitx/.sea,
+// Compact Pro .cpt, DiskDoubler .dd, and PackIt .pit) with the external "unar"
+// tool (The Unarchiver), unpacks Mac ZIP archives (.zip with __MACOSX
+// AppleDouble entries) in pure Go, and imports
 // the extracted files, including their AppleDouble resource forks and Finder
 // info, into a ResFork storage backend (Netatalk/vfs_fruit xattrs or
 // AppleDouble sidecars).
@@ -17,18 +19,24 @@ import (
 
 // Archive format names returned by Detect.
 const (
-	FormatStuffIt  = "stuffit"    // classic StuffIt 1.x-4.x ("SIT!")
-	FormatStuffIt5 = "stuffit5"   // StuffIt 5.x ("StuffIt (c)1997-...")
-	FormatStuffItX = "stuffitx"   // StuffIt X ("StuffIt!" / "StuffIt?")
-	FormatCompact  = "compactpro" // Compact Pro (.cpt)
-	FormatSEA      = "sea"        // self-extracting archive recognized by extension only
+	FormatStuffIt     = "stuffit"     // classic StuffIt 1.x-4.x ("SIT!")
+	FormatStuffIt5    = "stuffit5"    // StuffIt 5.x ("StuffIt (c)1997-...")
+	FormatStuffItX    = "stuffitx"    // StuffIt X ("StuffIt!" / "StuffIt?")
+	FormatCompact     = "compactpro"  // Compact Pro (.cpt)
+	FormatSEA         = "sea"         // self-extracting archive recognized by extension only
+	FormatDiskDoubler = "diskdoubler" // DiskDoubler archive ("DDAR"/"DDA2") or compressed file (0xABCD0054)
+	FormatPackIt      = "packit"      // PackIt archive ("PMag", "PMa4", "PMa5", "PMa6")
+	FormatZip         = "zip"         // ZIP archive, including Mac ZIPs with __MACOSX/._ AppleDouble entries
 )
 
 // HeadSize is how many leading bytes Detect needs.
 const HeadSize = 8192
 
 // archiveExts are the file extensions treated as Classic Mac archives.
-var archiveExts = map[string]bool{".sit": true, ".sitx": true, ".sea": true, ".cpt": true}
+var archiveExts = map[string]bool{".sit": true, ".sitx": true, ".sea": true, ".cpt": true, ".dd": true, ".pit": true}
+
+// NeedsUnar reports whether unpacking format uses the external unar tool.
+func NeedsUnar(format string) bool { return format != FormatZip }
 
 // HasArchiveExt reports whether name has a .sit, .sitx, .sea, or .cpt extension.
 func HasArchiveExt(name string) bool {
@@ -46,10 +54,21 @@ func DetectName(name string, head []byte, size int64) (string, bool) {
 		return f, true
 	}
 	if HasArchiveExt(base) {
-		if strings.EqualFold(filepath.Ext(base), ".cpt") {
+		switch strings.ToLower(filepath.Ext(base)) {
+		case ".cpt":
 			return FormatCompact, true
+		case ".dd":
+			return FormatDiskDoubler, true
+		case ".pit":
+			return FormatPackIt, true
 		}
 		return FormatSEA, true
+	}
+	// ZIP is recognized by extension plus the local-file/empty-archive
+	// signature, so other ZIP-based files (for example Office documents)
+	// are not treated as archives.
+	if strings.EqualFold(filepath.Ext(base), ".zip") && isZip(head) {
+		return FormatZip, true
 	}
 	return "", false
 }
@@ -84,8 +103,40 @@ func DetectMagic(head []byte, size int64) string {
 		return FormatStuffItX
 	case isCompactPro(head, size):
 		return FormatCompact
+	case isDiskDoubler(head):
+		return FormatDiskDoubler
+	case isPackIt(head):
+		return FormatPackIt
 	}
 	return ""
+}
+
+// isDiskDoubler matches DiskDoubler archives ("DDAR" for 3.x combined
+// archives, "DDA2" for DiskDoubler Pro) and individually compressed
+// DiskDoubler files (AB CD 00 54).
+func isDiskDoubler(d []byte) bool {
+	if len(d) < 4 {
+		return false
+	}
+	switch string(d[:4]) {
+	case "DDAR", "DDA2":
+		return true
+	}
+	return bytes.Equal(d[:4], []byte{0xAB, 0xCD, 0x00, 0x54})
+}
+
+// isPackIt matches the PackIt entry markers "PMag" (stored), "PMa4"
+// (Huffman), "PMa5" (XOR encrypted), and "PMa6" (DES encrypted).
+func isPackIt(d []byte) bool {
+	if len(d) < 4 || string(d[:3]) != "PMa" {
+		return false
+	}
+	return d[3] == 'g' || d[3] == '4' || d[3] == '5' || d[3] == '6'
+}
+
+func isZip(d []byte) bool {
+	return len(d) >= 4 && d[0] == 'P' && d[1] == 'K' &&
+		((d[2] == 3 && d[3] == 4) || (d[2] == 5 && d[3] == 6))
 }
 
 // isStuffItClassic matches "SIT!" (and installer variants "STnn", "STin",

@@ -147,6 +147,11 @@ const INFO = {
   fixFolderForce: {"name":"Also redo files that already have codes","text":"Also replaces Type and Creator codes that are already set when a rule suggests different ones. Leave this off to only fill in missing codes.","at":["#fixFolderForce"]},
   addDest: {"name":"Save new files in","text":"Uploaded and downloaded files are saved in this folder. Choose folder to pick another one.","at":["#addChangeDest"]},
   iaProgress: {"name":"Download progress","text":"ResFork is downloading the file and will check it before saving. This page doesn't receive a percentage from the server.","at":["#iaProgress"]},
+  finderComment: {"name":"Finder comment","text":"The Get Info comment stored in Classic Mac metadata for this file or folder (up to 200 bytes). Leave blank and save to clear it.","at":["#finderComment"]},
+  hfsEditSrc: {"name":"Source file on share","text":"Path of a file on this share to copy into the Classic HFS disk image, keeping its data fork, resource fork, and Finder info.","at":["#hfsEditSrc"]},
+  hfsEditDst: {"name":"Path in image","text":"Destination path inside the disk image (such as Apps/Read Me). Leave empty to place the file at the volume root with its original name.","at":["#hfsEditDst"]},
+  hfsEditOverwrite: {"name":"Overwrite existing file in image","text":"When checked, replaces an existing file at the destination path inside the disk image instead of failing.","at":["#hfsEditOverwrite"]},
+  hfsEditMkdir: {"name":"New folder in image","text":"Path of a folder to create inside the Classic HFS disk image (such as Apps/Utilities). Missing parent folders are created automatically.","at":["#hfsEditMkdir"]},
 };
 
 (() => {
@@ -301,3 +306,82 @@ const INFO = {
       if (restoreFocus && prev.isConnected) prev.focus({preventScroll: true});
     }
   }
+
+  function openInfo(btn) {
+    closeInfo(false);
+    const item = INFO[btn.dataset.info];
+    if (!item) return;
+    active = btn;
+    title.textContent = item.name;
+    body.textContent = item.text;
+    popup.hidden = false;
+    btn.setAttribute("aria-expanded", "true");
+    btn.setAttribute("aria-describedby", body.id);
+    position();
+  }
+
+  close.addEventListener("click", () => closeInfo(true));
+
+  document.addEventListener("pointerdown", ev => {
+    if (!active) return;
+    if (popup.contains(ev.target) || active.contains(ev.target)) return;
+    const other = ev.target instanceof Element && ev.target.closest(".info-btn");
+    if (!other) closeInfo(false);
+  }, true);
+
+  document.addEventListener("click", ev => {
+    const target = ev.target instanceof Element ? ev.target : null;
+    const btn = target && target.closest(".info-btn");
+    if (btn) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      if (active === btn) closeInfo(false);
+      else openInfo(btn);
+      return;
+    }
+    if (active && !popup.contains(ev.target)) closeInfo(false);
+  }, true);
+
+  document.addEventListener("keydown", ev => {
+    if (ev.key === "Escape" && active) {
+      ev.preventDefault();
+      closeInfo(true);
+    }
+  });
+
+  document.addEventListener("focusin", ev => {
+    const target = ev.target instanceof Element ? ev.target : null;
+    const btn = target && target.closest(".info-btn");
+    focusedSlot = btn ? btn.dataset.slot : null;
+    if (active && !active.contains(ev.target) && !popup.contains(ev.target)) closeInfo(false);
+  });
+  document.addEventListener("focusout", ev => {
+    if (ev.target instanceof Element && ev.target === active && ev.relatedTarget) focusedSlot = null;
+  });
+  document.addEventListener("pointerdown", ev => {
+    if (!(ev.target instanceof Element && ev.target.closest(".info-btn"))) focusedSlot = null;
+  }, true);
+
+  window.addEventListener("resize", position);
+  window.addEventListener("scroll", () => {
+    if (!active) return;
+    const r = active.getBoundingClientRect();
+    if (r.bottom < 0 || r.top > window.innerHeight) closeInfo(false);
+    else position();
+  }, true);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", position);
+    window.visualViewport.addEventListener("scroll", position);
+  }
+
+  decorate();
+  const observer = new MutationObserver(records => {
+    const relevant = records.some(r => {
+      if (popup.contains(r.target)) return false;
+      if (r.type === "attributes") return r.attributeName === "hidden" && r.target !== popup;
+      return true;
+    });
+    if (relevant) decorate();
+  });
+  observer.observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"]});
+})();

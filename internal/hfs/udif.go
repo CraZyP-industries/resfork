@@ -36,12 +36,12 @@ const (
 	udifChunkEnd     uint32 = 0xFFFFFFFF
 
 	// Safety limits against malformed images and zip bombs.
-	maxUDIFXMLSize      = 16 << 20  // 16 MiB XML plist
-	maxVirtualImageSize = 4 << 30   // 4 GiB virtual disk
-	maxChunkDecompBytes = 64 << 20  // 64 MiB single decompressed chunk
-	maxChunkCompBytes   = 64 << 20  // 64 MiB single compressed chunk
-	maxTotalBlockChunks = 1 << 20   // 1M chunks across all partitions
-	chunkCacheMaxBytes  = 16 << 20  // 16 MiB decompressed chunk cache
+	maxUDIFXMLSize      = 16 << 20 // 16 MiB XML plist
+	maxVirtualImageSize = 4 << 30  // 4 GiB virtual disk
+	maxChunkDecompBytes = 64 << 20 // 64 MiB single decompressed chunk
+	maxChunkCompBytes   = 64 << 20 // 64 MiB single compressed chunk
+	maxTotalBlockChunks = 1 << 20  // 1M chunks across all partitions
+	chunkCacheMaxBytes  = 16 << 20 // 16 MiB decompressed chunk cache
 	chunkCacheMaxItems  = 32
 )
 
@@ -53,6 +53,12 @@ const (
 	codecADC
 	codecZlib
 	codecBzip2
+	codecLZFSE
+	codecLZMA
+	codecKenCode
+	codecAppleRLE
+	codecAppleLZH
+	codecShrinkWrap
 )
 
 type blockChunk struct {
@@ -61,6 +67,12 @@ type blockChunk struct {
 	compOff  int64
 	compLen  int64
 	codec    blockCodec
+
+	// src and srcSize, when set, are the data fork this chunk's compressed
+	// bytes live in. Segmented NDIF images use one data fork per segment.
+	// When nil, the block map's own reader is used.
+	src     io.ReaderAt
+	srcSize int64
 }
 
 type cachedChunk struct {
@@ -157,7 +169,11 @@ func (b *blockMapReader) ReadAt(p []byte, off int64) (int, error) {
 				if inOff+int64(readLen) > ch.compLen {
 					readLen = int(ch.compLen - inOff)
 				}
-				m, err := b.r.ReadAt(p[done:done+readLen], ch.compOff+inOff)
+				rsrc := b.r
+				if ch.src != nil {
+					rsrc = ch.src
+				}
+				m, err := rsrc.ReadAt(p[done:done+readLen], ch.compOff+inOff)
 				if err != nil && !(err == io.EOF && m == readLen) {
 					return done + m, err
 				}
@@ -168,7 +184,7 @@ func (b *blockMapReader) ReadAt(p []byte, off int64) (int, error) {
 					clear(p[done+readLen : done+avail])
 				}
 			}
-		case codecADC, codecZlib, codecBzip2:
+		case codecADC, codecZlib, codecBzip2, codecLZFSE, codecLZMA, codecKenCode, codecAppleRLE, codecAppleLZH, codecShrinkWrap:
 			data, err := b.getDecompressed(idx)
 			if err != nil {
 				return done, err
@@ -212,12 +228,16 @@ func (b *blockMapReader) getDecompressed(idx int) ([]byte, error) {
 	if wantLen < 0 || wantLen > maxChunkDecompBytes {
 		return nil, fmt.Errorf("chunk %d decompressed size %d exceeds safety limit", idx, wantLen)
 	}
-	if ch.compLen < 0 || ch.compLen > maxChunkCompBytes || ch.compOff < 0 || ch.compOff+ch.compLen > b.rSize {
+	src, srcSize := b.r, b.rSize
+	if ch.src != nil {
+		src, srcSize = ch.src, ch.srcSize
+	}
+	if ch.compLen < 0 || ch.compLen > maxChunkCompBytes || ch.compOff < 0 || ch.compOff+ch.compLen > srcSize {
 		return nil, fmt.Errorf("chunk %d compressed range [%d:+%d] is out of bounds", idx, ch.compOff, ch.compLen)
 	}
 
 	comp := make([]byte, ch.compLen)
-	m, err := b.r.ReadAt(comp, ch.compOff)
+	m, err := src.ReadAt(comp, ch.compOff)
 	if err != nil && !(err == io.EOF && m == len(comp)) {
 		return nil, fmt.Errorf("chunk %d read failed: %w", idx, err)
 	}
@@ -247,6 +267,42 @@ func (b *blockMapReader) getDecompressed(idx int) ([]byte, error) {
 		}
 		if closeErr != nil {
 			return nil, fmt.Errorf("chunk %d zlib checksum: %w", idx, closeErr)
+		}
+	case codecKenCode:
+		out, err = decodeKenCode(comp, wantLen)
+		if err != nil {
+			return nil, fmt.Errorf("chunk %d KenCode decompress: %w", idx, err)
+		}
+	case codecAppleRLE:
+		out, err = decodeAppleRLE(comp, wantLen)
+		if err != nil {
+			return nil, fmt.Errorf("chunk %d Apple RLE decompress: %w", idx, err)
+		}
+	case codecAppleLZH:
+		out, err = decodeAppleLZH(comp, wantLen)
+		if err != nil {
+			return nil, fmt.Errorf("chunk %d Apple LZH decompress: %w", idx, err)
+		}
+	case codecShrinkWrap:
+		out, err = decodeShrinkWrap(comp, wantLen)
+		if err != nil {
+			return nil, fmt.Errorf("chunk %d ShrinkWrap decompress: %w", idx, err)
+		}
+	case codecLZFSE:
+		out, err = decodeLZFSE(comp, wantLen)
+		if err != nil {
+			return nil, fmt.Errorf("chunk %d LZFSE decompress: %w", idx, err)
+		}
+		if len(out) > wantLen {
+			return nil, fmt.Errorf("chunk %d LZFSE output exceeds declared size %d", idx, wantLen)
+		}
+	case codecLZMA:
+		out, err = decodeXZ(comp, wantLen)
+		if err != nil {
+			return nil, fmt.Errorf("chunk %d LZMA/xz decompress: %w", idx, err)
+		}
+		if len(out) > wantLen {
+			return nil, fmt.Errorf("chunk %d LZMA output exceeds declared size %d", idx, wantLen)
 		}
 	case codecBzip2:
 		br := bzip2.NewReader(bytes.NewReader(comp))
@@ -364,9 +420,16 @@ func isUDIF(r io.ReaderAt, size int64) bool {
 	return string(hdr[0:4]) == udifMagic && be32(hdr[4:8]) == udifVersion
 }
 
-// openUDIF parses a UDIF (.dmg) koly trailer, XML plist blkx table, and mish
-// chunk descriptors into a random-access blockMapReader.
+// openUDIF parses a UDIF (.dmg) koly trailer, XML plist or binary resource-fork
+// blkx table, and mish chunk descriptors into a random-access blockMapReader.
 func openUDIF(r io.ReaderAt, size int64) (*blockMapReader, error) {
+	return openUDIFWithRsrc(r, size, nil)
+}
+
+// openUDIFWithRsrc is like openUDIF, also accepting an external Macintosh
+// resource fork (e.g. from a companion AppleDouble sidecar or MacBinary wrapper)
+// for binary-resource UDIF images whose koly trailer has xmlLength == 0.
+func openUDIFWithRsrc(r io.ReaderAt, size int64, extRsrc []byte) (*blockMapReader, error) {
 	if size < udifTrailerSize {
 		return nil, fmt.Errorf("%w: UDIF image too small (%d bytes)", ErrCompressedImage, size)
 	}
@@ -384,32 +447,65 @@ func openUDIF(r io.ReaderAt, size int64) (*blockMapReader, error) {
 	}
 
 	dataForkOff := be64(tail[24:32])
+	rsrcForkOff := be64(tail[40:48])
+	rsrcForkLen := be64(tail[48:56])
 	xmlOff := be64(tail[216:224])
 	xmlLen := be64(tail[224:232])
 	sectorCount := be64(tail[492:500])
 
-	if xmlLen == 0 {
-		return nil, fmt.Errorf("%w: UDIF image has no XML blkx table", ErrCompressedImage)
-	}
-	if xmlLen > maxUDIFXMLSize {
-		return nil, fmt.Errorf("udif: XML plist length %d exceeds limit %d", xmlLen, maxUDIFXMLSize)
-	}
-	if xmlOff > uint64(size-udifTrailerSize) || xmlLen > uint64(size-udifTrailerSize)-xmlOff {
-		return nil, fmt.Errorf("udif: XML plist [%d:+%d] is outside image (%d bytes)", xmlOff, xmlLen, size)
-	}
+	var mishBlocks [][]byte
+	switch {
+	case xmlLen > 0:
+		if xmlLen > maxUDIFXMLSize {
+			return nil, fmt.Errorf("udif: XML plist length %d exceeds limit %d", xmlLen, maxUDIFXMLSize)
+		}
+		if xmlOff > uint64(size-udifTrailerSize) || xmlLen > uint64(size-udifTrailerSize)-xmlOff {
+			return nil, fmt.Errorf("udif: XML plist [%d:+%d] is outside image (%d bytes)", xmlOff, xmlLen, size)
+		}
+		xmlBuf := make([]byte, xmlLen)
+		m, err = r.ReadAt(xmlBuf, int64(xmlOff))
+		if (err != nil && !(err == io.EOF && m == len(xmlBuf))) || m != len(xmlBuf) {
+			return nil, fmt.Errorf("udif: failed to read XML plist: %w", err)
+		}
+		mishBlocks, err = parseUDIFBlkx(xmlBuf)
+		if err != nil {
+			return nil, err
+		}
+		if len(mishBlocks) == 0 {
+			return nil, fmt.Errorf("%w: UDIF XML plist contains no blkx mish tables", ErrCompressedImage)
+		}
 
-	xmlBuf := make([]byte, xmlLen)
-	m, err = r.ReadAt(xmlBuf, int64(xmlOff))
-	if (err != nil && !(err == io.EOF && m == len(xmlBuf))) || m != len(xmlBuf) {
-		return nil, fmt.Errorf("udif: failed to read XML plist: %w", err)
-	}
+	case rsrcForkLen > 0:
+		if rsrcForkLen > maxUDIFXMLSize {
+			return nil, fmt.Errorf("udif: resource fork length %d exceeds limit %d", rsrcForkLen, maxUDIFXMLSize)
+		}
+		if rsrcForkOff > uint64(size-udifTrailerSize) || rsrcForkLen > uint64(size-udifTrailerSize)-rsrcForkOff {
+			return nil, fmt.Errorf("udif: resource fork [%d:+%d] is outside image (%d bytes)", rsrcForkOff, rsrcForkLen, size)
+		}
+		rsrcBuf := make([]byte, rsrcForkLen)
+		m, err = r.ReadAt(rsrcBuf, int64(rsrcForkOff))
+		if (err != nil && !(err == io.EOF && m == len(rsrcBuf))) || m != len(rsrcBuf) {
+			return nil, fmt.Errorf("udif: failed to read embedded resource fork: %w", err)
+		}
+		mishBlocks, err = extractAllRsrcByType(rsrcBuf, "blkx")
+		if err != nil {
+			return nil, fmt.Errorf("udif: parse embedded resource fork: %w", err)
+		}
+		if len(mishBlocks) == 0 {
+			return nil, fmt.Errorf("%w: UDIF embedded resource fork contains no blkx mish tables", ErrCompressedImage)
+		}
 
-	mishBlocks, err := parseUDIFBlkx(xmlBuf)
-	if err != nil {
-		return nil, err
-	}
-	if len(mishBlocks) == 0 {
-		return nil, fmt.Errorf("%w: UDIF XML plist contains no blkx mish tables", ErrCompressedImage)
+	case len(extRsrc) > 0:
+		mishBlocks, err = extractAllRsrcByType(extRsrc, "blkx")
+		if err != nil {
+			return nil, fmt.Errorf("udif: parse resource fork: %w", err)
+		}
+		if len(mishBlocks) == 0 {
+			return nil, fmt.Errorf("%w: UDIF resource fork contains no blkx mish tables", ErrCompressedImage)
+		}
+
+	default:
+		return nil, fmt.Errorf("%w: UDIF image has no XML or resource-fork blkx table", ErrCompressedImage)
 	}
 
 	var chunks []blockChunk
@@ -548,9 +644,9 @@ func parseMishBlock(b []byte, dataForkOff uint64, fileSize int64) ([]blockChunk,
 		case udifChunkBzip2:
 			codec = codecBzip2
 		case udifChunkLZFSE:
-			return nil, 0, fmt.Errorf("%w: UDIF LZFSE compression (0x80000007) is not supported", ErrCompressedImage)
+			codec = codecLZFSE
 		case udifChunkLZMA:
-			return nil, 0, fmt.Errorf("%w: UDIF LZMA compression (0x80000008) is not supported", ErrCompressedImage)
+			codec = codecLZMA
 		default:
 			return nil, 0, fmt.Errorf("%w: unsupported UDIF chunk type 0x%08x", ErrCompressedImage, entryType)
 		}

@@ -55,7 +55,7 @@
           <nav class="crumb" id="crumbs" aria-label="Current folder"></nav>
         </div>
         <ul class="list" id="fileList" aria-label="Files and folders"><li class="list-loading">Loading files…</li></ul>
-        <div class="list-foot"><span id="listCount"></span><label class="small" id="sidecarToggleWrap" hidden><input type="checkbox" id="showSidecars"> Show hidden metadata files</label></div>
+        <div class="list-foot"><span id="listCount"></span><span class="folder-download small" id="folderDownload"><a href="#" id="btnFolderZip" title="Download this folder as a ZIP that keeps resource forks and Finder info">Download folder as ZIP</a> · <a href="#" id="btnFolderHFS" title="Download this folder as a Classic HFS disk image">as HFS image</a></span><label class="small" id="sidecarToggleWrap" hidden><input type="checkbox" id="showSidecars"> Show hidden metadata files</label></div>
         <!-- Kept for older links and tests: the same entries as a table. -->
         <table id="files" hidden aria-hidden="true"><thead><tr><th>Name</th><th>Data</th><th>Resource</th><th>Type</th><th>Creator</th><th>Backend</th></tr></thead><tbody></tbody></table>
       </div>

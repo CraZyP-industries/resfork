@@ -230,8 +230,12 @@ func (d *daemon) handleHFSExtract(w http.ResponseWriter, r *http.Request) {
 	defer v.Close()
 
 	overwrite := p.boolean("overwrite") || p.boolean("force")
+	selected := p.strList("entries")
+	if single := strings.TrimSpace(p.str("entry")); single != "" {
+		selected = append(selected, single)
+	}
 	d.opMu.Lock()
-	results, xerr := v.Extract(outFull, backend, hfs.ExtractOptions{DryRun: dry, Overwrite: overwrite})
+	results, xerr := v.Extract(outFull, backend, hfs.ExtractOptions{DryRun: dry, Overwrite: overwrite, Paths: selected})
 	d.opMu.Unlock()
 
 	files := []hfsExtractFile{}
@@ -683,4 +687,220 @@ func (d *daemon) handleHFSBlueSCSI(w http.ResponseWriter, r *http.Request) {
 		resp["strip_desktop"] = res.StripDesktop
 	}
 	writeAPIJSON(w, http.StatusOK, resp)
+}
+
+func hfsEditStatus(err error) int {
+	if errors.Is(err, fork.ErrExists) {
+		return http.StatusConflict
+	}
+	if errors.Is(err, fs.ErrNotExist) {
+		return http.StatusNotFound
+	}
+	if errors.Is(err, fs.ErrPermission) {
+		return http.StatusForbidden
+	}
+	return http.StatusBadRequest
+}
+
+// handleHFSAdd serves POST /api/hfs/add.
+// Body: {"path": "<image>", "src": "<share-file>", "dst": "<optional hfs-path>", "backend": "...", "overwrite": false, "parents": false}
+func (d *daemon) handleHFSAdd(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", "POST")
+		apiError(w, http.StatusMethodNotAllowed, errors.New("method not allowed; use POST"))
+		return
+	}
+	p, err := readParams(r)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	imgFull, ok := d.resolveHFSImage(w, p.str("path"))
+	if !ok {
+		return
+	}
+	srcReq := strings.TrimSpace(p.str("src"))
+	if srcReq == "" {
+		apiError(w, http.StatusBadRequest, errors.New("missing src file path"))
+		return
+	}
+	srcFull, err := d.resolve(srcReq)
+	if err != nil {
+		apiError(w, statusFor(err), err)
+		return
+	}
+	dst := strings.TrimSpace(p.str("dst"))
+	backend := strings.TrimSpace(p.str("backend"))
+	if backend == "" {
+		backend = d.cfg.Backend
+		if backend == "" {
+			backend = "auto"
+		}
+	}
+	d.opMu.Lock()
+	res, err := hfs.AddFile(imgFull, srcFull, dst, hfs.EditOptions{
+		Backend:   backend,
+		Overwrite: p.boolean("overwrite") || p.boolean("force"),
+		Parents:   p.boolean("parents"),
+	})
+	d.opMu.Unlock()
+	if err != nil {
+		apiError(w, hfsEditStatus(err), d.hfsRelErr(imgFull, err))
+		return
+	}
+	rel := d.relPath(imgFull)
+	res.Image = rel
+	if d.events != nil {
+		d.events.add("info", "hfs-edit", rel, fmt.Sprintf("%s %s (%d data, %d rsrc)", res.Action, res.Path, res.DataForkSize, res.ResourceForkSize))
+	}
+	writeAPIJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "image": rel, "action": res.Action, "entry": res.Path,
+		"volume_name": res.VolumeName, "container": res.Container,
+		"files": res.Files, "folders": res.Folders, "free_blocks": res.FreeBlocks,
+		"data_fork_size": res.DataForkSize, "resource_fork_size": res.ResourceForkSize,
+		"type": code(res.Type), "creator": code(res.Creator),
+	})
+}
+
+// handleHFSReplace serves POST /api/hfs/replace.
+// Body: {"path": "<image>", "src": "<share-file>", "dst": "<hfs-path>", "backend": "..."}
+func (d *daemon) handleHFSReplace(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", "POST")
+		apiError(w, http.StatusMethodNotAllowed, errors.New("method not allowed; use POST"))
+		return
+	}
+	p, err := readParams(r)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	imgFull, ok := d.resolveHFSImage(w, p.str("path"))
+	if !ok {
+		return
+	}
+	srcReq := strings.TrimSpace(p.str("src"))
+	if srcReq == "" {
+		apiError(w, http.StatusBadRequest, errors.New("missing src file path"))
+		return
+	}
+	srcFull, err := d.resolve(srcReq)
+	if err != nil {
+		apiError(w, statusFor(err), err)
+		return
+	}
+	dst := strings.TrimSpace(p.str("dst"))
+	if dst == "" {
+		dst = strings.TrimSpace(p.str("entry"))
+	}
+	backend := strings.TrimSpace(p.str("backend"))
+	if backend == "" {
+		backend = d.cfg.Backend
+		if backend == "" {
+			backend = "auto"
+		}
+	}
+	d.opMu.Lock()
+	res, err := hfs.ReplaceFile(imgFull, srcFull, dst, hfs.EditOptions{Backend: backend})
+	d.opMu.Unlock()
+	if err != nil {
+		apiError(w, hfsEditStatus(err), d.hfsRelErr(imgFull, err))
+		return
+	}
+	rel := d.relPath(imgFull)
+	res.Image = rel
+	if d.events != nil {
+		d.events.add("info", "hfs-edit", rel, fmt.Sprintf("replaced %s (%d data, %d rsrc)", res.Path, res.DataForkSize, res.ResourceForkSize))
+	}
+	writeAPIJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "image": rel, "action": res.Action, "entry": res.Path,
+		"volume_name": res.VolumeName, "container": res.Container,
+		"files": res.Files, "folders": res.Folders, "free_blocks": res.FreeBlocks,
+		"data_fork_size": res.DataForkSize, "resource_fork_size": res.ResourceForkSize,
+		"type": code(res.Type), "creator": code(res.Creator),
+	})
+}
+
+// handleHFSRemove serves POST /api/hfs/rm.
+// Body: {"path": "<image>", "entry": "<hfs-path>", "recursive": false}
+func (d *daemon) handleHFSRemove(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", "POST")
+		apiError(w, http.StatusMethodNotAllowed, errors.New("method not allowed; use POST"))
+		return
+	}
+	p, err := readParams(r)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	imgFull, ok := d.resolveHFSImage(w, p.str("path"))
+	if !ok {
+		return
+	}
+	entry := strings.TrimSpace(p.str("entry"))
+	if entry == "" {
+		apiError(w, http.StatusBadRequest, errors.New("missing entry path"))
+		return
+	}
+	d.opMu.Lock()
+	res, err := hfs.Remove(imgFull, entry, hfs.EditOptions{
+		Recursive: p.boolean("recursive"),
+	})
+	d.opMu.Unlock()
+	if err != nil {
+		apiError(w, hfsEditStatus(err), d.hfsRelErr(imgFull, err))
+		return
+	}
+	rel := d.relPath(imgFull)
+	if d.events != nil {
+		d.events.add("info", "hfs-edit", rel, fmt.Sprintf("removed %s (%d item(s))", res.Path, res.Removed))
+	}
+	writeAPIJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "image": rel, "action": res.Action, "entry": res.Path,
+		"removed": res.Removed, "volume_name": res.VolumeName, "container": res.Container,
+		"files": res.Files, "folders": res.Folders, "free_blocks": res.FreeBlocks,
+	})
+}
+
+// handleHFSMkdir serves POST /api/hfs/mkdir.
+// Body: {"path": "<image>", "entry": "<hfs-path>", "parents": false}
+func (d *daemon) handleHFSMkdir(w http.ResponseWriter, r *http.Request) {
+	if r.Method != http.MethodPost {
+		w.Header().Set("Allow", "POST")
+		apiError(w, http.StatusMethodNotAllowed, errors.New("method not allowed; use POST"))
+		return
+	}
+	p, err := readParams(r)
+	if err != nil {
+		apiError(w, http.StatusBadRequest, err)
+		return
+	}
+	imgFull, ok := d.resolveHFSImage(w, p.str("path"))
+	if !ok {
+		return
+	}
+	entry := strings.TrimSpace(p.str("entry"))
+	if entry == "" {
+		apiError(w, http.StatusBadRequest, errors.New("missing entry path"))
+		return
+	}
+	d.opMu.Lock()
+	res, err := hfs.Mkdir(imgFull, entry, hfs.EditOptions{
+		Parents: p.boolean("parents"),
+	})
+	d.opMu.Unlock()
+	if err != nil {
+		apiError(w, hfsEditStatus(err), d.hfsRelErr(imgFull, err))
+		return
+	}
+	rel := d.relPath(imgFull)
+	if d.events != nil {
+		d.events.add("info", "hfs-edit", rel, fmt.Sprintf("mkdir %s", res.Path))
+	}
+	writeAPIJSON(w, http.StatusOK, map[string]any{
+		"ok": true, "image": rel, "action": res.Action, "entry": res.Path,
+		"volume_name": res.VolumeName, "container": res.Container,
+		"files": res.Files, "folders": res.Folders, "free_blocks": res.FreeBlocks,
+	})
 }

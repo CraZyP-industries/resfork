@@ -44,15 +44,22 @@ All other POST, PUT, and DELETE requests to `/api/` return 403.
 | GET | [`/api/inspect`](#get-apiinspect) | Inspect a file |
 | POST | [`/api/set-tc`](#post-apiset-tc) | Set Type/Creator |
 | POST | [`/api/set-flags`](#post-apiset-flags) | Set Finder labels and flags |
+| POST | [`/api/set-comment`](#post-apiset-comment) | Set or clear a Finder comment |
 | POST | [`/api/fix-tc`](#post-apifix-tc) | Repair Type/Creator |
 | POST | [`/api/fix-icons`](#post-apifix-icons) | Repair icon flags |
 | POST | [`/api/unpack`](#post-apiunpack) | Unpack a file |
+| GET | [`/api/bundle`](#get-apibundle) | Download a folder as a Mac ZIP or HFS image |
+| GET | [`/api/repack`](#get-apirepack) | Download an archive repacked as an HFS image or Mac ZIP |
 | GET, POST | [`/api/pack`](#get-post-apipack) | Pack or download a file |
 | GET, POST | [`/api/audit`](#get-post-apiaudit) | Audit a folder |
 | POST | [`/api/migrate`](#post-apimigrate) | Migrate sidecars |
 | GET | [`/api/lookup`](#get-apilookup) | Search the catalog |
 | GET | [`/api/hfs/ls`](#get-apihfsls) | List a disk image |
-| POST | [`/api/hfs/extract`](#post-apihfsextract) | Extract a disk image |
+| POST | [`/api/hfs/extract`](#post-apihfsextract) | Extract a disk image (or selected entries) |
+| POST | [`/api/hfs/add`](#post-apihfsadd) | Add a file to a Classic HFS image |
+| POST | [`/api/hfs/replace`](#post-apihfsreplace) | Replace a file in a Classic HFS image |
+| POST | [`/api/hfs/rm`](#post-apihfsrm) | Remove a file or folder from a Classic HFS image |
+| POST | [`/api/hfs/mkdir`](#post-apihfsmkdir) | Create a folder in a Classic HFS image |
 | POST | [`/api/hfs/create`](#post-apihfscreate) | Create a disk image |
 | POST | [`/api/hfs/fix-icons`](#post-apihfsfix-icons) | Repair icons in a disk image |
 | POST | [`/api/hfs/bluescsi`](#post-apihfsbluescsi) | Prepare a BlueSCSI/ZuluSCSI image |
@@ -84,7 +91,7 @@ Returns `{"events":[...]}`, newest first, with up to 200 events. Each event has 
 
 ### GET /api/browse
 
-Query: `path`. Returns `path`, `parent`, `at_root`, and `entries`. Folders come first, then files by name. Entries include fork sizes, Type/Creator, backend, container format, and modification time.
+Query: `path`. Returns `path`, `parent`, `at_root`, and `entries`. Folders come first, then files by name. Entries include fork sizes, Type/Creator, backend, container format, and modification time. `is_disk_image` is `true` when a file looks like a disk image ResFork can open, judged by extension, Finder type, content, or a MacBinary, BinHex, or AppleSingle wrapper around an image. It is a hint for clients and is left out when false.
 
 ### GET /api/inspect
 
@@ -99,6 +106,14 @@ Query: `path`. Returns `{"ok":true,"file":{...},"sidecar_style":...}`. If the fi
 ```
 
 Give at least one of `type`, `creator`, or `flags`. Type and Creator must each be four bytes. `flags` is a string holding a decimal or `0x` hexadecimal value. Optional: `backend`, `dry_run`.
+
+### POST /api/set-comment
+
+```json
+{"path":"Read Me","comment":"Saved from Classic Mac"}
+```
+
+Sets or clears (`""`) the Finder Get Info comment (up to 200 bytes). Optional: `backend`, `dry_run`. `GET /api/inspect` returns `file.comment` when set.
 
 ### POST /api/set-flags
 
@@ -132,7 +147,15 @@ All three boolean options default to false. Optional: `backend`. Returns `scanne
 {"path":"incoming/Game.bin","out":"games","dry_run":false,"force":false}
 ```
 
-`out` is optional. Optional: `backend`. Returns `{"ok":true,"result":{...}}`.
+`out` is optional. Optional: `backend`. Returns `{"ok":true,"result":{...}}`. Besides containers, this unpacks StuffIt, Compact Pro, DiskDoubler, PackIt, and Mac ZIP archives; see [Mac archives](archives.md).
+
+### GET /api/bundle
+
+`GET /api/bundle?path=<folder>&format=zip|hfs` downloads a folder as one file that keeps forks: a Mac ZIP with `__MACOSX` AppleDouble entries (default) or a Classic HFS disk image. Optional: `image_format=raw|dc42`, `name`, `size`. Works in read-only mode.
+
+### GET /api/repack
+
+`GET /api/repack?path=<archive>&format=hfs|zip` unpacks an archive and downloads its contents as a Classic HFS disk image (default) or Mac ZIP. Optional: `image_format`, `name`, `size`. Nothing is written to the share. See [Mac archives](archives.md#repack-an-archive-for-older-macs).
 
 ### GET, POST /api/pack
 
@@ -172,7 +195,7 @@ PUT replaces all custom rules with `{"rules":[...]}` or a bare JSON array. See [
 
 ### GET /api/rsrc
 
-Query: `path` and optional `backend` (`auto` by default, `xattr`, `appledouble`, or `dotunderscore`). Returns `has_resource_fork`, `size`, `count`, `types`, `resources`, `icons`, `sounds`, and `texts`, plus decoded versions, strings, bundles, and file references. An invalid resource fork returns 422.
+Query: `path` and optional `backend` (`auto` by default, `xattr`, `appledouble`, or `dotunderscore`). Returns `has_resource_fork`, `size`, `count`, `types`, `resources`, `icons`, `sounds`, and `texts`, plus decoded versions, strings, bundles, and file references. It also returns `pictures`: PNG previews of a PICT file (with or without the 512-byte PICT file header), of `PICT` resources in the resource fork, and of a MacPaint file (Type `PNTG`, or a `.mac` or `.pntg` name). Each picture has `kind`, `source` (`data`, `data+512`, or `resource`), `width`, `height`, and `data_url`. A PICT that uses an opcode the preview does not draw stops there and returns what was drawn with `partial: true` and a `note`. An invalid resource fork returns 422.
 
 ## Uploads and downloads
 
@@ -285,8 +308,42 @@ Query: `path`. Returns `{"ok":true,"path":...,"volume":{...},"entries":[...]}`. 
 ### POST /api/hfs/extract
 
 ```json
-{"path":"disk.img","out":"from-disk","backend":"xattr","dry_run":true}
+{"path":"disk.img","out":"from-disk","backend":"xattr","dry_run":true,"entry":"Apps/Docs/Letter"}
 ```
+
+Pass optional `entry` (string) or `entries` (array of strings) to extract only specific files or folders instead of the whole image.
+
+### POST /api/hfs/add
+
+```json
+{"path":"disk.img","src":"Apps/MyApp","dst":"Apps/MyApp","overwrite":false,"parents":true}
+```
+
+Adds a file from the share into a Classic HFS raw, DC42, or APM image, keeping its forks and Finder info. Returns 409 if the destination already exists unless `overwrite: true`.
+
+### POST /api/hfs/replace
+
+```json
+{"path":"disk.img","src":"Apps/MyApp-v2","dst":"Apps/MyApp"}
+```
+
+Replaces an existing file inside a Classic HFS image.
+
+### POST /api/hfs/rm
+
+```json
+{"path":"disk.img","entry":"Apps/OldFolder","recursive":true}
+```
+
+Removes a file or folder from a Classic HFS image. Non-empty folders require `recursive: true`.
+
+### POST /api/hfs/mkdir
+
+```json
+{"path":"disk.img","entry":"Apps/Utilities","parents":true}
+```
+
+Creates a folder inside a Classic HFS image.
 
 `out` defaults to `<image>-extracted` beside the image and must be a subfolder of the root. `backend` defaults to the server backend. Returns `files`, `dirs`, and `entries`. Extracting writes over files with the same names in the output folder.
 

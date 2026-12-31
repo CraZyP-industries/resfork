@@ -13,14 +13,19 @@ import (
 
 const hfsUsage = `Usage:
   resfork hfs ls [--json] <image>
-  resfork hfs extract [--out <dir>] [--backend xattr|appledouble|dotunderscore] [--dry-run] [--json] <image>
+  resfork hfs extract [--out <dir>] [--backend xattr|appledouble|dotunderscore] [--dry-run] [--overwrite] [--json] <image> [path...]
   resfork hfs create [--name <volname>] [--fs hfs|hfs+] [--size auto|400K|800K|1440K|20M|...] [--format raw|dc42|apm] [--bootable] [--driver <file>] [--bless auto|none|<folder>] [--backend auto|xattr|appledouble|dotunderscore|plain] [--json] <src-dir> <out-image>
   resfork hfs bluescsi [--out-dir <dir>] [--id 0..6] [--kind hd|cd] [--label <name>] [--name <volname>] [--fs hfs|hfs+] [--size auto|20M|40M|100M|250M|...] [--bootable] [--driver <file>] [--bless auto|none|<folder>] [--strip-desktop] [--backend auto|xattr|appledouble|dotunderscore|plain] [--json] <src>
   resfork hfs fix-icons [--fs auto|hfs|hfs+] [--size auto|400K|800K|1440K|20M|...] [--format raw|dc42|apm] [--json] <in-image> <out-image>
+  resfork hfs add [--backend auto|xattr|appledouble|dotunderscore|plain] [--overwrite] [-p] [--json] <image> <src-file> [dst-path]
+  resfork hfs replace [--backend auto|xattr|appledouble|dotunderscore|plain] [--json] <image> <src-file> <dst-path>
+  resfork hfs rm [-r] [--json] <image> <hfs-path>
+  resfork hfs mkdir [-p] [--json] <image> <hfs-path>
 
-Reads and creates Classic Mac OS Standard (HFS) and Mac OS Extended (HFS+)
-disk images (raw .dsk/.img, Disk Copy 4.2 .dc42, and Apple Partition Map /
-bootable SCSI images).
+Reads Classic Mac OS Standard (HFS), Mac OS Extended (HFS+/HFSX), MFS, and Mac ISO 9660 CD disk images
+(raw images, Disk Copy 4.2 .dc42/.img, Apple Partition Map / .toast CD images,
+and HFS+-wrapped volumes) and creates Classic HFS and HFS+ disk images
+(.dsk/.img/.dc42, and Apple Partition Map / bootable SCSI images).
 `
 
 func cmdHFS(args []string, stdout, stderr io.Writer) error {
@@ -39,6 +44,14 @@ func cmdHFS(args []string, stdout, stderr io.Writer) error {
 		return cmdHFSBlueSCSI(args[1:], stdout, stderr)
 	case "fix-icons":
 		return cmdHFSFixIcons(args[1:], stdout, stderr)
+	case "add":
+		return cmdHFSAdd(args[1:], stdout, stderr)
+	case "replace":
+		return cmdHFSReplace(args[1:], stdout, stderr)
+	case "rm", "remove", "delete":
+		return cmdHFSRemove(args[1:], stdout, stderr)
+	case "mkdir":
+		return cmdHFSMkdir(args[1:], stdout, stderr)
 	case "-h", "--help", "help":
 		fmt.Fprint(stdout, hfsUsage)
 		return nil
@@ -160,20 +173,22 @@ func cmdHFSExtract(args []string, stdout, stderr io.Writer) error {
 	if err != nil {
 		return err
 	}
-	if len(paths) != 1 {
-		return errors.New("hfs extract needs exactly one image")
+	if len(paths) < 1 {
+		return errors.New("hfs extract needs an image path (and optional HFS entry paths)")
 	}
+	imgPath := paths[0]
+	selected := paths[1:]
 	dst := *outDir
 	if dst == "" {
-		base := filepath.Base(paths[0])
-		dst = filepath.Join(filepath.Dir(paths[0]), strings.TrimSuffix(base, filepath.Ext(base))+"-extracted")
+		base := filepath.Base(imgPath)
+		dst = filepath.Join(filepath.Dir(imgPath), strings.TrimSuffix(base, filepath.Ext(base))+"-extracted")
 	}
-	v, err := hfs.Open(paths[0])
+	v, err := hfs.Open(imgPath)
 	if err != nil {
 		return err
 	}
 	defer v.Close()
-	results, err := v.Extract(dst, *backend, hfs.ExtractOptions{DryRun: *dry, Overwrite: *overwrite})
+	results, err := v.Extract(dst, *backend, hfs.ExtractOptions{DryRun: *dry, Overwrite: *overwrite, Paths: selected})
 	if *asJSON {
 		if results == nil {
 			results = []hfs.ExtractResult{}
@@ -317,5 +332,115 @@ func cmdHFSBlueSCSI(args []string, stdout, stderr io.Writer) error {
 		fmt.Fprintf(stdout, "contents:    %d file(s), %d folder(s) (data %d bytes, resource %d bytes)\n",
 			res.Files, res.Folders, res.DataBytes, res.ResourceBytes)
 	}
+	return nil
+}
+
+func cmdHFSAdd(args []string, stdout, stderr io.Writer) error {
+	fs := newFlags("hfs add", stderr)
+	backend := fs.String("backend", "auto", "metadata source: auto, xattr, appledouble, dotunderscore, plain")
+	overwrite := fs.Bool("overwrite", false, "replace the destination file if it already exists in the image")
+	parents := fs.Bool("p", false, "create missing parent folders inside the image")
+	fs.BoolVar(parents, "parents", false, "create missing parent folders inside the image")
+	asJSON := fs.Bool("json", false, "output JSON")
+	paths, err := parseFlags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(paths) < 2 || len(paths) > 3 {
+		return errors.New("hfs add needs <image> <src-file> [dst-path]")
+	}
+	dst := ""
+	if len(paths) == 3 {
+		dst = paths[2]
+	}
+	res, err := hfs.AddFile(paths[0], paths[1], dst, hfs.EditOptions{
+		Backend:   *backend,
+		Overwrite: *overwrite,
+		Parents:   *parents,
+	})
+	if err != nil {
+		return err
+	}
+	if *asJSON {
+		return writeJSON(stdout, res)
+	}
+	fmt.Fprintf(stdout, "%s: %s (%d data, %d rsrc, %s/%s; %d free blocks)\n",
+		res.Action, res.Path, res.DataForkSize, res.ResourceForkSize, code(res.Type), code(res.Creator), res.FreeBlocks)
+	return nil
+}
+
+func cmdHFSReplace(args []string, stdout, stderr io.Writer) error {
+	fs := newFlags("hfs replace", stderr)
+	backend := fs.String("backend", "auto", "metadata source: auto, xattr, appledouble, dotunderscore, plain")
+	asJSON := fs.Bool("json", false, "output JSON")
+	paths, err := parseFlags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(paths) != 3 {
+		return errors.New("hfs replace needs <image> <src-file> <dst-path>")
+	}
+	res, err := hfs.ReplaceFile(paths[0], paths[1], paths[2], hfs.EditOptions{
+		Backend: *backend,
+	})
+	if err != nil {
+		return err
+	}
+	if *asJSON {
+		return writeJSON(stdout, res)
+	}
+	fmt.Fprintf(stdout, "%s: %s (%d data, %d rsrc, %s/%s; %d free blocks)\n",
+		res.Action, res.Path, res.DataForkSize, res.ResourceForkSize, code(res.Type), code(res.Creator), res.FreeBlocks)
+	return nil
+}
+
+func cmdHFSRemove(args []string, stdout, stderr io.Writer) error {
+	fs := newFlags("hfs rm", stderr)
+	recursive := fs.Bool("r", false, "remove folders and their contents recursively")
+	fs.BoolVar(recursive, "recursive", false, "remove folders and their contents recursively")
+	asJSON := fs.Bool("json", false, "output JSON")
+	paths, err := parseFlags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(paths) != 2 {
+		return errors.New("hfs rm needs <image> <hfs-path>")
+	}
+	res, err := hfs.Remove(paths[0], paths[1], hfs.EditOptions{
+		Recursive: *recursive,
+	})
+	if err != nil {
+		return err
+	}
+	if *asJSON {
+		return writeJSON(stdout, res)
+	}
+	fmt.Fprintf(stdout, "%s: %s (%d item(s) removed; %d free blocks)\n",
+		res.Action, res.Path, res.Removed, res.FreeBlocks)
+	return nil
+}
+
+func cmdHFSMkdir(args []string, stdout, stderr io.Writer) error {
+	fs := newFlags("hfs mkdir", stderr)
+	parents := fs.Bool("p", false, "create missing parent folders inside the image")
+	fs.BoolVar(parents, "parents", false, "create missing parent folders inside the image")
+	asJSON := fs.Bool("json", false, "output JSON")
+	paths, err := parseFlags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(paths) != 2 {
+		return errors.New("hfs mkdir needs <image> <hfs-path>")
+	}
+	res, err := hfs.Mkdir(paths[0], paths[1], hfs.EditOptions{
+		Parents: *parents,
+	})
+	if err != nil {
+		return err
+	}
+	if *asJSON {
+		return writeJSON(stdout, res)
+	}
+	fmt.Fprintf(stdout, "%s: %s/ (%d free blocks)\n", res.Action, res.Path, res.FreeBlocks)
 	return nil
 }

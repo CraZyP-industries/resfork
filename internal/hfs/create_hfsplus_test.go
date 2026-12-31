@@ -521,3 +521,37 @@ func TestHFSPlusWrappedAndToastAPM(t *testing.T) {
 		t.Errorf("toast entries = %d, want 3", len(vt.List()))
 	}
 }
+
+func TestParseBTreeHeaderAttributesOffset(t *testing.T) {
+	// Per Apple TN1150, BTHeaderRec.attributes is a UInt32 at offset 38..42
+	// within the header record (immediately after btreeType at 36 and
+	// keyCompareType at 37). Setting kBTBigKeysMask (0x00000002) at 38..42
+	// must set bigKeys=true; setting it at the old buggy offset 40..44 must not.
+	nodeSize := 512
+	makeTree := func(attrOff int) []byte {
+		hdr := make([]byte, 106)
+		binary.BigEndian.PutUint16(hdr[18:20], uint16(nodeSize))
+		binary.BigEndian.PutUint32(hdr[22:26], 1)
+		binary.BigEndian.PutUint32(hdr[attrOff:attrOff+4], btAttrBigKeys)
+		user := make([]byte, 128)
+		mp := make([]byte, nodeSize-14-106-128-8)
+		mp[0] = 0x80
+		return packHFSPlusNode(nodeSize, nodeHeader, 0, 0, 0, [][]byte{hdr, user, mp})
+	}
+
+	bt, err := parseBTree(makeTree(38))
+	if err != nil {
+		t.Fatalf("parseBTree(offset 38): %v", err)
+	}
+	if !bt.bigKeys {
+		t.Fatalf("expected bigKeys=true when btAttrBigKeys is at BTHeaderRec offset 38..42")
+	}
+
+	btOld, err := parseBTree(makeTree(40))
+	if err != nil {
+		t.Fatalf("parseBTree(offset 40): %v", err)
+	}
+	if btOld.bigKeys {
+		t.Fatalf("expected bigKeys=false when btAttrBigKeys is placed at wrong offset 40..44")
+	}
+}

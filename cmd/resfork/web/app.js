@@ -263,13 +263,20 @@ function applyReadOnlyUI() {
 }
 
 // ---------- Resource Fork & Icons ----------
+function isPictureFile(f) {
+  const t = (f && f.type) || "";
+  const n = ((f && f.name) || "").toLowerCase();
+  return t === "PICT" || t === "PNTG" || /\.(pict|pct|mac|pntg)$/.test(n);
+}
+
 async function loadRsrc(path) {
   const box = $("#rsrcBox");
   if (!box) return;
   box.innerHTML = '<h2 style="margin-top:14px">Resources &amp; Icons</h2><p class="muted">Loading resource fork…</p>';
   try {
     const x = await api("/api/rsrc?path=" + encodeURIComponent(path));
-    if (!x.has_resource_fork) { box.innerHTML = ""; return; }
+    const pics = x.pictures || [];
+    if (!x.has_resource_fork && !pics.length) { box.innerHTML = ""; return; }
     let h = '<h2 style="margin-top:14px">Resources &amp; Icons</h2>';
     const pills = (x.types || []).map(t => '<span class="pill mono">' + esc(t.type) + ': ' + t.count + '</span>').join(" ");
     h += '<p class="muted"><b>' + x.count + '</b> resource' + (x.count === 1 ? '' : 's') + ' (' + fmtSize(x.size) + ')</p><div class="row">' + pills + '</div>';
@@ -284,6 +291,16 @@ async function loadRsrc(path) {
     (x.versions || []).forEach(v => meta.push('<div><b>vers #' + v.id + ':</b> ' + esc(v.long || v.short || (v.major + "." + v.minor + "." + v.bugfix)) + ' <span class="muted">(' + esc(v.stage) + ')</span></div>'));
     (x.bundles || []).forEach(b => meta.push('<div><b>BNDL #' + b.id + ':</b> owner <span class="mono">' + esc(b.owner) + '</span>' + (b.file_types && b.file_types.length ? ' — types: <span class="mono">' + esc(b.file_types.join(", ")) + '</span>' : '') + '</div>'));
     if (meta.length) h += '<div class="rsrc-meta">' + meta.join("") + '</div>';
+    if (pics.length) {
+      h += '<div class="picture-list">' + pics.map(pc => {
+        const label = pc.kind + (pc.source === 'resource' ? ' resource #' + pc.id : ' file') +
+          (pc.name ? ' ' + pc.name : '');
+        const size = pc.width ? (' <span class="muted">(' + pc.width + 'x' + pc.height + (pc.version ? ', PICT v' + pc.version : '') + ')</span>') : '';
+        const note = pc.note ? '<div class="muted small">' + esc(pc.note) + '</div>' : '';
+        const img = pc.data_url ? '<div><img class="mac-picture" src="' + esc(pc.data_url) + '" alt="' + esc(label) + '" style="max-width:100%;image-rendering:pixelated;background:#fff"></div>' : '';
+        return '<div class="picture-row"><div><span class="mono"><b>' + esc(label) + '</b></span>' + size + '</div>' + img + note + '</div>';
+      }).join("") + '</div>';
+    }
     if (x.sounds && x.sounds.length) {
       h += '<div class="sound-list">' + x.sounds.map(s => {
         const ch = s.channels === 2 ? 'stereo' : (s.channels === 1 ? 'mono' : '');
@@ -540,12 +557,13 @@ const KIND_BY_TYPE = {
 };
 const KIND_BY_EXT = {
   ".sit": "StuffIt archive", ".sitx": "StuffIt X archive", ".sea": "Self-extracting archive", ".cpt": "Compact Pro archive",
+  ".dd": "DiskDoubler archive", ".pit": "PackIt archive",
   ".bin": "MacBinary file", ".hqx": "BinHex file", ".as": "AppleSingle file", ".zip": "Zip archive",
   ".dsk": "Disk image", ".img": "Disk image", ".dc42": "Disk Copy image", ".toast": "CD image", ".hfs": "Disk image", ".dmg": "Disk image", ".iso": "CD image", ".cdr": "CD image", ".smi": "Self-mounting image",
   ".txt": "Text file", ".gif": "GIF image", ".jpg": "JPEG image", ".jpeg": "JPEG image", ".png": "PNG image", ".pdf": "PDF document",
   ".mov": "QuickTime movie", ".aif": "Sound file", ".aiff": "Sound file", ".wav": "Sound file", ".mp3": "Sound file",
 };
-const ARCHIVE_EXTS = [".sit", ".sitx", ".sea", ".cpt", ".zip"];
+const ARCHIVE_EXTS = [".sit", ".sitx", ".sea", ".cpt", ".zip", ".dd", ".pit"];
 const CONTAINER_EXTS = [".bin", ".hqx", ".as"];
 const IMAGE_EXTS = [".dsk", ".img", ".dc42", ".toast", ".hfs", ".dmg", ".iso", ".cdr", ".smi"];
 function isArchiveEntry(e) { return ARCHIVE_EXTS.includes(extOf(e.name)) || CONTAINER_EXTS.includes(extOf(e.name)) || /MacBinary|BinHex|AppleSingle|StuffIt/i.test(e.container || ""); }
@@ -642,6 +660,7 @@ async function browse(dir) {
     folderIssues = issues;
     renderCrumbs(b);
     renderList();
+    updateFolderDownload();
     updateAddDest();
     if (isPhoneLayout() && !(selected && parentOf(selected) === curDir && !$("#inspector").hidden)) showDetailPane(false);
     if (!selected && !isPhoneLayout() && !$("#inspector").querySelector(".detail-head")) resetDetail();
@@ -783,6 +802,7 @@ async function inspect(path, opts) {
       '<div style="display:contents"><dt>Finder flags</dt><dd class="mono">' + esc(f.finder_flags) + '</dd></div>' +
       '<div style="display:contents"><dt>Label</dt><dd>' + esc(f.label_name || "None") + ' <span class="muted">(' + (f.label || 0) + ')</span></dd></div>' +
       '<div style="display:contents"><dt>Backend</dt><dd>' + esc(backendWords(f)) + '</dd></div>' +
+      (f.comment ? '<div style="display:contents"><dt>Comment</dt><dd>' + esc(f.comment) + '</dd></div>' : '') +
       (f.sidecar ? '<div style="display:contents"><dt>Sidecar</dt><dd class="mono">' + esc(f.sidecar) + '</dd></div>' : '') +
       '<div style="display:contents"><dt>Path</dt><dd class="mono">' + esc(path) + '</dd></div>' +
       '</dl>';
@@ -815,6 +835,10 @@ async function inspect(path, opts) {
       '<label><input type="checkbox" id="flgInit"' + (f.inited?' checked':'') + '> Inited</label>' +
       '<button class="act" id="btnSaveFlags">Save Flags</button></div></div>';
 
+    h += '<div class="tool-group"><h3>Finder comment</h3><p class="muted">Get Info comment stored in Mac metadata (up to 200 bytes).</p>' +
+      '<div class="row"><input type="text" id="finderComment" maxlength="200" style="min-width:20em;flex:1" placeholder="No Finder comment" value="' + esc(f.comment || "") + '">' +
+      '<button class="act" id="btnSaveComment"' + (isReadOnly ? ' disabled' : '') + '>Save Comment</button></div></div>';
+
     h += '<div class="tool-group"><h3>Icons</h3><p class="muted">Repair the Finder icon settings for this file, or for every file if this is a folder.</p>' +
       '<div class="row"><button class="sec" id="btnFixIconsPrev">Fix Icons (Dry Run)</button><button class="act" id="btnFixIcons">Fix Icons (Apply)</button>' +
       '<label><input type="checkbox" id="fixIconsStripDB"> strip Desktop DB</label></div></div>';
@@ -823,6 +847,7 @@ async function inspect(path, opts) {
       '<div class="row">' + (has("btnUnpackPrev") ? '' : '<button class="sec" id="btnUnpackPrev">Preview unpack</button>') + '<button class="act" id="btnUnpack">Unpack</button>' +
       (has("btnDownload") ? '' : '<a id="btnDownload" class="mono" href="/api/pack?download=1&path=' + encodeURIComponent(path) + '">Download MacBinary .bin</a>') +
       '<button class="sec" id="btnPack">Pack .bin next to file</button></div>' +
+      (archive && !sidecar ? '<p class="muted small">Repack turns this archive into a file older Macs can open: <a href="#" id="btnRepackHFS">download as HFS disk image</a> · <a href="#" id="btnRepackZip">download as Mac ZIP</a></p>' : '') +
       (has("btnUnpackPrev") ? '<p class="muted small">Use <b>Unpack</b> above to preview. Unpack here writes the files.</p>' : '') + '</div>';
 
     if (!has("btnHFS")) h += '<div class="tool-group"><h3>Disk image</h3><div class="row"><button class="sec" id="btnHFS">Inspect HFS Image</button>' + (image ? ' <span class="pill">disk image</span>' : '') + '</div></div>';
@@ -853,6 +878,14 @@ async function inspect(path, opts) {
     $("#btnFix").onclick = async () => {
       try { const x = await post("/api/fix-tc", { path, dry_run: false, force: $("#fixForce").checked }); const html = '<div class="result-box"><b>Done.</b>' + fixHTML(x) + '</div>'; showMsg("Fixed " + name, true); await inspect(path, { keepAdv: !has("btnFixPrev") }); const o = has("btnFixPrev") ? $("#quickOut") : $("#actOut"); if (o) o.innerHTML = html; browse(curDir); }
       catch (e) { showMsg("Couldn't fix the file: " + e.message); }
+    };
+    $("#btnSaveComment").onclick = async () => {
+      try {
+        const val = $("#finderComment").value;
+        await post("/api/set-comment", { path, comment: val });
+        showMsg(val ? "Saved Finder comment for " + name : "Cleared Finder comment for " + name, true);
+        await inspect(path, { keepAdv: true });
+      } catch (e) { showMsg("Couldn't save the Finder comment: " + e.message); }
     };
     $("#btnSaveFlags").onclick = async () => {
       try {
@@ -897,6 +930,13 @@ async function inspect(path, opts) {
       try { const x = await post("/api/unpack", { path }); showMsg("Unpacked to " + x.result.output, true); await browse(curDir); const o = $("#quickOut"); } 
       catch (e) { showMsg("Unpack failed: " + e.message); }
     };
+    const repackBtn = (fmt) => async (ev) => {
+      ev.preventDefault();
+      try { const n = await downloadAPI("/api/repack?format=" + fmt + "&path=" + encodeURIComponent(path), name); showMsg("Downloaded " + n, true); }
+      catch (e) { showMsg("Repack failed: " + e.message); }
+    };
+    if ($("#btnRepackHFS")) $("#btnRepackHFS").onclick = repackBtn("hfs");
+    if ($("#btnRepackZip")) $("#btnRepackZip").onclick = repackBtn("zip");
     $("#btnPack").onclick = async () => {
       try { const x = await post("/api/pack", { path }); showMsg("Packed to " + x.output, true); browse(curDir); }
       catch (e) { showMsg("Pack failed: " + e.message); }
@@ -916,7 +956,7 @@ async function inspect(path, opts) {
       } catch (e) { showMsg("Download failed: " + e.message); }
     };
     if (opts && opts.keepAdv) $("#advDetails").open = true;
-    $("#advDetails").addEventListener("toggle", () => { if ($("#advDetails").open && f.resource_fork_size > 0 && $("#rsrcBox") && !$("#rsrcBox").childElementCount) loadRsrc(path); });
+    $("#advDetails").addEventListener("toggle", () => { if ($("#advDetails").open && (f.resource_fork_size > 0 || isPictureFile(f)) && $("#rsrcBox") && !$("#rsrcBox").childElementCount) loadRsrc(path); });
     applyReadOnlyUI();
     markSelected();
     if (fromList && isPhoneLayout()) { window.scrollTo(0, 0); const bh = $("#detailBack"); if (bh) bh.focus({ preventScroll: true }); }
@@ -1007,16 +1047,67 @@ async function inspectHFS() {
       ["Block size", (v.allocation_block_size || 0) + " bytes"], ["Blocks", (v.allocation_blocks || 0) + " (" + (v.free_blocks || 0) + " free)"],
       ["Files", v.file_count], ["Folders", v.folder_count]];
     $("#hfsVol").innerHTML = '<div class="grid" style="margin:10px 0">' + items.map(([k, val]) => '<div><div class="k">' + esc(k) + '</div><div class="v mono">' + esc(val ?? "") + '</div></div>').join("") + '</div>';
+    const canEdit = !isReadOnly && (v.filesystem || "hfs") === "hfs" && ["raw", "diskcopy42", "apm"].includes(v.container || "");
     const rows = (x.entries || []).map(e => {
       const depth = e.path.split("/").length - 1;
       const pad = 'style="padding-left:' + (8 + depth * 18) + 'px"';
+      const actBtns = (!isReadOnly ? '<button type="button" class="sec mini" data-hfs-extract="' + esc(e.path) + '">Extract</button>' : '') +
+        (canEdit ? ' <button type="button" class="sec mini" data-hfs-rm="' + esc(e.path) + '" data-hfs-dir="' + (e.is_dir ? '1' : '0') + '">Remove</button>' : '');
       return '<tr><td class="mono" ' + pad + '>' + (e.is_dir ? "📁 " : "📄 ") + esc(e.name || e.path) + (e.is_dir ? "/" : "") + '</td>' +
         '<td class="mono code">' + (e.is_dir ? "" : esc(e.type || "")) + '</td><td class="mono code">' + (e.is_dir ? "" : esc(e.creator || "")) + '</td>' +
         '<td class="mono">' + (e.is_dir ? "" : esc(e.finder_flags || "")) + '</td>' +
-        '<td>' + (e.is_dir ? "" : fmtSize(e.data_size)) + '</td><td>' + (e.is_dir ? "" : (e.rsrc_size ? fmtSize(e.rsrc_size) : "0 B")) + '</td></tr>';
+        '<td>' + (e.is_dir ? "" : fmtSize(e.data_size)) + '</td><td>' + (e.is_dir ? "" : (e.rsrc_size ? fmtSize(e.rsrc_size) : "0 B")) + '</td>' +
+        '<td>' + actBtns + '</td></tr>';
     }).join("");
-    $("#hfsList").innerHTML = '<div class="scroll"><table id="hfsTable"><thead><tr><th>Path</th><th>Type</th><th>Creator</th><th>Flags</th><th>Data Fork</th><th>Resource Fork</th></tr></thead><tbody>' +
-      (rows || '<tr><td colspan="6" class="muted">The volume is empty.</td></tr>') + '</tbody></table></div>';
+    let listHTML = '<div class="scroll"><table id="hfsTable"><thead><tr><th>Path</th><th>Type</th><th>Creator</th><th>Flags</th><th>Data Fork</th><th>Resource Fork</th><th>Actions</th></tr></thead><tbody>' +
+      (rows || '<tr><td colspan="7" class="muted">The volume is empty.</td></tr>') + '</tbody></table></div>';
+    if (canEdit) {
+      listHTML += '<div class="tool-group" style="margin-top:12px"><h3>Edit Classic HFS image</h3>' +
+        '<p class="muted">Add or replace files from the share, or create a folder. Changes are written safely via atomic replace.</p>' +
+        '<div class="row"><label>Source file on share <input type="text" id="hfsEditSrc" class="mono" placeholder="path/to/file" style="width:16em"></label>' +
+        '<label>Path in image <input type="text" id="hfsEditDst" class="mono" placeholder="(optional, e.g. Apps/File)" style="width:16em"></label>' +
+        '<label><input type="checkbox" id="hfsEditOverwrite"> overwrite</label>' +
+        '<button type="button" class="act mini" id="hfsEditAddBtn">Add File</button></div>' +
+        '<div class="row" style="margin-top:6px"><label>New folder in image <input type="text" id="hfsEditMkdir" class="mono" placeholder="Apps/NewFolder" style="width:18em"></label>' +
+        '<button type="button" class="sec mini" id="hfsEditMkdirBtn">New Folder</button></div></div>';
+    }
+    $("#hfsList").innerHTML = listHTML;
+    $("#hfsList").querySelectorAll("[data-hfs-extract]").forEach(btn => {
+      btn.onclick = () => runHFSExtractSingle(btn.dataset.hfsExtract, false);
+    });
+    $("#hfsList").querySelectorAll("[data-hfs-rm]").forEach(btn => {
+      btn.onclick = async () => {
+        const target = btn.dataset.hfsRm;
+        const isDir = btn.dataset.hfsDir === "1";
+        if (!confirm("Remove " + target + (isDir ? " and its contents" : "") + " from " + hfsCurrent + "?")) return;
+        try {
+          await post("/api/hfs/rm", { path: hfsCurrent, entry: target, recursive: isDir });
+          hfsMsg("Removed " + target + " from " + hfsCurrent + ".", true);
+          await inspectHFS();
+        } catch (err) { hfsMsg("Remove failed: " + err.message); }
+      };
+    });
+    const addBtn = $("#hfsEditAddBtn");
+    if (addBtn) addBtn.onclick = async () => {
+      const src = $("#hfsEditSrc").value.trim();
+      const dst = $("#hfsEditDst").value.trim();
+      if (!src) { hfsMsg("Enter a source file path on the share."); return; }
+      try {
+        const r = await post("/api/hfs/add", { path: hfsCurrent, src, dst, overwrite: $("#hfsEditOverwrite").checked, parents: true });
+        hfsMsg((r.action === "replaced" ? "Replaced " : "Added ") + r.entry + " in " + hfsCurrent + ".", true);
+        await inspectHFS();
+      } catch (err) { hfsMsg("Add file failed: " + err.message); }
+    };
+    const mkdirBtn = $("#hfsEditMkdirBtn");
+    if (mkdirBtn) mkdirBtn.onclick = async () => {
+      const entry = $("#hfsEditMkdir").value.trim();
+      if (!entry) { hfsMsg("Enter a folder path to create inside the image."); return; }
+      try {
+        const r = await post("/api/hfs/mkdir", { path: hfsCurrent, entry, parents: true });
+        hfsMsg("Created folder " + r.entry + "/ in " + hfsCurrent + ".", true);
+        await inspectHFS();
+      } catch (err) { hfsMsg("New folder failed: " + err.message); }
+    };
     $("#hfsExtractCard").hidden = false;
     $("#hfsOut").value = "";
     $("#hfsOut").placeholder = defaultHFSOut(x.path) + " (default)";
@@ -1044,6 +1135,25 @@ function hfsExtractBody(dry) {
   const be = $("#hfsBackend").value;
   if (be) body.backend = be;
   return body;
+}
+async function runHFSExtractSingle(entryPath, overwrite) {
+  if (!hfsCurrent) { hfsMsg("Inspect an HFS image first."); return; }
+  try {
+    const body = hfsExtractBody(false);
+    body.entry = entryPath;
+    if (overwrite === true) body.overwrite = true;
+    const x = await post("/api/hfs/extract", body);
+    $("#hfsExtractOut").innerHTML = hfsExtractHTML(x);
+    hfsMsg("Extracted " + entryPath + " to " + (x.out || x.output), true);
+  } catch (e) {
+    $("#hfsExtractOut").innerHTML = "";
+    if (isExistsConflict(e)) {
+      hfsMsg("Nothing was extracted: a file in the output folder already exists.");
+      offerReplace("#hfsExtractOut", existsText(e, "A file in the output folder"), () => runHFSExtractSingle(entryPath, true));
+      return;
+    }
+    hfsMsg("Extract failed: " + e.message);
+  }
 }
 async function runHFSExtract(dry, overwrite) {
   if (!hfsCurrent) { hfsMsg("Inspect an HFS image first."); return; }
@@ -1398,3 +1508,44 @@ $("#destUse").onclick = async () => {
   updateAddDest();
   showMsg("New files will be saved in " + (curDir || "All files") + ".", true);
 };
+
+// ---------- Download a folder, or repack an archive, as one file ----------
+
+async function downloadAPI(url, fallbackName) {
+  const hdrs = {};
+  if (authToken) hdrs["Authorization"] = "Bearer " + authToken;
+  const rr = await fetch(url, { headers: hdrs });
+  if (!rr.ok) {
+    let msg = "HTTP " + rr.status;
+    try { const j = await rr.json(); if (j && j.error) msg = j.error; } catch (e) { /* not JSON */ }
+    throw new Error(msg);
+  }
+  let name = fallbackName;
+  const cd = rr.headers.get("Content-Disposition") || "";
+  const m = /filename\*=UTF-8''([^;]+)/.exec(cd);
+  if (m) { try { name = decodeURIComponent(m[1]); } catch (e) { /* keep fallback */ } }
+  const blob = await rr.blob();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  return name;
+}
+
+function updateFolderDownload() {
+  const base = curDir ? baseOf(curDir) : "share";
+  const z = $("#btnFolderZip"), h = $("#btnFolderHFS");
+  if (z) z.onclick = async (ev) => {
+    ev.preventDefault();
+    try { const n = await downloadAPI("/api/bundle?format=zip&path=" + encodeURIComponent(curDir), base + ".zip"); showMsg("Downloaded " + n, true); }
+    catch (e) { showMsg("Download failed: " + e.message); }
+  };
+  if (h) h.onclick = async (ev) => {
+    ev.preventDefault();
+    try { const n = await downloadAPI("/api/bundle?format=hfs&path=" + encodeURIComponent(curDir), base + ".dsk"); showMsg("Downloaded " + n, true); }
+    catch (e) { showMsg("Download failed: " + e.message); }
+  };
+}
