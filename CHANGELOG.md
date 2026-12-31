@@ -8,8 +8,14 @@ The RetroNAS installer module lives in Paul Doyle's own RetroNAS fork. It is sti
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-31
+
 ### Added
 
+- Open compressed UDIF (`.dmg`) images that use LZFSE (including LZVN blocks) or LZMA (xz), and UDIF images whose block map is stored in a resource fork instead of an XML plist.
+- Open Disk Copy 6 NDIF images that use KenCode, Apple RLE, Apple LZH, or ShrinkWrap StuffIt data, including segmented NDIF images split across several files. Opening any part finds the other parts in the same folder and joins them.
+- Open Apple DART floppy images, uncompressed or compressed.
+- Open disk images wrapped in MacBinary (`.bin`), BinHex (`.hqx`), or AppleSingle directly. `/api/browse` and `/api/inspect` add an `is_disk_image` hint that clients can use instead of checking file extensions.
 - Read MFS floppy images (the original 400K Mac file system), raw or in a Disk Copy 4.2 wrapper. `hfs ls`, `hfs extract`, and the disk image API list and extract their files with both forks and Finder info. MFS images are read-only.
 - Read Mac-style ISO 9660 CD images that keep resource forks in ISO 9660 associated files and Type, Creator, and Finder flags in the Apple `AA` or `BA` System Use extensions. Joliet names are used when present, and raw 2352-byte sector dumps are accepted.
 - Preview PICT files, `PICT` resources, and MacPaint files as PNG in `GET /api/rsrc` and in the web UI's resource view.
@@ -17,6 +23,22 @@ The RetroNAS installer module lives in Paul Doyle's own RetroNAS fork. It is sti
 - Unpack DiskDoubler (`.dd`) and PackIt (`.pit`) archives with `unar`, which the Docker image already includes.
 - `resfork bundle` and `GET /api/bundle` save a folder as one file that keeps forks: a Mac ZIP with `__MACOSX` AppleDouble entries, or a Classic HFS disk image. The web UI **Files** list has **Download folder as ZIP** and **as HFS image** links.
 - `resfork repack` and `GET /api/repack` convert an archive (StuffIt, Compact Pro, DiskDoubler, PackIt, or ZIP) into a Classic HFS disk image or Mac ZIP that older Macs can open. The web UI offers the same downloads under **Advanced details** for an archive.
+- Edit existing Classic HFS disk images: `resfork hfs add`, `replace`, `rm`, and `mkdir`, the `POST /api/hfs/add`, `replace`, `rm`, and `mkdir` routes, and actions in the web UI's disk image view. Data and resource forks, Type/Creator codes, Finder info, boot blocks, and the blessed System Folder are kept. Works on raw, Disk Copy 4.2, and Apple Partition Map images.
+- Extract single files or folders from a disk image: `resfork hfs extract <image> [path...]`, `entry` or `entries` in `POST /api/hfs/extract`, or **Extract** on individual rows in the web UI.
+- View and edit Classic Mac Finder (Get Info) comments with `resfork inspect`, `resfork set-comment`, `GET /api/inspect`, `POST /api/set-comment`, and the file inspector in the web UI.
+- Create HFS+ (Mac OS Extended) disk images with `--fs hfs+` in `resfork hfs create` and `resfork hfs bluescsi`, and in the HTTP API. `hfs fix-icons` keeps HFS+ when the source is HFS+.
+- Create Apple Partition Map images (`--format apm`) and bootable images (`--bootable`) with a driver partition and System Folder blessing (`--bless`). A custom driver binary can be supplied with `--driver`. The web UI's **Make a disk image from a folder** form has controls for these options.
+- An experimental clean-room 68k SCSI disk driver (`drivers/scsi68k/`), written only from public Apple documentation. It booted System 7.5 in the QEMU Quadra 800 emulator. It has not been tested on real Macintosh hardware, and it does not support PowerPC.
+
+### Fixed
+
+- HFS+ disk images listed with an empty volume name and no entries. The B-tree header attributes were read from the wrong offset.
+- HFS extraction renamed the folder custom-icon file `Icon\r` to `Icon_`, which broke custom folder icons. The name is now kept through extract and pack.
+
+### Known limits
+
+- Encrypted ShrinkWrap images, DiskDoubler Pro 4 archives, and password-protected PackIt archives are not supported and return a clear error.
+- Editing works on Classic HFS images only, not HFS+ or compressed images.
 
 ## [0.7.0] - 2026-12-30
 
