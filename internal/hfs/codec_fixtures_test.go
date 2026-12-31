@@ -401,7 +401,7 @@ func encodeShrinkWrap(plain []byte) []byte {
 	w.align()
 
 	hdr := make([]byte, swHeaderLen)
-	binary.LittleEndian.PutUint32(hdr[0:4], uint32(len(w.buf)))
+	binary.LittleEndian.PutUint32(hdr[0:4], uint32(swHeaderLen+len(w.buf)))
 	binary.LittleEndian.PutUint32(hdr[4:8], uint32(len(plain)))
 	binary.LittleEndian.PutUint32(hdr[8:12], uint32(len(plain)))
 	binary.LittleEndian.PutUint32(hdr[12:16], 0xFFFFFFFF)

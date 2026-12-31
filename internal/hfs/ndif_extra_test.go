@@ -151,6 +151,9 @@ func TestNDIFShrinkWrapCodecs(t *testing.T) {
 		{"rle", ndifChunkRLE, 4096 + 128, encodeAppleRLE},
 		{"lzh", ndifChunkLZH, 4608, encodeAppleLZH},
 		{"stuffit", ndifChunkStuffIt, 8192, encodeShrinkWrap},
+		{"stuffit_multi_subblock", ndifChunkStuffIt, 131072, func(p []byte) []byte {
+			return append(encodeShrinkWrap(p[:65536]), encodeShrinkWrap(p[65536:])...)
+		}},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

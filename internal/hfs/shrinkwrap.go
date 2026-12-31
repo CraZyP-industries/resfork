@@ -292,37 +292,8 @@ func swReadTree(b *swBits, codesize int, depth int) ([]uint16, error) {
 	return tree, nil
 }
 
-func decodeShrinkWrap(src []byte, wantLen int) ([]byte, error) {
-	if len(src) < swHeaderLen {
-		return nil, fmt.Errorf("shrinkwrap: chunk shorter than its 16-byte header")
-	}
-	declared := int(binary.LittleEndian.Uint32(src[4:8]))
-	if declared != wantLen {
-		// The chunk table gives the size; a different header size means damage.
-		return nil, fmt.Errorf("shrinkwrap: chunk declares %d bytes, expected %d", declared, wantLen)
-	}
-	if wantLen < 0 || wantLen > maxChunkDecompBytes {
-		return nil, fmt.Errorf("shrinkwrap: invalid output size %d", wantLen)
-	}
-
-	var lenBase [20]uint32
-	var lenExtra [20]uint32
-	var k uint32
-	for i := 0; i < 20; i++ {
-		if i >= 2 {
-			lenExtra[i] = uint32(i-2) >> 1
-		}
-		lenBase[i] = k + 4
-		k += 1 << lenExtra[i]
-	}
-	var distBase [16]uint32
-	k = 1
-	for i := 0; i < 16; i++ {
-		distBase[i] = k
-		k += 1 << uint(i)
-	}
-
-	br := &swBits{src: src[swHeaderLen:]}
+func decodeShrinkWrapBlock(src []byte, wantLen int, lenBase *[20]uint32, lenExtra *[20]uint32, distBase *[16]uint32) ([]byte, error) {
+	br := &swBits{src: src}
 	litlen, err := swReadTree(br, swLitLenSymbols, 0)
 	if err != nil {
 		return nil, err
@@ -373,6 +344,67 @@ func decodeShrinkWrap(src []byte, wantLen int) ([]byte, error) {
 			out = append(out, out[len(out)-distance])
 			length--
 		}
+	}
+	return out, nil
+}
+
+// decodeShrinkWrap decodes one or more concatenated ShrinkWrap SIT2 sub-blocks
+// (each with a 16-byte header: total sub-block byte length including header,
+// uncompressed length twice, and 0xFFFFFFFF) into wantLen bytes.
+func decodeShrinkWrap(src []byte, wantLen int) ([]byte, error) {
+	if wantLen < 0 || wantLen > maxChunkDecompBytes {
+		return nil, fmt.Errorf("shrinkwrap: invalid output size %d", wantLen)
+	}
+	if len(src) < swHeaderLen {
+		return nil, fmt.Errorf("shrinkwrap: chunk shorter than its 16-byte header")
+	}
+
+	var lenBase [20]uint32
+	var lenExtra [20]uint32
+	var k uint32
+	for i := 0; i < 20; i++ {
+		if i >= 2 {
+			lenExtra[i] = uint32(i-2) >> 1
+		}
+		lenBase[i] = k + 4
+		k += 1 << lenExtra[i]
+	}
+	var distBase [16]uint32
+	k = 1
+	for i := 0; i < 16; i++ {
+		distBase[i] = k
+		k += 1 << uint(i)
+	}
+
+	out := make([]byte, 0, wantLen)
+	pos := 0
+	for pos < len(src) && len(out) < wantLen {
+		if pos+swHeaderLen > len(src) {
+			return nil, fmt.Errorf("shrinkwrap: truncated sub-block header at offset %d", pos)
+		}
+		subCompLen := int(binary.LittleEndian.Uint32(src[pos : pos+4]))
+		subWant := int(binary.LittleEndian.Uint32(src[pos+4 : pos+8]))
+		if subWant <= 0 || len(out)+subWant > wantLen {
+			return nil, fmt.Errorf("shrinkwrap: sub-block declares %d bytes (have %d, want %d)", subWant, len(out), wantLen)
+		}
+		// Real ShrinkWrap sub-blocks store total length including the 16-byte header.
+		// For a single-block chunk whose header omits the 16 bytes, fall back to len(src).
+		end := pos + subCompLen
+		if pos == 0 && subWant == wantLen && subCompLen+swHeaderLen == len(src) {
+			end = len(src)
+		}
+		if subCompLen < swHeaderLen || end > len(src) {
+			return nil, fmt.Errorf("shrinkwrap: sub-block length %d at offset %d exceeds chunk size %d", subCompLen, pos, len(src))
+		}
+		blk, err := decodeShrinkWrapBlock(src[pos+swHeaderLen:end], subWant, &lenBase, &lenExtra, &distBase)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, blk...)
+		pos = end
+	}
+	if len(out) != wantLen {
+		return nil, fmt.Errorf("shrinkwrap: decoded %d bytes, expected %d", len(out), wantLen)
 	}
 	return out, nil
 }
