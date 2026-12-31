@@ -84,7 +84,7 @@ Returns `{"events":[...]}`, newest first, with up to 200 events. Each event has 
 
 ### GET /api/browse
 
-Query: `path`. Returns `path`, `parent`, `at_root`, and `entries`. Folders come first, then files by name. Entries include fork sizes, Type/Creator, backend, container format, and modification time.
+Query: `path`. Returns `path`, `parent`, `at_root`, and `entries`. Folders come first, then files by name. Entries include fork sizes, Type/Creator, backend, container format, and modification time. `is_disk_image` is `true` when a file looks like a disk image ResFork can open, judged by extension, Finder type, content, or a MacBinary, BinHex, or AppleSingle wrapper around an image. It is a hint for clients and is left out when false.
 
 ### GET /api/inspect
 

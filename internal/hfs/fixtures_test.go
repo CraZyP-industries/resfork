@@ -474,8 +474,10 @@ func buildNDIF(t *testing.T, rawImg []byte, chunkType uint8, chunkSectors int) (
 
 	bcem := make([]byte, bcemHeaderSize+len(entries)*bcemEntrySize)
 	binary.BigEndian.PutUint16(bcem[0:2], 2) // NDIF v2
-	binary.BigEndian.PutUint32(bcem[64:68], uint32(totalSectors))
-	binary.BigEndian.PutUint32(bcem[68:72], uint32(chunkSectors))
+	bcem[4] = 9                              // volume name "Synth Vol" as Str63 (offsets 4..67)
+	copy(bcem[5:68], "Synth Vol")
+	binary.BigEndian.PutUint32(bcem[68:72], uint32(totalSectors))
+	binary.BigEndian.PutUint32(bcem[72:76], uint32(chunkSectors))
 	binary.BigEndian.PutUint32(bcem[124:128], uint32(len(entries)))
 	for i, e := range entries {
 		off := bcemHeaderSize + i*bcemEntrySize
@@ -593,7 +595,7 @@ func TestUDIFDecompression(t *testing.T) {
 		}
 	})
 
-	t.Run("unsupported_lzfse_and_lzma", func(t *testing.T) {
+	t.Run("corrupt_lzfse_and_lzma_payloads", func(t *testing.T) {
 		for _, tc := range []struct {
 			name  string
 			codec uint32
@@ -605,8 +607,8 @@ func TestUDIFDecompression(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				dmg := buildUDIF(t, classicRaw, tc.codec, 8, nil)
 				_, err := OpenReader(bytes.NewReader(dmg), int64(len(dmg)))
-				if err == nil || !errors.Is(err, ErrCompressedImage) || !strings.Contains(err.Error(), tc.want) {
-					t.Fatalf("%s: err = %v, want ErrCompressedImage mentioning %s", tc.name, err, tc.want)
+				if err == nil || !strings.Contains(err.Error(), tc.want) {
+					t.Fatalf("%s: err = %v, want decode error mentioning %s", tc.name, err, tc.want)
 				}
 			})
 		}
@@ -720,11 +722,11 @@ func TestNDIF(t *testing.T) {
 		}
 	})
 
-	t.Run("kencode_rejected", func(t *testing.T) {
+	t.Run("corrupt_kencode_payload", func(t *testing.T) {
 		dataFork, rsrcFork := buildNDIF(t, classicRaw, ndifChunkKenCode, 8)
 		_, err := OpenNDIFReader(bytes.NewReader(dataFork), int64(len(dataFork)), rsrcFork)
-		if err == nil || !errors.Is(err, ErrCompressedImage) || !strings.Contains(err.Error(), "KenCode") {
-			t.Fatalf("KenCode NDIF: err = %v, want ErrCompressedImage mentioning KenCode", err)
+		if err == nil || !strings.Contains(err.Error(), "KenCode") {
+			t.Fatalf("KenCode NDIF: err = %v, want decode error mentioning KenCode", err)
 		}
 	})
 
