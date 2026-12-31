@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/CraZyP-industries/resfork/internal/fork"
 	"github.com/CraZyP-industries/resfork/internal/hfs"
 )
 
@@ -227,8 +228,9 @@ func (d *daemon) handleHFSExtract(w http.ResponseWriter, r *http.Request) {
 	}
 	defer v.Close()
 
+	overwrite := p.boolean("overwrite") || p.boolean("force")
 	d.opMu.Lock()
-	results, xerr := v.Extract(outFull, backend, hfs.ExtractOptions{DryRun: dry})
+	results, xerr := v.Extract(outFull, backend, hfs.ExtractOptions{DryRun: dry, Overwrite: overwrite})
 	d.opMu.Unlock()
 
 	files := []hfsExtractFile{}
@@ -248,7 +250,11 @@ func (d *daemon) handleHFSExtract(w http.ResponseWriter, r *http.Request) {
 	rel := d.relPath(full)
 	outRel := d.relPath(outFull)
 	if xerr != nil {
-		writeAPIJSON(w, http.StatusBadRequest, map[string]any{
+		status := http.StatusBadRequest
+		if errors.Is(xerr, fork.ErrExists) {
+			status = http.StatusConflict
+		}
+		writeAPIJSON(w, status, map[string]any{
 			"ok": false, "error": xerr.Error(), "path": rel, "out": outRel, "output": outRel,
 			"backend": backend, "dry_run": dry, "files": nFiles, "dirs": nDirs, "entries": files,
 		})
@@ -367,10 +373,11 @@ func (d *daemon) handleHFSCreate(w http.ResponseWriter, r *http.Request) {
 		Size:       strings.TrimSpace(p.str("size")),
 		Format:     format,
 		Backend:    backend,
+		Overwrite:  p.boolean("overwrite") || p.boolean("force"),
 	})
 	d.opMu.Unlock()
 	if cerr != nil {
-		apiError(w, http.StatusBadRequest, cerr)
+		apiError(w, statusFor(cerr), cerr)
 		return
 	}
 
@@ -535,10 +542,15 @@ func (d *daemon) handleHFSBlueSCSI(w http.ResponseWriter, r *http.Request) {
 		Size:         sizeSpec,
 		StripDesktop: stripDesktop,
 		Backend:      backend,
+		Overwrite:    p.boolean("overwrite") || p.boolean("force"),
 	})
 	d.opMu.Unlock()
 	if berr != nil {
-		apiError(w, http.StatusBadRequest, d.hfsRelErr(srcFull, berr))
+		status := http.StatusBadRequest
+		if errors.Is(berr, fork.ErrExists) {
+			status = http.StatusConflict
+		}
+		apiError(w, status, d.hfsRelErr(srcFull, berr))
 		return
 	}
 	if !within(d.root, res.Output) {

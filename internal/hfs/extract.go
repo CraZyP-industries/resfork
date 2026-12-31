@@ -15,6 +15,10 @@ import (
 type ExtractOptions struct {
 	// DryRun lists what would be written without creating anything.
 	DryRun bool
+	// Overwrite allows extracted files to replace files that already exist in
+	// the output directory. By default extraction refuses before writing
+	// anything when any output file already exists.
+	Overwrite bool
 	// SidecarStyle is "dotunderscore" or "appledouble" when Backend is a sidecar backend.
 	// Empty means the ".AppleDouble/name" style for backend "appledouble".
 	SidecarStyle string
@@ -113,6 +117,12 @@ func (v *Volume) Extract(outDir, backend string, opts ExtractOptions) ([]Extract
 	ordered := append([]Entry(nil), entries...)
 	sortByCompDepth(ordered)
 
+	if !opts.DryRun && !opts.Overwrite {
+		if err := checkExtractOutputs(v, root, backend, opts); err != nil {
+			return nil, err
+		}
+	}
+
 	var results []ExtractResult
 	for _, e := range ordered {
 		comps := e.comps
@@ -180,7 +190,12 @@ func (v *Volume) Extract(outDir, backend string, opts ExtractOptions) ([]Extract
 		if err := os.MkdirAll(filepath.Dir(dst), 0o755); err != nil {
 			return results, err
 		}
-		if err := fork.WriteFileAtomic(dst, data, 0o644); err != nil {
+		if !opts.Overwrite {
+			if err := fork.CheckNewOutput(dst); err != nil {
+				return results, err
+			}
+		}
+		if err := fork.WriteOutput(dst, data, 0o644, opts.Overwrite); err != nil {
 			return results, err
 		}
 		want := backend
@@ -285,4 +300,31 @@ func storeDates(path, backend string, d fork.Dates) error {
 	binary.BigEndian.PutUint32(nd[8:12], uint32(d.Backup))
 	ad.Set(fork.IDFileDates, nd)
 	return fork.WriteFileAtomic(sp, ad.Encode(), 0o644)
+}
+
+// checkExtractOutputs plans the extraction with a dry run and reports the
+// first output file that already exists, so a refusal leaves the output
+// directory unchanged.
+func checkExtractOutputs(v *Volume, root, backend string, opts ExtractOptions) error {
+	planned, err := v.Extract(root, backend, ExtractOptions{DryRun: true, SidecarStyle: opts.SidecarStyle})
+	if err != nil {
+		return err
+	}
+	for _, r := range planned {
+		if r.IsDir {
+			if st, err := os.Lstat(r.Output); err == nil && !st.IsDir() {
+				return fmt.Errorf("%s exists and is not a directory", r.Output)
+			}
+			continue
+		}
+		if err := fork.CheckNewOutput(r.Output); err != nil {
+			return err
+		}
+		for _, sp := range fork.SidecarCandidates(r.Output) {
+			if err := fork.CheckNewOutput(sp.Path); err != nil {
+				return fmt.Errorf("sidecar %w", err)
+			}
+		}
+	}
+	return nil
 }

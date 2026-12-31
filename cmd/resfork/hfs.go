@@ -154,6 +154,7 @@ func cmdHFSExtract(args []string, stdout, stderr io.Writer) error {
 	outDir := fs.String("out", "", "output directory (default: <image>-extracted next to the image)")
 	backend := fs.String("backend", "auto", "storage for forks: auto, xattr, appledouble, dotunderscore")
 	dry := fs.Bool("dry-run", false, "show what would be extracted")
+	overwrite := fs.Bool("overwrite", false, "replace files that already exist in the output directory")
 	asJSON := fs.Bool("json", false, "output JSON")
 	paths, err := parseFlags(fs, args)
 	if err != nil {
@@ -172,7 +173,7 @@ func cmdHFSExtract(args []string, stdout, stderr io.Writer) error {
 		return err
 	}
 	defer v.Close()
-	results, err := v.Extract(dst, *backend, hfs.ExtractOptions{DryRun: *dry})
+	results, err := v.Extract(dst, *backend, hfs.ExtractOptions{DryRun: *dry, Overwrite: *overwrite})
 	if *asJSON {
 		if results == nil {
 			results = []hfs.ExtractResult{}
@@ -211,6 +212,7 @@ func cmdHFSCreate(args []string, stdout, stderr io.Writer) error {
 	size := fs.String("size", "auto", "image size: auto, 400K, 800K, 1440K, 20M, etc.")
 	format := fs.String("format", "raw", "image format: raw (.dsk/.img) or dc42 (Disk Copy 4.2)")
 	backend := fs.String("backend", "auto", "metadata source: auto, xattr, appledouble, dotunderscore, plain")
+	overwrite := fs.Bool("overwrite", false, "replace the output image if it already exists")
 	asJSON := fs.Bool("json", false, "output JSON")
 	paths, err := parseFlags(fs, args)
 	if err != nil {
@@ -224,6 +226,7 @@ func cmdHFSCreate(args []string, stdout, stderr io.Writer) error {
 		Size:       *size,
 		Format:     *format,
 		Backend:    *backend,
+		Overwrite:  *overwrite,
 	})
 	if err != nil {
 		return err
@@ -250,6 +253,7 @@ func cmdHFSBlueSCSI(args []string, stdout, stderr io.Writer) error {
 	size := fs.String("size", "auto", "HFS image size for hd mode: auto, 20M, 40M, 100M, 250M, etc.")
 	stripDesktop := fs.Bool("strip-desktop", false, "omit stale Desktop DB/DF files at volume root (hd mode)")
 	backend := fs.String("backend", "auto", "metadata source for folder input: auto, xattr, appledouble, dotunderscore, plain")
+	overwrite := fs.Bool("overwrite", false, "replace the BlueSCSI image if it already exists")
 	asJSON := fs.Bool("json", false, "output JSON")
 	paths, err := parseFlags(fs, args)
 	if err != nil {
@@ -274,6 +278,7 @@ func cmdHFSBlueSCSI(args []string, stdout, stderr io.Writer) error {
 		Size:         *size,
 		StripDesktop: *stripDesktop,
 		Backend:      *backend,
+		Overwrite:    *overwrite,
 	})
 	if err != nil {
 		return err

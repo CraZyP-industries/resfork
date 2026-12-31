@@ -188,9 +188,9 @@ Uploads one file. Use `multipart/form-data` with one `file` part, or send the ra
 | `force` | `false` | Lets unpacking overwrite existing unpacked output. |
 | `backend` | Server backend | Backend for unpacking. |
 
-**The uploaded file always replaces an existing file with the same name**, whether or not `force` is set. `force` affects only unpacking. If the destination is a folder, the server returns 400; it refuses to overwrite a symlink with 403.
+By default, an upload does not replace an existing file with the same name. The server returns 409 and leaves the existing file unchanged. Send `overwrite=true` to replace it. `force=true` also replaces it, and still lets unpacking overwrite existing unpacked output. If the destination is a folder, the server returns 400; it refuses to overwrite a symlink with 403.
 
-Multipart form fields can also set `dir`, `unpack`, `force`, and `backend`, and override the query values.
+Multipart form fields can also set `dir`, `unpack`, `force`, `overwrite`, and `backend`, and override the query values.
 
 ```sh
 curl -F "file=@Game.bin" "http://localhost:8480/api/upload?dir=incoming&unpack=true"
@@ -296,7 +296,7 @@ Query: `path`. Returns `{"ok":true,"path":...,"volume":{...},"entries":[...]}`. 
 {"src":"games","out":"games.dsk","name":"Games","size":"20M","format":"raw","backend":"auto"}
 ```
 
-`src` (or `path`) is a source folder. `format` is `raw` (default) or `dc42`. If `out` is omitted, the image is saved beside the source folder with `.dsk` or `.dc42` added to its name; `out` is required when the source is the share root. The output can't be inside the source folder. An existing output image is replaced. `name`, `size`, and `backend` work as in [`hfs create`](cli.md#hfs-create).
+`src` (or `path`) is a source folder. `format` is `raw` (default) or `dc42`. If `out` is omitted, the image is saved beside the source folder with `.dsk` or `.dc42` added to its name; `out` is required when the source is the share root. The output can't be inside the source folder. By default, an existing output image is not replaced: the server returns 409. Send `overwrite: true` (or `force: true`) to replace it. `name`, `size`, and `backend` work as in [`hfs create`](cli.md#hfs-create).
 
 ### POST /api/hfs/fix-icons
 
