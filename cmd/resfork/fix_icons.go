@@ -561,7 +561,7 @@ type hfsFixIconsResult struct {
 	Results    []fixIconResult `json:"results"`
 }
 
-func runHFSFixIcons(inImage, outImage, size, format string) (hfsFixIconsResult, error) {
+func runHFSFixIcons(inImage, outImage, size, format string, overwrite bool) (hfsFixIconsResult, error) {
 	if format == "" {
 		format = hfs.FormatRaw
 	}
@@ -608,6 +608,7 @@ func runHFSFixIcons(inImage, outImage, size, format string) (hfsFixIconsResult, 
 		Size:       size,
 		Format:     format,
 		Backend:    fork.StyleDotUnderscore,
+		Overwrite:  overwrite,
 	})
 	if err != nil {
 		return hfsFixIconsResult{}, fmt.Errorf("repack %s: %w", outImage, err)
@@ -633,6 +634,7 @@ func cmdHFSFixIcons(args []string, stdout, stderr io.Writer) error {
 	size := fs.String("size", "auto", "output image size: auto, 400K, 800K, 1440K, 20M, etc.")
 	format := fs.String("format", "raw", "output image format: raw (.dsk/.img) or dc42 (Disk Copy 4.2)")
 	asJSON := fs.Bool("json", false, "output JSON")
+	overwrite := fs.Bool("overwrite", false, "replace the output image if it already exists")
 	paths, err := parseFlags(fs, args)
 	if err != nil {
 		return err
@@ -640,7 +642,7 @@ func cmdHFSFixIcons(args []string, stdout, stderr io.Writer) error {
 	if len(paths) != 2 {
 		return errors.New("hfs fix-icons needs <in-image> and <out-image>")
 	}
-	res, err := runHFSFixIcons(paths[0], paths[1], *size, *format)
+	res, err := runHFSFixIcons(paths[0], paths[1], *size, *format, *overwrite)
 	if err != nil {
 		return err
 	}
@@ -889,9 +891,9 @@ func (d *daemon) handleHFSFixIcons(w http.ResponseWriter, r *http.Request) {
 
 	d.opMu.Lock()
 	defer d.opMu.Unlock()
-	res, err := runHFSFixIcons(inFull, outFull, size, format)
+	res, err := runHFSFixIcons(inFull, outFull, size, format, p.boolean("overwrite") || p.boolean("force"))
 	if err != nil {
-		apiError(w, http.StatusBadRequest, err)
+		apiError(w, statusFor(err), err)
 		return
 	}
 	res.Input = d.relPath(inFull)

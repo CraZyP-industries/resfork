@@ -25,7 +25,7 @@ resfork hfs bluescsi --kind cd --id 3 disc.toast
 - CD mode needs an existing disc image and won't accept a folder. It removes UDIF, NDIF, or Disk Copy 4.2 wrappers; other files are copied as raw data.
 - The label comes from `--label`, or else from the volume or source name. ResFork keeps ASCII letters and digits (including lowercase), `-`, and `_`. Other characters become `_`. Labels are limited to 32 characters.
 - `--strip-desktop` leaves out `Desktop DB`, `Desktop DF`, and `Desktop` files at the root of a hard disk image.
-- The output replaces an existing file with the same name.
+- By default, the command refuses to replace an existing file with the same name. Add `--overwrite`, or send `overwrite: true` in the API, to replace it.
 
 Check the image, then copy it to the root of your SD card:
 

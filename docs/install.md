@@ -2,12 +2,13 @@
 
 ## Docker
 
-Pull and run the published image for Linux amd64 or arm64:
+Pull and run the published image for Linux amd64 or arm64. Set an access token first:
 
 ```sh
 docker pull ghcr.io/crazyp-industries/resfork:0.6.0
-mkdir -p /srv/mac/incoming
+export RESFORK_AUTH_TOKEN='choose-a-long-secret'
 docker run -d --name resfork -p 8480:8480 \
+  -e RESFORK_AUTH_TOKEN \
   -v /srv/mac:/data \
   ghcr.io/crazyp-industries/resfork:0.6.0
 ```
@@ -17,20 +18,41 @@ Open `http://<host>:8480/`. The image includes `unar`.
 The default command is:
 
 ```sh
-resfork serve --listen 0.0.0.0:8480 --root /data --watch /data --backend xattr
+resfork serve --listen 0.0.0.0:8480 --root /data --read-only --backend xattr
 ```
 
-This watches the whole mounted share and automatically unpacks supported containers and archives. To watch only a drop folder, override the command:
+By default the image is read-only, does not watch or automatically unpack the mounted share, runs as user and group 568, and requires an access token. If `serve` starts without a token, the container exits and logs that `RESFORK_AUTH_TOKEN` is missing. The token itself is never logged.
+
+To allow changes, drop `--read-only` by overriding the command, and make sure user 568 can write the mounted folder, or run with `--user UID:GID`. To watch a drop folder, add `--watch`:
 
 ```sh
 docker run -d --name resfork -p 8480:8480 \
-  -v /srv/mac:/data \
   -e RESFORK_AUTH_TOKEN \
-  ghcr.io/crazyp-industries/resfork:0.6.0 \
-  serve --listen 0.0.0.0:8480 --root /data --watch /data/incoming --backend xattr
+  -v /srv/mac:/data \
+  ghcr.io/crazyp-industries/resfork:0.6.0   serve --listen 0.0.0.0:8480 --root /data --watch /data/incoming --backend xattr
 ```
 
-In this second example, set `RESFORK_AUTH_TOKEN` in your shell first, or remove the `-e` line to run without authentication. Mount the share read-write if ResFork should change files.
+### Upgrading the Docker image
+
+Earlier images ran as root, watched and automatically unpacked the whole mounted share, allowed writes, and did not require a token. Existing containers keep running the image they were created from. A container recreated from a newer image gets the new defaults.
+
+| Earlier behaviour | How to keep it |
+|---|---|
+| Watched and unpacked everything in `/data`, and allowed writes | Override the command: `serve --listen 0.0.0.0:8480 --root /data --watch /data --backend xattr` |
+| Ran as root | Add `--user 0:0` |
+| No access token | Add `-e RESFORK_ALLOW_UNAUTHENTICATED=1`. The log says the server started without a token. |
+
+For example, to keep all of the earlier defaults:
+
+```sh
+docker run -d --name resfork -p 8480:8480   --user 0:0 \
+  -e RESFORK_ALLOW_UNAUTHENTICATED=1 \
+  -v /srv/mac:/data \
+  ghcr.io/crazyp-industries/resfork:TAG \
+  serve --listen 0.0.0.0:8480 --root /data --watch /data --backend xattr
+```
+
+The `resfork` binary and services that run it directly, such as a systemd unit that passes `--watch`, are not affected by the image defaults.
 
 Run a single CLI command:
 

@@ -561,6 +561,11 @@ func unpackOne(p, outDir, backend, style string, dry, force bool, stdout io.Writ
 	if _, err := os.Lstat(dst); err == nil && !force {
 		return res, fmt.Errorf("%s: output %s already exists (use --force)", p, dst)
 	}
+	if !force {
+		if err := fork.CheckNewSidecars(dst); err != nil {
+			return res, fmt.Errorf("%s: %w", p, err)
+		}
+	}
 	if dry {
 		res.Action = "would_unpack"
 		if quiet {
@@ -573,7 +578,7 @@ func unpackOne(p, outDir, backend, style string, dry, force bool, stdout io.Writ
 	if err := os.MkdirAll(dir, 0o755); err != nil {
 		return res, err
 	}
-	if err := fork.WriteFileAtomic(dst, f.DataFork, 0o644); err != nil {
+	if err := fork.WriteOutput(dst, f.DataFork, 0o644, force); err != nil {
 		return res, err
 	}
 	want := backend
@@ -722,7 +727,7 @@ func cmdPack(args []string, stdout, stderr io.Writer) error {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return err
 		}
-		if err := fork.WriteFileAtomic(dst, data, 0o644); err != nil {
+		if err := fork.WriteOutput(dst, data, 0o644, *force); err != nil {
 			return err
 		}
 		if *asJSON {

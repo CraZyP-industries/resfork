@@ -166,6 +166,8 @@ func statusFor(err error) int {
 		return http.StatusForbidden
 	case errors.Is(err, fs.ErrNotExist):
 		return http.StatusNotFound
+	case errors.Is(err, fork.ErrExists):
+		return http.StatusConflict
 	}
 	return http.StatusBadRequest
 }
@@ -802,10 +804,10 @@ func (d *daemon) handlePack(w http.ResponseWriter, r *http.Request) {
 	}
 	if !p.boolean("dry_run") {
 		d.opMu.Lock()
-		err = fork.WriteFileAtomic(dst, data, 0o644)
+		err = fork.WriteOutput(dst, data, 0o644, p.boolean("force"))
 		d.opMu.Unlock()
 		if err != nil {
-			apiError(w, 500, err)
+			apiError(w, statusFor(err), err)
 			return
 		}
 		d.events.add("info", "pack", d.relPath(full), "-> "+name)

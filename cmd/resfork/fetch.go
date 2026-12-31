@@ -397,7 +397,10 @@ func downloadURL(ctx context.Context, opts fetchOptions) (result fetchResult, re
 		}
 	}
 
-	if err := moveAtomicFile(tmpPath, destPath); err != nil {
+	if err := moveOutputFile(tmpPath, destPath, opts.Force); err != nil {
+		if errors.Is(err, fork.ErrExists) && !opts.Force {
+			return fetchResult{}, fmt.Errorf("%w: %s", errFetchExists, filename)
+		}
 		return fetchResult{}, err
 	}
 	cleanup = false

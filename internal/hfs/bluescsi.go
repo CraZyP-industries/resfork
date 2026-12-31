@@ -43,6 +43,9 @@ type BlueSCSIOptions struct {
 	// StripDesktop omits stale Desktop DB / Desktop DF / Desktop files at the
 	// volume root when packing/repacking a hard disk image.
 	StripDesktop bool
+	// Overwrite allows the prepared image to replace an existing file.
+	// By default PrepareBlueSCSI refuses when the output already exists.
+	Overwrite bool
 	// Backend controls how Mac metadata/forks are read when src is a folder
 	// ("auto", "xattr", "appledouble", "dotunderscore", "plain").
 	Backend string
@@ -203,7 +206,7 @@ func PrepareBlueSCSI(src string, opts BlueSCSIOptions) (BlueSCSIResult, error) {
 			return BlueSCSIResult{}, err
 		}
 		outPath := filepath.Join(outDir, filename)
-		size, container, err := normalizeImageToRaw(src, outPath, BlueSCSISectorSizeCD)
+		size, container, err := normalizeImageToRaw(src, outPath, BlueSCSISectorSizeCD, opts.Overwrite)
 		if err != nil {
 			return BlueSCSIResult{}, err
 		}
@@ -245,6 +248,7 @@ func PrepareBlueSCSI(src string, opts BlueSCSIOptions) (BlueSCSIResult, error) {
 			Format:         FormatRaw,
 			Backend:        opts.Backend,
 			ExcludeDesktop: opts.StripDesktop,
+			Overwrite:      opts.Overwrite,
 		})
 		if err != nil {
 			return BlueSCSIResult{}, err
@@ -316,6 +320,7 @@ func PrepareBlueSCSI(src string, opts BlueSCSIOptions) (BlueSCSIResult, error) {
 		Format:         FormatRaw,
 		Backend:        fork.StyleDotUnderscore,
 		ExcludeDesktop: opts.StripDesktop,
+		Overwrite:      opts.Overwrite,
 	})
 	if err != nil {
 		return BlueSCSIResult{}, err
@@ -345,7 +350,7 @@ func PrepareBlueSCSI(src string, opts BlueSCSIOptions) (BlueSCSIResult, error) {
 
 // normalizeImageToRaw writes a raw sector-aligned disk image from a UDIF .dmg,
 // Disk Copy 6 NDIF, Disk Copy 4.2 .dc42, or raw .toast/.iso/.img file.
-func normalizeImageToRaw(srcPath, outPath string, sectorAlign int64) (int64, string, error) {
+func normalizeImageToRaw(srcPath, outPath string, sectorAlign int64, overwrite bool) (int64, string, error) {
 	f, err := os.Open(srcPath)
 	if err != nil {
 		return 0, "", err
@@ -451,7 +456,12 @@ func normalizeImageToRaw(srcPath, outPath string, sectorAlign int64) (int64, str
 		return 0, "", err
 	}
 	_ = os.Chmod(tmpPath, 0o644)
-	if err := os.Rename(tmpPath, outPath); err != nil {
+	if !overwrite {
+		if err := fork.CheckNewOutput(outPath); err != nil {
+			return 0, "", err
+		}
+	}
+	if err := fork.CommitTemp(tmpPath, outPath, overwrite); err != nil {
 		return 0, "", err
 	}
 	cleanup = false

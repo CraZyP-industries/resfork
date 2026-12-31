@@ -188,6 +188,11 @@ func Unpack(archive string, opts Options) (*Result, error) {
 				return nil, fmt.Errorf("%s: output %s exists and is a directory", archive, dst)
 			}
 		}
+		if !it.isDir && !opts.Force {
+			if err := fork.CheckNewSidecars(dst); err != nil {
+				return nil, fmt.Errorf("%s: %w", archive, err)
+			}
+		}
 		plans = append(plans, plan{it, dst})
 	}
 
@@ -262,7 +267,7 @@ func Unpack(archive string, opts Options) (*Result, error) {
 		if err := os.MkdirAll(filepath.Dir(p.dst), 0o755); err != nil {
 			return nil, err
 		}
-		if err := fork.WriteFileAtomic(p.dst, data, 0o644); err != nil {
+		if err := fork.WriteOutput(p.dst, data, 0o644, opts.Force); err != nil {
 			return nil, err
 		}
 		if hasMeta || !modTime.IsZero() {

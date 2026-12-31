@@ -33,6 +33,9 @@ type CreateOptions struct {
 	// Backend selects how Mac metadata/resource forks are read from srcDir:
 	// "" / "auto", "xattr", "appledouble", "dotunderscore", or "plain".
 	Backend string
+	// Overwrite allows the new image to replace an existing file at outPath.
+	// By default Create refuses when outPath already exists.
+	Overwrite bool
 	// ExcludeDesktop skips Classic Mac Desktop DB / Desktop DF / Desktop files
 	// at the root of the volume so Mac OS rebuilds the icon cache cleanly.
 	ExcludeDesktop bool
@@ -207,7 +210,12 @@ func Create(srcDir, outPath string, opts CreateOptions) (CreateResult, error) {
 	if err := os.MkdirAll(filepath.Dir(filepath.Clean(outPath)), 0o755); err != nil {
 		return CreateResult{}, err
 	}
-	if err := fork.WriteFileAtomic(outPath, img, 0o644); err != nil {
+	if !opts.Overwrite {
+		if err := fork.CheckNewOutput(outPath); err != nil {
+			return CreateResult{}, err
+		}
+	}
+	if err := fork.WriteOutput(outPath, img, 0o644, opts.Overwrite); err != nil {
 		return CreateResult{}, err
 	}
 	return res, nil

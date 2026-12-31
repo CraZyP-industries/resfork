@@ -399,7 +399,10 @@ Extracts every folder and file, keeping both forks, Finder info, and dates. The 
 | `--out` | `<image>-extracted` | Output directory (default: <image>-extracted next to the image) |
 | `--backend` | `auto` | Storage for forks: auto, xattr, appledouble, dotunderscore |
 | `--dry-run` | off | Show what would be extracted |
+| `--overwrite` | off | Replace files that already exist in the output directory |
 | `--json` | off | Output JSON |
+
+By default, extraction writes nothing if any output file already exists.
 
 ### hfs create
 
@@ -407,7 +410,7 @@ Extracts every folder and file, keeping both forks, Finder info, and dates. The 
 resfork hfs create [options] <src-dir> <out-image>
 ```
 
-Creates a Classic HFS image from a folder. `pack` is an alias. An existing output image is replaced.
+Creates a Classic HFS image from a folder. `pack` is an alias. By default, an existing output image is not replaced.
 
 | Flag | Default | Meaning |
 |---|---|---|
@@ -415,6 +418,7 @@ Creates a Classic HFS image from a folder. `pack` is an alias. An existing outpu
 | `--size` | `auto` | Image size: auto, 400K, 800K, 1440K, 20M, etc. |
 | `--format` | `raw` | Image format: raw (.dsk/.img) or dc42 (Disk Copy 4.2) |
 | `--backend` | `auto` | Metadata source: auto, xattr, appledouble, dotunderscore, plain |
+| `--overwrite` | off | Replace the output image if it already exists |
 | `--json` | off | Output JSON |
 
 ### hfs bluescsi
@@ -435,7 +439,10 @@ Prepares a BlueSCSI or ZuluSCSI SD-card image. `zuluscsi` is an alias.
 | `--size` | `auto` | HFS image size for hd mode: auto, 20M, 40M, 100M, 250M, etc. |
 | `--strip-desktop` | off | Omit stale Desktop DB/DF files at volume root (hd mode) |
 | `--backend` | `auto` | Metadata source for folder input: auto, xattr, appledouble, dotunderscore, plain |
+| `--overwrite` | off | Replace the BlueSCSI image if it already exists |
 | `--json` | off | Output JSON |
+
+By default, an existing BlueSCSI image is not replaced.
 
 ### hfs fix-icons
 
@@ -443,7 +450,7 @@ Prepares a BlueSCSI or ZuluSCSI SD-card image. `zuluscsi` is an alias.
 resfork hfs fix-icons [options] <in-image> <out-image>
 ```
 
-Extracts an image to a temporary folder, repairs icon flags, removes `Desktop DB` and `Desktop DF`, and writes a new Classic HFS image. Use a different output path to keep the original.
+Extracts an image to a temporary folder, repairs icon flags, removes `Desktop DB` and `Desktop DF`, and writes a new Classic HFS image. By default, an existing output image is not replaced; add `--overwrite` to replace it.
 
 | Flag | Default | Meaning |
 |---|---|---|
