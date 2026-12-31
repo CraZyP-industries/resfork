@@ -4,7 +4,7 @@
 
 **Coming next: Apple II, Amiga, RISC OS and more. See the [ResFork Roadmap](ROADMAP.md) ([web version](https://crazyp-industries.github.io/resfork/roadmap/)).**
 
-> **Status:** [v0.6.0](https://github.com/CraZyP-industries/resfork/releases/tag/v0.6.0) is the latest release. The Docker image is `ghcr.io/crazyp-industries/resfork`, with tags `0.6.0`, `0.6`, and `latest`. ResFork is written in Go with no external Go dependencies; unpacking StuffIt and Compact Pro archives uses the external `unar` tool. See the [changelog](CHANGELOG.md) for changes in each release.
+> **Status:** [v0.7.0](https://github.com/CraZyP-industries/resfork/releases/tag/v0.7.0) is the latest release. The Docker image is `ghcr.io/crazyp-industries/resfork`, with tags `0.7.0`, `0.7`, and `latest`. ResFork is written in Go with no external Go dependencies; unpacking StuffIt and Compact Pro archives uses the external `unar` tool. See the [changelog](CHANGELOG.md) for changes in each release.
 
 Classic Mac OS file, resource fork, and Type/Creator manager for Linux NAS, Netatalk 4, and Samba vfs_fruit shares (CraZyP Productions).
 
@@ -21,21 +21,21 @@ ResFork reads and writes all of these, unpacks and packs the old transfer format
 ```sh
 git clone https://github.com/CraZyP-industries/resfork.git
 cd resfork
-go build -ldflags "-X main.version=0.6.0" -o resfork ./cmd/resfork
+go build -ldflags "-X main.version=0.7.0" -o resfork ./cmd/resfork
 ./resfork version
 ```
 
 Docker (static binary plus the `unar` tool, debian-slim image). You can use the published image:
 
 ```sh
-docker pull ghcr.io/crazyp-industries/resfork:0.6.0
-docker run -d --name resfork -p 8480:8480 -e RESFORK_AUTH_TOKEN -v /srv/retronas/shares:/data ghcr.io/crazyp-industries/resfork:0.6.0
+docker pull ghcr.io/crazyp-industries/resfork:0.7.0
+docker run -d --name resfork -p 8480:8480 -e RESFORK_AUTH_TOKEN -v /srv/retronas/shares:/data ghcr.io/crazyp-industries/resfork:0.7.0
 ```
 
 Or build it yourself:
 
 ```sh
-docker build --build-arg VERSION=0.6.0 -t resfork .
+docker build --build-arg VERSION=0.7.0 -t resfork .
 # CLI command
 docker run --rm -v /srv/retronas/shares:/data resfork audit -r /data/mac
 # Daemon + web UI (the image default command is `serve` on port 8480)
@@ -157,7 +157,7 @@ The web UI has four places, named for the jobs people do. On a phone they are in
 
 - **Files** (the first screen): browse folders under `--root`. Each item shows an icon, its name, a plain kind such as "StuffIt archive" or "SimpleText document", and its size. A small label appears only when something needs attention, for example **Missing Mac codes**. Choose a file to see a short summary and its most likely actions first, such as **Unpack**, **Fix so a Mac recognizes it**, **Open disk image**, and **Download a copy**. Actions that change files show a preview first. **Advanced details** holds the data fork and resource fork sizes, Type, Creator, Finder flags, label, backend, sidecar, the resource fork contents (icons, sounds, and text), and every other action: set Type/Creator/flags, preview (`dry_run`) and apply `fix-tc`, preview and run `unpack`, download a file as MacBinary `.bin`, pack a `.bin` next to the file, fix icons, and **Inspect HFS Image**. Hidden metadata files (`._*` and `.AppleDouble`) are hidden until you tick **Show hidden metadata files**.
 - **Fix problems**: checks the share and groups problems in plain words, such as files a Mac may not recognize, damaged metadata files, and metadata files with no matching file. **Show file** opens a file in Files. **Preview fixes** shows which missing Type and Creator codes would be filled in for a folder, and **Apply fixes** saves them after a confirmation. **Detailed check (Audit share)** is the full audit of any folder under the root.
-- **Add files**: **Upload File** adds a file from your device, and **Fetch URL** downloads one from a URL, both into the folder shown under **Save new files in** (**Choose folder** picks another). **Search archive.org** opens Internet Archive search, which is off by default; see [Archive integration](docs/archive-integration.md#searching-in-the-web-ui).
+- **Add files**: **Upload File** adds a file from your device, and **Fetch URL** downloads one from a URL, both into the folder shown under **Save new files in** (**Choose folder** picks another). If a file with the same name already exists, the upload or download is refused and the existing file is kept. For an upload, the page then offers **Replace existing file**, which asks you to confirm before replacing it. **Search archive.org** opens Internet Archive search, which is off by default; see [Archive integration](docs/archive-integration.md#searching-in-the-web-ui).
 - **More**: **Disk images** (the former HFS Images tab), **Look up Type/Creator codes** (Lookup), **File recognition rules** (Rules), **Move old metadata files** (Migrate), and **Activity and server status** (the former Dashboard).
   - **Disk images**: enter an HFS disk image path under `--root`, or press **Find images in share** to list `.dsk`, `.img`, `.dc42`, `.toast`, and `.hfs` files. **Inspect** shows the volume name, container format, dates, block size, and file/folder counts, plus a table of every folder and file (path, Type, Creator, Finder flags, data fork size, resource fork size). Choose an output subfolder and backend (`xattr`, `appledouble`, or `dotunderscore`), run **Preview Extract (Dry Run)** to see what would be written, then **Extract Image**. **Fix Icons in Image** makes a repaired copy. **Make a disk image from a folder** and **Prepare an image for BlueSCSI or ZuluSCSI** are below.
   - **Look up Type/Creator codes**: search the built-in 18,984-entry Type/Creator catalog by text, Type, Creator, extension, or group, with a case-insensitive option. Each result can be copied as `TYPE/CREA`, or **Use for open file** fills the Set Type/Creator form for the file currently open in Files.

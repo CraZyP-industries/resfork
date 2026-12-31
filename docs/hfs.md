@@ -43,7 +43,7 @@ New images are always Classic HFS, either raw or wrapped as Disk Copy 4.2.
 - Sizes accept bytes or `K`, `M`, and `G` suffixes (powers of 1024), plus floppy sizes such as `400K`, `800K`, and `1440K`. Explicit sizes must be from 64 KiB to 2 GiB and are rounded up to 512-byte sectors. The default, `auto`, picks a size that fits.
 - `--backend` chooses where to read the source metadata. `auto` reads xattrs first, then sidecars. `plain` ignores metadata.
 - Sidecars, `.DS_Store`, symlinks, and other non-regular files are skipped.
-- An existing output image is replaced.
+- By default, an existing output image is kept and the command reports that it exists. Add `--overwrite` to replace it.
 
 ## Repair icons in an image
 

@@ -22,9 +22,9 @@ Run `resfork inspect` on the file and check its Type, Creator, and resource fork
 
 Many copy tools and ZIP archives drop extended attributes and hidden sidecars. Use `resfork pack` to make a single MacBinary, BinHex, or AppleSingle file before moving it.
 
-## Upload replaced a file
+## Upload refused because the file exists
 
-`/api/upload` always replaces an existing file with the same name. Without `dir`, it saves to the share root. Set `dir` to an existing folder, such as `incoming`, to save elsewhere.
+Since v0.7.0, `/api/upload` keeps an existing file with the same name and returns 409. The web UI says so and offers **Replace existing file**, which asks you to confirm. To replace it from the API, send `overwrite=true`. Without `dir`, it saves to the share root. Set `dir` to an existing folder, such as `incoming`, to save elsewhere.
 
 ## "output ... already exists"
 

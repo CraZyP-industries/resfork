@@ -2,7 +2,7 @@
 
 Build spec for the native **ResFork-iOS** (SwiftUI) and **ResFork-Android** (Kotlin + Jetpack Compose) companion apps. Both apps are thin clients of the ResFork HTTP API on the NAS. They do not parse forks, archives, or disk images themselves.
 
-This document was originally written against the ResFork **v0.5.0** server. The current release is **v0.6.0**. Upload (`POST /api/upload`) and Bonjour/mDNS advertising of `_resfork._tcp.local.` shipped in **v0.4.0**. **v0.5.0** adds URL fetch with on-the-fly Type/Creator and icon repair, Fix Icons, Finder flags and labels, BlueSCSI/ZuluSCSI image prep, and `snd ` / `TEXT` resource previews.
+This document was originally written against the ResFork **v0.5.0** server. The current release is **v0.7.0**. Upload (`POST /api/upload`) and Bonjour/mDNS advertising of `_resfork._tcp.local.` shipped in **v0.4.0**. **v0.5.0** adds URL fetch with on-the-fly Type/Creator and icon repair, Fix Icons, Finder flags and labels, BlueSCSI/ZuluSCSI image prep, and `snd ` / `TEXT` resource previews.
 
 Sections marked **v0.3.0** describe behavior that has existed since that release. Sections marked **v0.4.0** or **v0.5.0** describe endpoints that shipped in those releases. Apps should still fall back to manual host entry when discovery finds nothing, and should treat a missing route as an older server.
 
@@ -104,7 +104,7 @@ TXT record keys (all values are UTF-8 strings):
 
 | Key | Meaning |
 |---|---|
-| `version` | Server version, for example `0.6.0` |
+| `version` | Server version, for example `0.7.0` |
 | `api` | API path prefix advertised by the server. The shipped value is `/api` |
 | `auth` | `true` if `/api/*` requires a token, otherwise `false` |
 | `readonly` | `true` if the server is in read-only mode, otherwise `false` |
@@ -489,7 +489,7 @@ The stored path is `uploaded`, not `path`. When `unpack=true` succeeds, the unpa
 
 If unpack fails after the file was stored, the server returns **422** with `ok: false`, the `uploaded` path, and an `error` string.
 
-`force` applies to unpack, not to replacing an existing upload. An existing destination file is replaced. The server refuses to overwrite a symlink (**403**) and refuses a destination that is a directory (**400**).
+Since v0.7.0, an existing destination file is kept and the upload returns **409**, unless `overwrite=true` or `force=true` is sent. `force` also lets unpacking replace existing unpacked output. The server refuses to overwrite a symlink (**403**) and refuses a destination that is a directory (**400**).
 
 The body may be the raw file bytes with `X-Filename`, or `multipart/form-data` with a `file` part. Multipart may also send `dir`, `unpack`, `force`, `backend`, and `filename`.
 
