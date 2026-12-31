@@ -64,7 +64,7 @@ func IsDiskImage(path string) bool {
 		if obj.Meta.HasFinder && finderTypeIsDiskImage(obj.Meta.FinderInfo.Type(), obj.Meta.FinderInfo.Creator()) {
 			return true
 		}
-		if hasBCEM(obj.Meta.ResourceFork) {
+		if hasBCEM(obj.Meta.ResourceFork) || hasBCMSeg(obj.Meta.ResourceFork) {
 			return true
 		}
 	}
@@ -73,7 +73,7 @@ func IsDiskImage(path string) bool {
 
 func finderTypeIsDiskImage(typ, creator string) bool {
 	switch typ {
-	case "rohd", "dimg", "hdro", "rdxw":
+	case "rohd", "dimg", "hdro", "rdxw", "dseg":
 		return true
 	}
 	return creator == "ddsk" && typ != ""
@@ -107,7 +107,7 @@ func contentLooksLikeDiskImage(r io.ReaderAt, size int64, head []byte) bool {
 }
 
 func wrappedLooksLikeDiskImage(w *wrappedImage) bool {
-	if hasBCEM(w.rsrc) || finderTypeIsDiskImage(w.typ, w.creat) ||
+	if hasBCEM(w.rsrc) || hasBCMSeg(w.rsrc) || finderTypeIsDiskImage(w.typ, w.creat) ||
 		diskImageExts[strings.ToLower(filepath.Ext(w.name))] {
 		return true
 	}

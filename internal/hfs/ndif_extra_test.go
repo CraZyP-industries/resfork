@@ -260,3 +260,54 @@ func TestSegmentedNDIFWithoutInfo(t *testing.T) {
 		t.Fatalf("segmented without bcm#: err = %v", err)
 	}
 }
+
+func TestSegmentedNDIFRealLayout(t *testing.T) {
+	// Real Disk Copy 6 segmented NDIF layout: only segment 1 carries 'bcem',
+	// later segments carry only 'bcm#', and the compressed data fork is split
+	// across segments at arbitrary byte offsets (including mid-chunk).
+	raw := buildImage("Synth Vol", sampleNodes())
+	data, rsrc := buildNDIF(t, raw, ndifChunkADC, 4)
+	bcem := mustBCEM(t, rsrc)
+	binary.BigEndian.PutUint32(bcem[84:88], 1)
+
+	if len(data) < 30 {
+		t.Fatalf("data too short to split: %d", len(data))
+	}
+	cut1 := len(data)/3 + 7 // intentionally non-aligned, mid-chunk
+	cut2 := (2*len(data))/3 + 3
+	slices := [][]byte{data[:cut1], data[cut1:cut2], data[cut2:]}
+
+	dir := t.TempDir()
+	names := []string{"Install 01of03.smi", "Install 02of03.part", "Install 03of03.part"}
+	for i, sl := range slices {
+		resMap := map[string][]byte{"bcm#": bcmSeg(uint16(i+1), 3, 0x7c)}
+		if i == 0 {
+			resMap["bcem"] = bcem
+		}
+		writeSegment(t, filepath.Join(dir, names[i]), sl, buildResourceForkWith(resMap))
+	}
+
+	// Opening from any part (including .part files without 'bcem') must succeed.
+	for _, name := range names {
+		p := filepath.Join(dir, name)
+		if !IsDiskImage(p) {
+			t.Errorf("IsDiskImage(%s) = false, want true", name)
+		}
+		v, err := Open(p)
+		if err != nil {
+			t.Fatalf("Open %s: %v", name, err)
+		}
+		checkVolume(t, v, ContainerNDIF)
+		v.Close()
+	}
+
+	// Removing segment 1 must produce a clear missing-part error when opening part 2.
+	if err := os.Remove(filepath.Join(dir, names[0])); err != nil {
+		t.Fatal(err)
+	}
+	os.Remove(filepath.Join(dir, "._"+names[0]))
+	_, err := Open(filepath.Join(dir, names[1]))
+	if err == nil || !bytes.Contains([]byte(err.Error()), []byte("missing part")) {
+		t.Fatalf("missing segment 1: err = %v, want missing part error", err)
+	}
+}

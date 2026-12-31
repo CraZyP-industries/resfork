@@ -98,6 +98,13 @@ func (w *wrappedImage) open(path string) (*Volume, error) {
 		}
 		return v, nil
 	}
+	if hasBCMSeg(w.rsrc) {
+		v, err := openSegmentedNDIF(path)
+		if err != nil {
+			return nil, fmt.Errorf("%s (%s): %w", path, w.format, err)
+		}
+		return v, nil
+	}
 	v, err := OpenReader(bytes.NewReader(w.data), int64(len(w.data)))
 	if err != nil {
 		if !errors.Is(err, ErrCompressedImage) && looksLikeBareNDIF(w.name, w.typ, w.creat) {

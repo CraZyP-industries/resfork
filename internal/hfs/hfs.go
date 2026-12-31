@@ -218,6 +218,13 @@ func Open(path string) (*Volume, error) {
 				}
 				v.closer = f
 				return v, nil
+			} else if hasBCMSeg(obj.Meta.ResourceFork) {
+				f.Close()
+				v, nerr := openSegmentedNDIF(path)
+				if nerr != nil {
+					return nil, fmt.Errorf("%s: %w", path, nerr)
+				}
+				return v, nil
 			}
 		}
 	}

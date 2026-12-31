@@ -402,6 +402,15 @@ func normalizeImageToRaw(srcPath, outPath string, sectorAlign int64, overwrite b
 				srcReader = io.NewSectionReader(bmr, 0, bmr.size)
 				srcSize = bmr.size
 				container = ContainerNDIF
+			} else if hasBCMSeg(obj.Meta.ResourceFork) {
+				bmr, joined, perr := joinSegmentedNDIF(srcPath)
+				defer multiCloser(joined).Close()
+				if perr != nil {
+					return 0, "", perr
+				}
+				srcReader = io.NewSectionReader(bmr, 0, bmr.size)
+				srcSize = bmr.size
+				container = ContainerNDIF
 			}
 		}
 
@@ -513,6 +522,13 @@ func normalizeWrappedImage(w *wrappedImage, path string) (*bytes.Buffer, string,
 			bmr, joined, err = joinSegmentedNDIF(path)
 			defer multiCloser(joined).Close()
 		}
+		if err != nil {
+			return nil, "", err
+		}
+		r, size, kind = bmr, bmr.size, ContainerNDIF
+	case hasBCMSeg(w.rsrc):
+		bmr, joined, err := joinSegmentedNDIF(path)
+		defer multiCloser(joined).Close()
 		if err != nil {
 			return nil, "", err
 		}
