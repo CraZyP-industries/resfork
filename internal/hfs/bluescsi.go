@@ -47,6 +47,18 @@ type BlueSCSIOptions struct {
 	// Overwrite allows the prepared image to replace an existing file.
 	// By default PrepareBlueSCSI refuses when the output already exists.
 	Overwrite bool
+	// Filesystem selects "hfs" (default, Classic HFS) or "hfs+" (Mac OS Extended)
+	// when Kind == "hd".
+	Filesystem string
+	// Bootable wraps the hard disk image in an Apple Partition Map with the
+	// experimental built-in clean-room 68k SCSI driver (unless DriverPath is set)
+	// and writes Classic HFS boot blocks.
+	Bootable bool
+	// DriverPath supplies a custom 68k SCSI driver binary for an Apple_Driver
+	// partition (implies APM partitioning).
+	DriverPath string
+	// Bless controls System Folder blessing ("auto", "none", or relative path).
+	Bless string
 	// Backend controls how Mac metadata/forks are read when src is a folder
 	// ("auto", "xattr", "appledouble", "dotunderscore", "plain").
 	Backend string
@@ -64,6 +76,12 @@ type BlueSCSIResult struct {
 	SourceType          string `json:"source_type"`
 	SourceContainer     string `json:"source_container,omitempty"`
 	VolumeName          string `json:"volume_name,omitempty"`
+	Filesystem          string `json:"filesystem,omitempty"`
+	Partitioned         bool   `json:"partitioned,omitempty"`
+	Bootable            bool   `json:"bootable,omitempty"`
+	Driver              string `json:"driver,omitempty"`
+	BlessedFolder       string `json:"blessed_folder,omitempty"`
+	BlessedCNID         uint32 `json:"blessed_cnid,omitempty"`
 	ImageSize           int64  `json:"image_size"`
 	AllocationBlockSize uint32 `json:"allocation_block_size,omitempty"`
 	AllocationBlocks    uint32 `json:"allocation_blocks,omitempty"`
@@ -243,10 +261,18 @@ func PrepareBlueSCSI(src string, opts BlueSCSIOptions) (BlueSCSIResult, error) {
 		if volName == "" {
 			volName = strings.TrimSpace(opts.Label)
 		}
+		hdFormat := FormatRaw
+		if opts.Bootable || opts.DriverPath != "" {
+			hdFormat = FormatAPM
+		}
 		cres, err := Create(src, outPath, CreateOptions{
 			VolumeName:     volName,
+			Filesystem:     opts.Filesystem,
 			Size:           opts.Size,
-			Format:         FormatRaw,
+			Format:         hdFormat,
+			Bootable:       opts.Bootable,
+			DriverPath:     opts.DriverPath,
+			Bless:          opts.Bless,
 			Backend:        opts.Backend,
 			ExcludeDesktop: opts.StripDesktop,
 			Overwrite:      opts.Overwrite,
@@ -264,6 +290,12 @@ func PrepareBlueSCSI(src string, opts BlueSCSIOptions) (BlueSCSIResult, error) {
 			Label:               safeLabel,
 			SourceType:          "folder",
 			VolumeName:          cres.VolumeName,
+			Filesystem:          cres.Filesystem,
+			Partitioned:         cres.Partitioned,
+			Bootable:            cres.Bootable,
+			Driver:              cres.Driver,
+			BlessedFolder:       cres.BlessedFolder,
+			BlessedCNID:         cres.BlessedCNID,
 			ImageSize:           cres.ImageSize,
 			AllocationBlockSize: cres.AllocationBlockSize,
 			AllocationBlocks:    cres.AllocationBlocks,
@@ -315,10 +347,18 @@ func PrepareBlueSCSI(src string, opts BlueSCSIOptions) (BlueSCSIResult, error) {
 	}
 
 	outPath := filepath.Join(outDir, filename)
+	hdFormat := FormatRaw
+	if opts.Bootable || opts.DriverPath != "" {
+		hdFormat = FormatAPM
+	}
 	cres, err := Create(tmpDir, outPath, CreateOptions{
 		VolumeName:     volName,
+		Filesystem:     opts.Filesystem,
 		Size:           opts.Size,
-		Format:         FormatRaw,
+		Format:         hdFormat,
+		Bootable:       opts.Bootable,
+		DriverPath:     opts.DriverPath,
+		Bless:          opts.Bless,
 		Backend:        fork.StyleDotUnderscore,
 		ExcludeDesktop: opts.StripDesktop,
 		Overwrite:      opts.Overwrite,
@@ -337,6 +377,12 @@ func PrepareBlueSCSI(src string, opts BlueSCSIOptions) (BlueSCSIResult, error) {
 		SourceType:          "image",
 		SourceContainer:     info.Container,
 		VolumeName:          cres.VolumeName,
+		Filesystem:          cres.Filesystem,
+		Partitioned:         cres.Partitioned,
+		Bootable:            cres.Bootable,
+		Driver:              cres.Driver,
+		BlessedFolder:       cres.BlessedFolder,
+		BlessedCNID:         cres.BlessedCNID,
 		ImageSize:           cres.ImageSize,
 		AllocationBlockSize: cres.AllocationBlockSize,
 		AllocationBlocks:    cres.AllocationBlocks,

@@ -19,6 +19,7 @@ import (
 const (
 	FormatRaw  = "raw"
 	FormatDC42 = "dc42"
+	FormatAPM  = "apm"
 )
 
 // CreateOptions controls Classic HFS disk image creation.
@@ -28,8 +29,22 @@ type CreateOptions struct {
 	VolumeName string
 	// Size is "auto" (default) or an explicit size like "800K", "1440K", "20M".
 	Size string
-	// Format is "raw" (default, .dsk/.img) or "dc42" (Disk Copy 4.2 wrapper).
+	// Filesystem is "hfs" (default, Classic HFS) or "hfs+" (Mac OS Extended).
+	Filesystem string
+	// Format is "raw" (default, .dsk/.img), "dc42" (Disk Copy 4.2 wrapper),
+	// or "apm" (Apple Partition Map).
 	Format string
+	// Bootable creates an Apple Partition Map image with a 68k SCSI disk
+	// driver (the built-in clean-room driver unless DriverPath is given) and
+	// writes Classic HFS boot blocks when creating a Classic HFS volume.
+	Bootable bool
+	// DriverPath optionally supplies a custom 68k SCSI driver binary to embed
+	// in an Apple_Driver partition. Implies FormatAPM.
+	DriverPath string
+	// Bless controls System Folder blessing: "" or "auto" (default: bless
+	// top-level "System Folder" if it contains a "System" file), "none" to
+	// disable, or a relative folder path to bless explicitly.
+	Bless string
 	// Backend selects how Mac metadata/resource forks are read from srcDir:
 	// "" / "auto", "xattr", "appledouble", "dotunderscore", or "plain".
 	Backend string
@@ -45,7 +60,14 @@ type CreateOptions struct {
 type CreateResult struct {
 	Output              string `json:"output"`
 	VolumeName          string `json:"volume_name"`
+	Filesystem          string `json:"filesystem,omitempty"`
 	Format              string `json:"format"`
+	Partitioned         bool   `json:"partitioned,omitempty"`
+	Bootable            bool   `json:"bootable,omitempty"`
+	Driver              string `json:"driver,omitempty"`
+	DriverBytes         int    `json:"driver_bytes,omitempty"`
+	BlessedFolder       string `json:"blessed_folder,omitempty"`
+	BlessedCNID         uint32 `json:"blessed_cnid,omitempty"`
 	ImageSize           int64  `json:"image_size"`
 	AllocationBlockSize uint32 `json:"allocation_block_size"`
 	AllocationBlocks    uint32 `json:"allocation_blocks"`
@@ -123,7 +145,9 @@ type srcItem struct {
 	isDir      bool
 	cnid       uint32
 	parentCNID uint32
-	name       []byte // Mac OS Roman, <= 31 bytes
+	name       []byte   // Mac OS Roman, <= 31 bytes
+	uniName    []uint16 // UTF-16 code units, <= 255 (HFS+)
+	relPath    string   // slash-separated relative path from srcDir
 	valence    uint16
 
 	data       []byte
@@ -135,8 +159,12 @@ type srcItem struct {
 
 	dataExt  []extent
 	rsrcExt  []extent
-	dataPhys uint32
-	rsrcPhys uint32
+	dataPhys   uint32
+	rsrcPhys   uint32
+	dataStart  uint32
+	dataBlocks uint32
+	rsrcStart  uint32
+	rsrcBlocks uint32
 }
 
 // Create packs srcDir into a Classic Mac OS Standard (HFS) disk image at outPath.
@@ -147,14 +175,28 @@ func Create(srcDir, outPath string, opts CreateOptions) (CreateResult, error) {
 	if outPath == "" {
 		return CreateResult{}, errors.New("create needs an output image path")
 	}
+	fsKind, err := normalizeCreateFS(strings.ToLower(strings.TrimSpace(opts.Filesystem)))
+	if err != nil {
+		return CreateResult{}, err
+	}
 	format := strings.ToLower(strings.TrimSpace(opts.Format))
 	if format == "" {
-		format = FormatRaw
+		if opts.Bootable || opts.DriverPath != "" {
+			format = FormatAPM
+		} else {
+			format = FormatRaw
+		}
 	}
 	switch format {
-	case FormatRaw, FormatDC42:
+	case FormatRaw, FormatDC42, FormatAPM:
 	default:
-		return CreateResult{}, fmt.Errorf("unknown format %q (want raw or dc42)", opts.Format)
+		return CreateResult{}, fmt.Errorf("unknown format %q (want raw, dc42, or apm)", opts.Format)
+	}
+	if (opts.Bootable || opts.DriverPath != "") && format != FormatAPM {
+		return CreateResult{}, fmt.Errorf("format %q cannot be combined with bootable/driver options (use format apm)", format)
+	}
+	if fsKind == CreateFSHFSPlus && format == FormatDC42 {
+		return CreateResult{}, errors.New("dc42 format is only supported for Classic HFS volumes")
 	}
 	backend := strings.ToLower(strings.TrimSpace(opts.Backend))
 	switch backend {
@@ -187,13 +229,45 @@ func Create(srcDir, outPath string, opts CreateOptions) (CreateResult, error) {
 		volNameMac = []byte("Untitled")
 	}
 
+	var driverBytes []byte
+	var driverKind string
+	if opts.DriverPath != "" {
+		driverBytes, err = os.ReadFile(opts.DriverPath)
+		if err != nil {
+			return CreateResult{}, fmt.Errorf("read SCSI driver %s: %w", opts.DriverPath, err)
+		}
+		if len(driverBytes) == 0 {
+			return CreateResult{}, fmt.Errorf("SCSI driver %s is empty", opts.DriverPath)
+		}
+		driverKind = "custom"
+	} else if opts.Bootable {
+		driverBytes = BuiltinSCSI68kDriver()
+		driverKind = "builtin-scsi68k"
+	}
+
+	volNameUni := sanitizeHFSPlusName(volName)
+	if len(volNameUni) == 0 {
+		volNameUni = sanitizeHFSPlusName("Untitled")
+	}
+
 	nowMac := timeToMacSec(time.Now().UTC())
-	items, nextCNID, rootFiles, rootDirs, totalFiles, totalDirs, totalData, totalRsrc, err := collectSourceItems(srcDir, volNameMac, backend, nowMac, opts.ExcludeDesktop)
+	items, nextCNID, rootFiles, rootDirs, totalFiles, totalDirs, totalData, totalRsrc, err := collectSourceItems(srcDir, volNameMac, volNameUni, backend, nowMac, opts.ExcludeDesktop)
 	if err != nil {
 		return CreateResult{}, err
 	}
 
-	img, res, err := buildClassicHFS(items, volNameMac, nextCNID, rootFiles, rootDirs, totalFiles, totalDirs, reqSize, nowMac)
+	blessedCNID, blessedFolder, err := resolveBlessedFolder(items, opts.Bless)
+	if err != nil {
+		return CreateResult{}, err
+	}
+
+	var img []byte
+	var res CreateResult
+	if fsKind == CreateFSHFSPlus {
+		img, res, err = buildHFSPlus(items, decodeUTF16BE(encodeUTF16BEUnits(volNameUni)), nextCNID, totalFiles, totalDirs, reqSize, nowMac, blessedCNID)
+	} else {
+		img, res, err = buildClassicHFS(items, volNameMac, nextCNID, rootFiles, rootDirs, totalFiles, totalDirs, reqSize, nowMac, blessedCNID, opts.Bootable)
+	}
 	if err != nil {
 		return CreateResult{}, err
 	}
@@ -201,9 +275,23 @@ func Create(srcDir, outPath string, opts CreateOptions) (CreateResult, error) {
 	res.ResourceBytes = totalRsrc
 	res.Format = format
 	res.Output = outPath
+	res.BlessedFolder = blessedFolder
+	res.BlessedCNID = blessedCNID
 
-	if format == FormatDC42 {
+	switch format {
+	case FormatDC42:
 		img = wrapDC42(volNameMac, img)
+	case FormatAPM:
+		img, err = buildAPMImage(res.VolumeName, img, driverBytes)
+		if err != nil {
+			return CreateResult{}, err
+		}
+		res.Partitioned = true
+		if len(driverBytes) > 0 {
+			res.Bootable = true
+			res.Driver = driverKind
+			res.DriverBytes = len(driverBytes)
+		}
 	}
 	res.ImageSize = int64(len(img))
 
@@ -331,7 +419,7 @@ func isDesktopDatabaseName(name string) bool {
 	return strings.EqualFold(name, "Desktop DB") || strings.EqualFold(name, "Desktop DF") || strings.EqualFold(name, "Desktop")
 }
 
-func collectSourceItems(srcDir string, volNameMac []byte, backend string, nowMac uint32, excludeDesktop bool) (
+func collectSourceItems(srcDir string, volNameMac []byte, volNameUni []uint16, backend string, nowMac uint32, excludeDesktop bool) (
 	items []*srcItem, nextCNID uint32, rootFiles, rootDirs, totalFiles, totalDirs int, totalData, totalRsrc int64, err error,
 ) {
 	root := &srcItem{
@@ -339,6 +427,7 @@ func collectSourceItems(srcDir string, volNameMac []byte, backend string, nowMac
 		cnid:       rootCNID,
 		parentCNID: 1,
 		name:       volNameMac,
+		uniName:    volNameUni,
 		created:    nowMac,
 		modified:   nowMac,
 	}
@@ -353,6 +442,7 @@ func collectSourceItems(srcDir string, volNameMac []byte, backend string, nowMac
 		}
 		sort.Slice(entries, func(i, j int) bool { return entries[i].Name() < entries[j].Name() })
 		used := map[string]bool{}
+		usedUni := map[string]bool{}
 		for _, de := range entries {
 			name := de.Name()
 			if fork.IsSidecarName(name) || name == ".DS_Store" {
@@ -371,6 +461,11 @@ func collectSourceItems(srcDir string, volNameMac []byte, backend string, nowMac
 			}
 			if info.IsDir() {
 				macName := uniqueHFSName(name, 31, used)
+				uName := uniqueHFSPlusName(name, usedUni)
+				rel := name
+				if parent.relPath != "" {
+					rel = parent.relPath + "/" + name
+				}
 				mt := timeToMacSec(info.ModTime().UTC())
 				if mt == 0 {
 					mt = nowMac
@@ -398,6 +493,8 @@ func collectSourceItems(srcDir string, volNameMac []byte, backend string, nowMac
 					cnid:       nextCNID,
 					parentCNID: parent.cnid,
 					name:       macName,
+					uniName:    uName,
+					relPath:    rel,
 					finderInfo: fi,
 					created:    cr,
 					modified:   md,
@@ -447,11 +544,18 @@ func collectSourceItems(srcDir string, volNameMac []byte, backend string, nowMac
 				fi = meta.FinderInfo.Raw
 			}
 			macName := uniqueHFSName(name, 31, used)
+			uName := uniqueHFSPlusName(name, usedUni)
+			rel := name
+			if parent.relPath != "" {
+				rel = parent.relPath + "/" + name
+			}
 			f := &srcItem{
 				isDir:      false,
 				cnid:       nextCNID,
 				parentCNID: parent.cnid,
 				name:       macName,
+				uniName:    uName,
+				relPath:    rel,
 				data:       data,
 				rsrc:       meta.ResourceFork,
 				finderInfo: fi,
@@ -486,6 +590,8 @@ func buildClassicHFS(
 	rootFiles, rootDirs, totalFiles, totalDirs int,
 	reqSize int64,
 	nowMac uint32,
+	blessedCNID uint32,
+	writeBootBlocks bool,
 ) ([]byte, CreateResult, error) {
 	// First pass: measure exact Catalog B-tree size (independent of extent block numbers).
 	catDraft := buildCatalogBTree(items)
@@ -622,6 +728,11 @@ func buildClassicHFS(
 	img := make([]byte, int64(totalSectors)*sectorSize)
 	freeBlocks := numAlloc - nextBlk
 
+	// Write Classic HFS Boot Blocks at sectors 0..1 when blessed or bootable.
+	if blessedCNID != 0 || writeBootBlocks {
+		writeClassicBootBlocks(img[:mdbOffset])
+	}
+
 	// Write MDB at offset 1024.
 	mdb := img[mdbOffset : mdbOffset+sectorSize]
 	put16(mdb[0:2], sigHFS)
@@ -645,6 +756,9 @@ func buildClassicHFS(
 	put16(mdb[82:84], uint16(min(rootDirs, 0xFFFF)))
 	put32(mdb[84:88], uint32(totalFiles))
 	put32(mdb[88:92], uint32(totalDirs))
+	if blessedCNID != 0 {
+		put32(mdb[92:96], blessedCNID) // drFndrInfo[0] = blessed System Folder CNID
+	}
 	put32(mdb[130:134], extPhys)
 	writeClassicExtents(mdb[134:146], extExts)
 	put32(mdb[146:150], catPhys)
@@ -680,6 +794,7 @@ func buildClassicHFS(
 
 	res := CreateResult{
 		VolumeName:          DecodeMacRoman(volNameMac),
+		Filesystem:          FilesystemHFS,
 		AllocationBlockSize: alBlkSiz,
 		AllocationBlocks:    numAlloc,
 		FreeBlocks:          freeBlocks,

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"errors"
 	"strconv"
 	"fmt"
@@ -311,12 +312,63 @@ func (d *daemon) handleHFSCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	bootable := p.boolean("bootable")
+	driverReq := strings.TrimSpace(p.str("driver"))
+	driverB64 := strings.TrimSpace(p.str("driver_base64"))
+	if driverReq != "" && driverB64 != "" {
+		apiError(w, http.StatusBadRequest, errors.New("specify either driver path or driver_base64, not both"))
+		return
+	}
+	var driverFull string
+	if driverReq != "" {
+		driverFull, err = d.resolve(driverReq)
+		if err != nil {
+			apiError(w, statusFor(err), err)
+			return
+		}
+	} else if driverB64 != "" {
+		const maxDriverUpload = 256 << 10 // 256 KiB
+		rawDriver, derr := base64.StdEncoding.DecodeString(driverB64)
+		if derr != nil {
+			apiError(w, http.StatusBadRequest, fmt.Errorf("invalid driver_base64: %w", derr))
+			return
+		}
+		if len(rawDriver) == 0 {
+			apiError(w, http.StatusBadRequest, errors.New("uploaded driver binary is empty"))
+			return
+		}
+		if len(rawDriver) > maxDriverUpload {
+			apiError(w, http.StatusBadRequest, fmt.Errorf("uploaded driver binary is too large (%d bytes, max %d)", len(rawDriver), maxDriverUpload))
+			return
+		}
+		tf, terr := os.CreateTemp("", "resfork-driver-*.bin")
+		if terr != nil {
+			apiError(w, http.StatusInternalServerError, terr)
+			return
+		}
+		tmpDriverPath := tf.Name()
+		defer os.Remove(tmpDriverPath)
+		if _, werr := tf.Write(rawDriver); werr != nil {
+			tf.Close()
+			apiError(w, http.StatusInternalServerError, werr)
+			return
+		}
+		if cerr := tf.Close(); cerr != nil {
+			apiError(w, http.StatusInternalServerError, cerr)
+			return
+		}
+		driverFull = tmpDriverPath
+	}
 	format := strings.ToLower(strings.TrimSpace(p.str("format")))
 	if format == "" {
-		format = hfs.FormatRaw
+		if bootable || driverFull != "" {
+			format = hfs.FormatAPM
+		} else {
+			format = hfs.FormatRaw
+		}
 	}
-	if format != hfs.FormatRaw && format != hfs.FormatDC42 {
-		apiError(w, http.StatusBadRequest, fmt.Errorf("unknown format %q (want raw or dc42)", format))
+	if format != hfs.FormatRaw && format != hfs.FormatDC42 && format != hfs.FormatAPM {
+		apiError(w, http.StatusBadRequest, fmt.Errorf("unknown format %q (want raw, dc42, or apm)", format))
 		return
 	}
 
@@ -331,8 +383,11 @@ func (d *daemon) handleHFSCreate(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ext := ".dsk"
-	if format == hfs.FormatDC42 {
+	switch format {
+	case hfs.FormatDC42:
 		ext = ".dc42"
+	case hfs.FormatAPM:
+		ext = ".hda"
 	}
 	outReq := strings.TrimSpace(p.str("out"))
 	var outFull string
@@ -374,8 +429,12 @@ func (d *daemon) handleHFSCreate(w http.ResponseWriter, r *http.Request) {
 	d.opMu.Lock()
 	res, cerr := hfs.Create(srcFull, outFull, hfs.CreateOptions{
 		VolumeName: strings.TrimSpace(p.str("name")),
+		Filesystem: strings.TrimSpace(p.str("filesystem")),
 		Size:       strings.TrimSpace(p.str("size")),
 		Format:     format,
+		Bootable:   bootable,
+		DriverPath: driverFull,
+		Bless:      strings.TrimSpace(p.str("bless")),
 		Backend:    backend,
 		Overwrite:  p.boolean("overwrite") || p.boolean("force"),
 	})
@@ -397,7 +456,14 @@ func (d *daemon) handleHFSCreate(w http.ResponseWriter, r *http.Request) {
 		"out":                   outRel,
 		"output":                outRel,
 		"volume_name":           res.VolumeName,
+		"filesystem":            res.Filesystem,
 		"format":                res.Format,
+		"partitioned":           res.Partitioned,
+		"bootable":              res.Bootable,
+		"driver":                res.Driver,
+		"driver_bytes":          res.DriverBytes,
+		"blessed_folder":        res.BlessedFolder,
+		"blessed_cnid":          res.BlessedCNID,
 		"image_size":            res.ImageSize,
 		"allocation_block_size": res.AllocationBlockSize,
 		"allocation_blocks":     res.AllocationBlocks,
@@ -534,6 +600,17 @@ func (d *daemon) handleHFSBlueSCSI(w http.ResponseWriter, r *http.Request) {
 	volName := strings.TrimSpace(p.str("name"))
 	sizeSpec := strings.TrimSpace(p.str("size"))
 	stripDesktop := p.boolean("strip_desktop")
+	fsKind := strings.TrimSpace(p.str("filesystem"))
+	bootable := p.boolean("bootable")
+	bless := strings.TrimSpace(p.str("bless"))
+	var driverFull string
+	if driverReq := strings.TrimSpace(p.str("driver")); driverReq != "" {
+		driverFull, err = d.resolve(driverReq)
+		if err != nil {
+			apiError(w, statusFor(err), err)
+			return
+		}
+	}
 
 	d.opMu.Lock()
 	res, berr := hfs.PrepareBlueSCSI(srcFull, hfs.BlueSCSIOptions{
@@ -543,7 +620,11 @@ func (d *daemon) handleHFSBlueSCSI(w http.ResponseWriter, r *http.Request) {
 		SCSIIDSet:    idSet,
 		Label:        label,
 		VolumeName:   volName,
+		Filesystem:   fsKind,
 		Size:         sizeSpec,
+		Bootable:     bootable,
+		DriverPath:   driverFull,
+		Bless:        bless,
 		StripDesktop: stripDesktop,
 		Backend:      backend,
 		Overwrite:    p.boolean("overwrite") || p.boolean("force"),
@@ -586,6 +667,16 @@ func (d *daemon) handleHFSBlueSCSI(w http.ResponseWriter, r *http.Request) {
 	}
 	if res.Kind == hfs.BlueSCSIKindHD {
 		resp["volume_name"] = res.VolumeName
+		resp["filesystem"] = res.Filesystem
+		resp["partitioned"] = res.Partitioned
+		resp["bootable"] = res.Bootable
+		if res.Driver != "" {
+			resp["driver"] = res.Driver
+		}
+		if res.BlessedFolder != "" {
+			resp["blessed_folder"] = res.BlessedFolder
+			resp["blessed_cnid"] = res.BlessedCNID
+		}
 		resp["allocation_block_size"] = res.AllocationBlockSize
 		resp["allocation_blocks"] = res.AllocationBlocks
 		resp["free_blocks"] = res.FreeBlocks

@@ -544,6 +544,8 @@ func editVolume(imgPath string, nowMac uint32, mutate func(*editableVolume) erro
 		nextCNID = 16
 	}
 	bootBlocks := append([]byte(nil), rawVol[:mdbOffset]...)
+	// drFndrInfo[0]: blessed System Folder CNID, kept across edits.
+	origBlessed := binary.BigEndian.Uint32(origMDB[92:96])
 
 	root := &srcItem{
 		isDir:      true,
@@ -622,10 +624,20 @@ func editVolume(imgPath string, nowMac uint32, mutate func(*editableVolume) erro
 		}
 	}
 
+	// Keep the blessed folder unless the edit removed it.
+	var blessedCNID uint32
+	if origBlessed != 0 {
+		for _, it := range ev.items {
+			if it.isDir && it.cnid == origBlessed {
+				blessedCNID = origBlessed
+				break
+			}
+		}
+	}
 	rebuiltVol, cres, err := buildClassicHFS(
 		ev.items, volNameMac, ev.nextCNID,
 		rootFiles, rootDirs, totalFiles, totalDirs,
-		v.partSize, nowMac,
+		v.partSize, nowMac, blessedCNID, false,
 	)
 	if err != nil {
 		return err
