@@ -13,7 +13,33 @@ const (
 	apmStatusDriver     = 0x0000007F // valid | allocated | in-use | boot-info | readable | writable | PIC
 	apmStatusHFS        = 0x40000033 // valid | allocated | readable | writable | automount
 	ddmDriverTypeMac68k = 0x0001
+
+	// APM driver partition types.
+	APMDriverType68k    = "Apple_Driver"
+	APMDriverTypeSCSI43 = "Apple_Driver43"
 )
+
+// resolveDriverPartitionType maps user-facing driver-type flags to an APM
+// partition type. When builtin is true and spec is "" / "auto", returns
+// Apple_Driver43 (dual-entry 68k + PowerPC SCSI Manager 4.3, compatible with
+// both classic 68k and PowerPC Start Managers per IM: Devices Ch. 4).
+// For custom external drivers with "" / "auto", defaults to Apple_Driver so
+// classic 68k-only binaries are not invoked at offset 8.
+func resolveDriverPartitionType(spec string, builtin bool) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(spec)) {
+	case "", "auto":
+		if builtin {
+			return APMDriverTypeSCSI43, nil
+		}
+		return APMDriverType68k, nil
+	case "68k", "classic", "apple_driver":
+		return APMDriverType68k, nil
+	case "ppc", "powerpc", "scsi43", "sm43", "43", "universal", "apple_driver43":
+		return APMDriverTypeSCSI43, nil
+	default:
+		return "", fmt.Errorf("unsupported driver type %q (expected auto, 68k, or ppc)", spec)
+	}
+}
 
 // APMDriverChecksum computes the 16-bit rotate-left-1-and-add checksum defined
 // in Inside Macintosh, Volume V (p. V-580) and Apple Technical Note DV12
@@ -76,9 +102,9 @@ func putAPMString(dst []byte, s string) {
 }
 
 // buildAPMImage wraps a raw HFS or HFS+ volume image in an Apple Partition Map
-// container (Block 0 DDM + Blocks 1..63 Partition Map + optional Apple_Driver
-// partition + Apple_HFS partition).
-func buildAPMImage(volName string, volImg []byte, driver []byte) ([]byte, error) {
+// container (Block 0 DDM + Blocks 1..63 Partition Map + optional Apple_Driver /
+// Apple_Driver43 partition + Apple_HFS partition).
+func buildAPMImage(volName string, volImg []byte, driver []byte, driverParType string) ([]byte, error) {
 	if len(volImg) == 0 || len(volImg)%sectorSize != 0 {
 		return nil, fmt.Errorf("APM volume image length %d must be a positive multiple of %d", len(volImg), sectorSize)
 	}
@@ -88,6 +114,9 @@ func buildAPMImage(volName string, volImg []byte, driver []byte) ([]byte, error)
 
 	volBlocks := uint32(len(volImg) / sectorSize)
 	hasDriver := len(driver) > 0
+	if hasDriver && driverParType == "" {
+		driverParType = APMDriverType68k
+	}
 
 	var driverBlocks uint32
 	var driverPartBlocks uint32
@@ -99,7 +128,7 @@ func buildAPMImage(volName string, volImg []byte, driver []byte) ([]byte, error)
 		if driverPartBlocks < apmMinDriverBlocks {
 			driverPartBlocks = apmMinDriverBlocks
 		}
-		mapEntries = 3 // Apple_partition_map + Apple_Driver + Apple_HFS
+		mapEntries = 3 // Apple_partition_map + Apple_Driver[43] + Apple_HFS
 		hfsStart = 1 + apmMapBlocks + driverPartBlocks
 	}
 	totalBlocks := hfsStart + volBlocks
@@ -115,10 +144,10 @@ func buildAPMImage(volName string, volImg []byte, driver []byte) ([]byte, error)
 	put16(ddm[10:12], 1) // sbDevId
 	put32(ddm[12:16], 0) // sbData
 	if hasDriver {
-		put16(ddm[16:18], 1)                   // sbDrvrCount
-		put32(ddm[18:22], 1+apmMapBlocks)      // ddBlock = 64
+		put16(ddm[16:18], 1)                    // sbDrvrCount
+		put32(ddm[18:22], 1+apmMapBlocks)       // ddBlock = 64
 		put16(ddm[22:24], uint16(driverBlocks)) // ddSize in 512-byte blocks
-		put16(ddm[24:26], ddmDriverTypeMac68k) // ddType = 1 (Mac OS 68k)
+		put16(ddm[24:26], ddmDriverTypeMac68k)  // ddType = 1 (Mac OS 68k / SCSI Manager 4.3)
 	}
 
 	// Entry 0 (Block 1): Apple_partition_map.
@@ -135,7 +164,7 @@ func buildAPMImage(volName string, volImg []byte, driver []byte) ([]byte, error)
 
 	nextEntryBlock := 2
 
-	// Entry 1 (Block 2): Apple_Driver (when driver is provided).
+	// Entry 1 (Block 2): Apple_Driver or Apple_Driver43 (when driver is provided).
 	if hasDriver {
 		pmDrv := out[nextEntryBlock*sectorSize : (nextEntryBlock+1)*sectorSize]
 		put16(pmDrv[0:2], sigPM)
@@ -143,18 +172,18 @@ func buildAPMImage(volName string, volImg []byte, driver []byte) ([]byte, error)
 		put32(pmDrv[8:12], 1+apmMapBlocks)
 		put32(pmDrv[12:16], driverPartBlocks)
 		putAPMString(pmDrv[16:48], "Macintosh")
-		putAPMString(pmDrv[48:80], "Apple_Driver")
+		putAPMString(pmDrv[48:80], driverParType)
 		put32(pmDrv[80:84], 0)
 		put32(pmDrv[84:88], driverBlocks)
 		put32(pmDrv[88:92], apmStatusDriver)
-		put32(pmDrv[92:96], 0)                         // pmLgBootStart
-		put32(pmDrv[96:100], uint32(len(driver)))      // pmBootSize
-		put32(pmDrv[100:104], 0)                       // pmBootAddr
-		put32(pmDrv[104:108], 0)                       // pmBootAddr2
-		put32(pmDrv[108:112], 0)                       // pmBootEntry
-		put32(pmDrv[112:116], 0)                       // pmBootEntry2
+		put32(pmDrv[92:96], 0)                           // pmLgBootStart
+		put32(pmDrv[96:100], uint32(len(driver)))        // pmBootSize
+		put32(pmDrv[100:104], 0)                         // pmBootAddr
+		put32(pmDrv[104:108], 0)                         // pmBootAddr2
+		put32(pmDrv[108:112], 0)                         // pmBootEntry
+		put32(pmDrv[112:116], 0)                         // pmBootEntry2
 		put32(pmDrv[116:120], APMDriverChecksum(driver)) // pmBootCksum
-		putAPMString(pmDrv[120:136], "68000")          // pmProcessor
+		putAPMString(pmDrv[120:136], "68000")            // pmProcessor (68k emulator on PPC)
 
 		copy(out[int64(1+apmMapBlocks)*sectorSize:], driver)
 		nextEntryBlock++
@@ -180,18 +209,41 @@ func buildAPMImage(volName string, volImg []byte, driver []byte) ([]byte, error)
 	return out, nil
 }
 
-// resolveBlessedFolder determines which folder CNID to bless as the System Folder.
-// mode may be "" / "auto" (auto-detect top-level "System Folder" containing "System"),
-// "none" / "off" (no blessing), or a slash-separated relative folder path.
-func resolveBlessedFolder(items []*srcItem, mode string) (cnid uint32, relPath string, err error) {
+// findTBXIInFolder returns the CNID of a New World Open Firmware Toolbox Image
+// / bootinfo file (Finder type 'tbxi', e.g. "Mac OS ROM") inside folderCNID,
+// preferring one named "Mac OS ROM" if multiple exist.
+func findTBXIInFolder(items []*srcItem, folderCNID uint32) uint32 {
+	var first uint32
+	for _, it := range items {
+		if it.isDir || it.parentCNID != folderCNID {
+			continue
+		}
+		if string(it.finderInfo[0:4]) != "tbxi" {
+			continue
+		}
+		if strings.EqualFold(DecodeMacRoman(it.name), "Mac OS ROM") {
+			return it.cnid
+		}
+		if first == 0 {
+			first = it.cnid
+		}
+	}
+	return first
+}
+
+// resolveBlessedFolder determines which folder CNID to bless as the System Folder,
+// along with any 'tbxi' (New World Open Firmware bootinfo / Mac OS ROM) file CNID
+// inside that folder.
+// mode may be "" / "auto" (auto-detect top-level "System Folder" containing a
+// "System" file or a 'tbxi' bootfile), "none" / "off" (no blessing), or a
+// slash-separated relative folder path.
+func resolveBlessedFolder(items []*srcItem, mode string) (cnid uint32, tbxiCNID uint32, relPath string, err error) {
 	m := strings.TrimSpace(mode)
 	lm := strings.ToLower(m)
 	if lm == "none" || lm == "off" {
-		return 0, "", nil
+		return 0, 0, "", nil
 	}
 	if lm == "" || lm == "auto" {
-		// Look for a top-level folder named "System Folder" (case-insensitive)
-		// that contains a file named "System" (case-insensitive).
 		var sysDir *srcItem
 		for _, it := range items {
 			if it.isDir && it.parentCNID == rootCNID && strings.EqualFold(it.relPath, "System Folder") {
@@ -200,21 +252,26 @@ func resolveBlessedFolder(items []*srcItem, mode string) (cnid uint32, relPath s
 			}
 		}
 		if sysDir == nil {
-			return 0, "", nil
+			return 0, 0, "", nil
 		}
+		tbxi := findTBXIInFolder(items, sysDir.cnid)
+		hasSystem := false
 		for _, it := range items {
 			if !it.isDir && it.parentCNID == sysDir.cnid && strings.EqualFold(DecodeMacRoman(it.name), "System") {
-				return sysDir.cnid, sysDir.relPath, nil
+				hasSystem = true
+				break
 			}
 		}
-		return 0, "", nil
+		if hasSystem || tbxi != 0 {
+			return sysDir.cnid, tbxi, sysDir.relPath, nil
+		}
+		return 0, 0, "", nil
 	}
-	// Explicit relative folder path.
 	want := strings.Trim(strings.ReplaceAll(m, "\\", "/"), "/")
 	for _, it := range items {
 		if it.isDir && it.cnid != rootCNID && strings.EqualFold(it.relPath, want) {
-			return it.cnid, it.relPath, nil
+			return it.cnid, findTBXIInFolder(items, it.cnid), it.relPath, nil
 		}
 	}
-	return 0, "", fmt.Errorf("bless folder %q not found in source directory", mode)
+	return 0, 0, "", fmt.Errorf("bless folder %q not found in source directory", mode)
 }

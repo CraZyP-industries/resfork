@@ -54,9 +54,11 @@ type BlueSCSIOptions struct {
 	// experimental built-in clean-room 68k SCSI driver (unless DriverPath is set)
 	// and writes Classic HFS boot blocks.
 	Bootable bool
-	// DriverPath supplies a custom 68k SCSI driver binary for an Apple_Driver
-	// partition (implies APM partitioning).
+	// DriverPath supplies a custom 68k/PowerPC SCSI driver binary for an
+	// Apple_Driver / Apple_Driver43 partition (implies APM partitioning).
 	DriverPath string
+	// DriverType selects the APM driver partition type ("auto", "68k", "ppc").
+	DriverType string
 	// Bless controls System Folder blessing ("auto", "none", or relative path).
 	Bless string
 	// Backend controls how Mac metadata/forks are read when src is a folder
@@ -272,6 +274,7 @@ func PrepareBlueSCSI(src string, opts BlueSCSIOptions) (BlueSCSIResult, error) {
 			Format:         hdFormat,
 			Bootable:       opts.Bootable,
 			DriverPath:     opts.DriverPath,
+			DriverType:     opts.DriverType,
 			Bless:          opts.Bless,
 			Backend:        opts.Backend,
 			ExcludeDesktop: opts.StripDesktop,

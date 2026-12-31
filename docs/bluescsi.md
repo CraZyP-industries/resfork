@@ -11,7 +11,7 @@
 # From a folder
 resfork hfs bluescsi --id 2 --label Games --size 40M /srv/mac/games
 
-# Bootable Classic HFS hard disk (experimental clean-room 68k SCSI driver)
+# Bootable Classic HFS or HFS+ hard disk (clean-room 68k/PowerPC SCSI Manager 4.3 driver)
 resfork hfs bluescsi --id 0 --bootable --label MacOS7 /srv/mac/sys7
 
 # HFS+ hard disk
@@ -28,7 +28,7 @@ resfork hfs bluescsi --kind cd --id 3 disc.toast
 
 - SCSI IDs run from 0 to 6. ID 7 belongs to the Mac itself. Give each device on the card a different ID.
 - Hard disk mode turns a folder, or any readable disk image, into a new Classic HFS (`--fs hfs`, default) or HFS+ (`--fs hfs+`) image.
-- Pass `--bootable` (experimental clean-room 68k SCSI driver) or `--driver <file>` to wrap the `.hda` in an Apple Partition Map with an `Apple_Driver` partition and automatic System Folder blessing (`--bless auto|none|<folder>`).
+- Pass `--bootable` (clean-room 68k/PowerPC `Apple_Driver43` SCSI driver, or `--driver-type 68k` for `Apple_Driver`) or `--driver <file>` to wrap the `.hda` in an Apple Partition Map with automatic System Folder and New World `tbxi` blessing (`--bless auto|none|<folder>`).
 - CD mode needs an existing disc image and won't accept a folder. It removes UDIF, NDIF, or Disk Copy 4.2 wrappers; other files are copied as raw data.
 - The label comes from `--label`, or else from the volume or source name. ResFork keeps ASCII letters and digits (including lowercase), `-`, and `_`. Other characters become `_`. Labels are limited to 32 characters.
 - `--strip-desktop` leaves out `Desktop DB`, `Desktop DF`, and `Desktop` files at the root of a hard disk image.

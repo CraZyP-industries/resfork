@@ -637,7 +637,7 @@ func editVolume(imgPath string, nowMac uint32, mutate func(*editableVolume) erro
 	rebuiltVol, cres, err := buildClassicHFS(
 		ev.items, volNameMac, ev.nextCNID,
 		rootFiles, rootDirs, totalFiles, totalDirs,
-		v.partSize, nowMac, blessedCNID, false,
+		v.partSize, nowMac, blessedCNID, findTBXIInFolder(ev.items, blessedCNID), false,
 	)
 	if err != nil {
 		return err

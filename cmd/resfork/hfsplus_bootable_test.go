@@ -66,7 +66,7 @@ func TestCLIHFSCreateHFSPlusAndBootable(t *testing.T) {
 	if err := json.Unmarshal(out.Bytes(), &bootRes); err != nil {
 		t.Fatalf("unmarshal bootable json: %v", err)
 	}
-	if !bootRes.Partitioned || !bootRes.Bootable || bootRes.Driver != "builtin-scsi68k" {
+	if !bootRes.Partitioned || !bootRes.Bootable || bootRes.Driver != "builtin-scsi43" {
 		t.Fatalf("unexpected bootable result: %+v", bootRes)
 	}
 }
@@ -95,7 +95,7 @@ func TestAPIHFSCreateHFSPlusAndBootable(t *testing.T) {
 	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
 		t.Fatal(err)
 	}
-	if resp["bootable"] != true || resp["driver"] != "builtin-scsi68k" || resp["blessed_folder"] != "System Folder" {
+	if resp["bootable"] != true || resp["driver"] != "builtin-scsi43" || resp["blessed_folder"] != "System Folder" {
 		t.Fatalf("unexpected API response: %+v", resp)
 	}
 

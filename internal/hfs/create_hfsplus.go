@@ -476,6 +476,7 @@ func buildHFSPlus(
 	reqSize int64,
 	nowMac uint32,
 	blessedCNID uint32,
+	blessedTBXI uint32,
 ) ([]byte, CreateResult, error) {
 	// Choose allocation block size: 4096 bytes standard, or 512 bytes if explicit size
 	// is not a multiple of 4096.
@@ -643,10 +644,13 @@ func buildHFSPlus(
 	put32(hdr[68:72], 1)             // writeCount
 	binary.BigEndian.PutUint64(hdr[72:80], 1) // encodingsBitmap: MacRoman
 
-	// finderInfo[0..7] at bytes 80..112
+	// finderInfo[0..7] at bytes 80..112 (Apple TN1150)
 	if blessedCNID != 0 {
-		put32(hdr[80:84], blessedCNID) // System Folder CNID
-		put32(hdr[92:96], blessedCNID) // Mac OS 8/9 System Folder CNID
+		put32(hdr[80:84], blessedCNID) // finderInfo[0]: blessed System Folder CNID (Open Firmware / Classic)
+		if blessedTBXI != 0 {
+			put32(hdr[84:88], blessedTBXI) // finderInfo[1]: 'tbxi' bootfile (Mac OS ROM) CNID
+		}
+		put32(hdr[92:96], blessedCNID) // finderInfo[3]: Mac OS 8/9 System Folder CNID
 	}
 	put32(hdr[104:108], nowMac)     // unique volume ID high
 	put32(hdr[108:112], 0x52464850) // unique volume ID low ("RFHP")

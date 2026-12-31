@@ -14,8 +14,8 @@ import (
 const hfsUsage = `Usage:
   resfork hfs ls [--json] <image>
   resfork hfs extract [--out <dir>] [--backend xattr|appledouble|dotunderscore] [--dry-run] [--overwrite] [--json] <image> [path...]
-  resfork hfs create [--name <volname>] [--fs hfs|hfs+] [--size auto|400K|800K|1440K|20M|...] [--format raw|dc42|apm] [--bootable] [--driver <file>] [--bless auto|none|<folder>] [--backend auto|xattr|appledouble|dotunderscore|plain] [--json] <src-dir> <out-image>
-  resfork hfs bluescsi [--out-dir <dir>] [--id 0..6] [--kind hd|cd] [--label <name>] [--name <volname>] [--fs hfs|hfs+] [--size auto|20M|40M|100M|250M|...] [--bootable] [--driver <file>] [--bless auto|none|<folder>] [--strip-desktop] [--backend auto|xattr|appledouble|dotunderscore|plain] [--json] <src>
+  resfork hfs create [--name <volname>] [--fs hfs|hfs+] [--size auto|400K|800K|1440K|20M|...] [--format raw|dc42|apm] [--bootable] [--driver <file>] [--driver-type auto|68k|ppc] [--bless auto|none|<folder>] [--backend auto|xattr|appledouble|dotunderscore|plain] [--json] <src-dir> <out-image>
+  resfork hfs bluescsi [--out-dir <dir>] [--id 0..6] [--kind hd|cd] [--label <name>] [--name <volname>] [--fs hfs|hfs+] [--size auto|20M|40M|100M|250M|...] [--bootable] [--driver <file>] [--driver-type auto|68k|ppc] [--bless auto|none|<folder>] [--strip-desktop] [--backend auto|xattr|appledouble|dotunderscore|plain] [--json] <src>
   resfork hfs fix-icons [--fs auto|hfs|hfs+] [--size auto|400K|800K|1440K|20M|...] [--format raw|dc42|apm] [--json] <in-image> <out-image>
   resfork hfs add [--backend auto|xattr|appledouble|dotunderscore|plain] [--overwrite] [-p] [--json] <image> <src-file> [dst-path]
   resfork hfs replace [--backend auto|xattr|appledouble|dotunderscore|plain] [--json] <image> <src-file> <dst-path>
@@ -227,8 +227,9 @@ func cmdHFSCreate(args []string, stdout, stderr io.Writer) error {
 	fsKind := fs.String("fs", "hfs", "filesystem: hfs (Classic HFS) or hfs+ (Mac OS Extended)")
 	size := fs.String("size", "auto", "image size: auto, 400K, 800K, 1440K, 20M, etc.")
 	format := fs.String("format", "", "image format: raw (.dsk/.img), dc42 (Disk Copy 4.2), or apm (Apple Partition Map)")
-	bootable := fs.Bool("bootable", false, "create bootable APM image with experimental clean-room 68k SCSI driver")
-	driver := fs.String("driver", "", "path to custom 68k SCSI driver binary (implies --format apm)")
+	bootable := fs.Bool("bootable", false, "create bootable APM image with clean-room 68k/PowerPC SCSI Manager 4.3 driver (Apple_Driver43)")
+	driver := fs.String("driver", "", "path to custom 68k/PowerPC SCSI driver binary (implies --format apm)")
+	driverType := fs.String("driver-type", "auto", "APM driver partition type: auto (Apple_Driver43 for built-in, Apple_Driver for custom), 68k, or ppc")
 	bless := fs.String("bless", "auto", "System Folder blessing: auto, none, or relative folder path")
 	backend := fs.String("backend", "auto", "metadata source: auto, xattr, appledouble, dotunderscore, plain")
 	overwrite := fs.Bool("overwrite", false, "replace the output image if it already exists")
@@ -247,6 +248,7 @@ func cmdHFSCreate(args []string, stdout, stderr io.Writer) error {
 		Format:     *format,
 		Bootable:   *bootable,
 		DriverPath: *driver,
+		DriverType: *driverType,
 		Bless:      *bless,
 		Backend:    *backend,
 		Overwrite:  *overwrite,
@@ -260,7 +262,7 @@ func cmdHFSCreate(args []string, stdout, stderr io.Writer) error {
 	fmt.Fprintf(stdout, "created:     %s (%d bytes, %s, %s)\n", res.Output, res.ImageSize, res.Filesystem, res.Format)
 	fmt.Fprintf(stdout, "volume:      %s\n", res.VolumeName)
 	if res.Driver != "" {
-		fmt.Fprintf(stdout, "driver:      %s (%d bytes)\n", res.Driver, res.DriverBytes)
+		fmt.Fprintf(stdout, "driver:      %s (%s, %d bytes)\n", res.Driver, res.DriverPartitionType, res.DriverBytes)
 	}
 	if res.BlessedFolder != "" {
 		fmt.Fprintf(stdout, "blessed:     %s (CNID %d)\n", res.BlessedFolder, res.BlessedCNID)
@@ -281,8 +283,9 @@ func cmdHFSBlueSCSI(args []string, stdout, stderr io.Writer) error {
 	name := fs.String("name", "", "volume name for hd mode")
 	fsKind := fs.String("fs", "hfs", "filesystem for hd mode: hfs (Classic HFS) or hfs+ (Mac OS Extended)")
 	size := fs.String("size", "auto", "image size for hd mode: auto, 20M, 40M, 100M, 250M, etc.")
-	bootable := fs.Bool("bootable", false, "create bootable APM .hda with experimental clean-room 68k SCSI driver (hd mode)")
-	driver := fs.String("driver", "", "path to custom 68k SCSI driver binary for hd mode (implies APM)")
+	bootable := fs.Bool("bootable", false, "create bootable APM .hda with clean-room 68k/PowerPC SCSI Manager 4.3 driver (hd mode)")
+	driver := fs.String("driver", "", "path to custom 68k/PowerPC SCSI driver binary for hd mode (implies APM)")
+	driverType := fs.String("driver-type", "auto", "APM driver partition type for hd mode: auto, 68k, or ppc")
 	bless := fs.String("bless", "auto", "System Folder blessing for hd mode: auto, none, or relative folder path")
 	stripDesktop := fs.Bool("strip-desktop", false, "omit stale Desktop DB/DF files at volume root (hd mode)")
 	backend := fs.String("backend", "auto", "metadata source for folder input: auto, xattr, appledouble, dotunderscore, plain")
@@ -312,6 +315,7 @@ func cmdHFSBlueSCSI(args []string, stdout, stderr io.Writer) error {
 		Size:         *size,
 		Bootable:     *bootable,
 		DriverPath:   *driver,
+		DriverType:   *driverType,
 		Bless:        *bless,
 		StripDesktop: *stripDesktop,
 		Backend:      *backend,

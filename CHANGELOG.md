@@ -8,6 +8,11 @@ The RetroNAS installer module lives in Paul Doyle's own RetroNAS fork. It is sti
 
 ## [Unreleased]
 
+### Added
+
+- PowerPC boot support for the clean-room SCSI disk driver (`drivers/scsi68k/`) and APM image builder: added a SCSI Manager 4.3 (`_SCSIAtomic`, offset 8) entry point alongside the classic 68k (`_SCSIDispatch`, offset 0) entry point, emitted in an `Apple_Driver43` partition by default for `--bootable` (with `--driver-type auto|68k|ppc` to override).
+- New World PowerPC Open Firmware `tbxi` (`Mac OS ROM`) discovery during HFS+ and HFS blessing: auto-blesses `System Folder` containing `System` or a `'tbxi'` bootfile and writes `finderInfo[0]`, `finderInfo[1]` (`tbxi` CNID), and `finderInfo[3]`.
+
 ## [0.8.0] - 2026-12-31
 
 ### Added
