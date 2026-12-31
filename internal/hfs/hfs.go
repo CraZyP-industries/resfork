@@ -68,6 +68,9 @@ const (
 // HFS+ and HFSX volumes are now supported directly.
 var ErrHFSPlus = errors.New("HFS+ volume")
 
+// errMFSVolume signals an MFS volume, which openVolumeReader then reads.
+var errMFSVolume = errors.New("MFS volume")
+
 // ErrNotHFS is returned when no HFS or HFS+ volume can be found in the image.
 var ErrNotHFS = errors.New("not an HFS disk image")
 
@@ -131,6 +134,9 @@ type Volume struct {
 
 	entries []Entry
 	byCNID  map[uint32]int
+
+	// alt is set for read-only MFS and ISO 9660 volumes.
+	alt *altVolume
 }
 
 // Info describes the volume.
@@ -316,10 +322,33 @@ func openVolumeReader(r io.ReaderAt, size int64, outerContainer string) (*Volume
 	}
 	start, length, container, err := v.locate()
 	if err != nil {
+		// An Apple Partition Map without an HFS partition may still be a
+		// Mac-style ISO 9660 CD.
+		if ir, ok := detectISO(r, size); ok {
+			return v.openISOVolume(ir, outerContainer)
+		}
 		return nil, err
 	}
 	v.partStart, v.partSize, v.container = start, length, container
 	if err := v.readHeader(); err != nil {
+		if errors.Is(err, errMFSVolume) {
+			mdb, merr := v.readAt(v.partStart+mdbOffset, sectorSize)
+			if merr != nil {
+				return nil, merr
+			}
+			if merr := v.openMFS(mdb); merr != nil {
+				return nil, merr
+			}
+			if outerContainer != "" {
+				v.container = outerContainer
+			}
+			return v, nil
+		}
+		if !errors.Is(err, ErrCompressedImage) {
+			if ir, ok := detectISO(r, size); ok {
+				return v.openISOVolume(ir, outerContainer)
+			}
+		}
 		return nil, err
 	}
 	if outerContainer != "" {
@@ -511,7 +540,7 @@ func (v *Volume) readHeader() error {
 		}
 		return v.parseClassicMDB(hdr)
 	case sigMFS:
-		return fmt.Errorf("%w: MFS volume detected; only Classic HFS and HFS+ are supported", ErrNotHFS)
+		return errMFSVolume
 	default:
 		return fmt.Errorf("%w: no HFS/HFS+ signature at offset %d (found 0x%04x)", ErrNotHFS, v.partStart+mdbOffset, sig)
 	}
@@ -1189,6 +1218,9 @@ func (v *Volume) List() []Entry {
 
 // ReadFork returns the data fork, or the resource fork when resource is true.
 func (v *Volume) ReadFork(e Entry, resource bool) ([]byte, error) {
+	if v.alt != nil {
+		return v.readAltFork(e, resource)
+	}
 	if e.IsDir {
 		return nil, fmt.Errorf("%s is a folder", e.Path)
 	}
