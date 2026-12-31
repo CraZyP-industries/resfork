@@ -254,3 +254,83 @@ func looksLikeBareNDIF(path, finderType, finderCreator string) bool {
 	}
 	return false
 }
+
+// extractAllRsrcByType returns all resource payloads matching wantType in the
+// given raw Macintosh resource fork, ordered by resource ID ascending.
+func extractAllRsrcByType(b []byte, wantType string) ([][]byte, error) {
+	if len(b) < 16 {
+		return nil, errors.New("resource fork too short")
+	}
+	dataOff := uint64(be32(b[0:4]))
+	mapOff := uint64(be32(b[4:8]))
+	dataLen := uint64(be32(b[8:12]))
+	mapLen := uint64(be32(b[12:16]))
+
+	total := uint64(len(b))
+	if dataOff > total || dataLen > total-dataOff {
+		return nil, errors.New("resource fork data section out of bounds")
+	}
+	if mapOff > total || mapLen > total-mapOff || mapLen < 30 {
+		return nil, errors.New("resource fork map section out of bounds")
+	}
+
+	rmap := b[mapOff : mapOff+mapLen]
+	rdata := b[dataOff : dataOff+dataLen]
+	typeListOff := uint64(be16(rmap[24:26]))
+	if typeListOff+2 > mapLen {
+		return nil, errors.New("resource fork type list out of bounds")
+	}
+
+	numTypesRaw := be16(rmap[typeListOff : typeListOff+2])
+	if numTypesRaw == 0xFFFF {
+		return nil, nil
+	}
+	numTypes := int(numTypesRaw) + 1
+	if typeListOff+2+uint64(numTypes)*8 > mapLen {
+		return nil, errors.New("resource fork type list truncated")
+	}
+
+	type item struct {
+		id   int16
+		data []byte
+	}
+	var items []item
+	for i := 0; i < numTypes; i++ {
+		teOff := typeListOff + 2 + uint64(i)*8
+		typ := string(rmap[teOff : teOff+4])
+		if typ != wantType {
+			continue
+		}
+		count := int(be16(rmap[teOff+4:teOff+6])) + 1
+		refOff := typeListOff + uint64(be16(rmap[teOff+6:teOff+8]))
+		if refOff+uint64(count)*12 > mapLen {
+			return nil, errors.New("resource fork reference list truncated")
+		}
+		for j := 0; j < count; j++ {
+			re := rmap[refOff+uint64(j)*12 : refOff+uint64(j+1)*12]
+			id := int16(be16(re[0:2]))
+			dOff := uint64(re[5])<<16 | uint64(re[6])<<8 | uint64(re[7])
+			if dOff+4 > dataLen {
+				return nil, errors.New("resource data entry out of bounds")
+			}
+			rLen := uint64(be32(rdata[dOff : dOff+4]))
+			if dOff+4+rLen > dataLen {
+				return nil, errors.New("resource data payload out of bounds")
+			}
+			payload := make([]byte, rLen)
+			copy(payload, rdata[dOff+4:dOff+4+rLen])
+			items = append(items, item{id: id, data: payload})
+		}
+	}
+	// Stable sort by resource ID ascending.
+	for i := 1; i < len(items); i++ {
+		for j := i; j > 0 && items[j].id < items[j-1].id; j-- {
+			items[j], items[j-1] = items[j-1], items[j]
+		}
+	}
+	out := make([][]byte, len(items))
+	for i, it := range items {
+		out[i] = it.data
+	}
+	return out, nil
+}

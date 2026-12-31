@@ -420,9 +420,16 @@ func isUDIF(r io.ReaderAt, size int64) bool {
 	return string(hdr[0:4]) == udifMagic && be32(hdr[4:8]) == udifVersion
 }
 
-// openUDIF parses a UDIF (.dmg) koly trailer, XML plist blkx table, and mish
-// chunk descriptors into a random-access blockMapReader.
+// openUDIF parses a UDIF (.dmg) koly trailer, XML plist or binary resource-fork
+// blkx table, and mish chunk descriptors into a random-access blockMapReader.
 func openUDIF(r io.ReaderAt, size int64) (*blockMapReader, error) {
+	return openUDIFWithRsrc(r, size, nil)
+}
+
+// openUDIFWithRsrc is like openUDIF, also accepting an external Macintosh
+// resource fork (e.g. from a companion AppleDouble sidecar or MacBinary wrapper)
+// for binary-resource UDIF images whose koly trailer has xmlLength == 0.
+func openUDIFWithRsrc(r io.ReaderAt, size int64, extRsrc []byte) (*blockMapReader, error) {
 	if size < udifTrailerSize {
 		return nil, fmt.Errorf("%w: UDIF image too small (%d bytes)", ErrCompressedImage, size)
 	}
@@ -440,32 +447,65 @@ func openUDIF(r io.ReaderAt, size int64) (*blockMapReader, error) {
 	}
 
 	dataForkOff := be64(tail[24:32])
+	rsrcForkOff := be64(tail[40:48])
+	rsrcForkLen := be64(tail[48:56])
 	xmlOff := be64(tail[216:224])
 	xmlLen := be64(tail[224:232])
 	sectorCount := be64(tail[492:500])
 
-	if xmlLen == 0 {
-		return nil, fmt.Errorf("%w: UDIF image has no XML blkx table", ErrCompressedImage)
-	}
-	if xmlLen > maxUDIFXMLSize {
-		return nil, fmt.Errorf("udif: XML plist length %d exceeds limit %d", xmlLen, maxUDIFXMLSize)
-	}
-	if xmlOff > uint64(size-udifTrailerSize) || xmlLen > uint64(size-udifTrailerSize)-xmlOff {
-		return nil, fmt.Errorf("udif: XML plist [%d:+%d] is outside image (%d bytes)", xmlOff, xmlLen, size)
-	}
+	var mishBlocks [][]byte
+	switch {
+	case xmlLen > 0:
+		if xmlLen > maxUDIFXMLSize {
+			return nil, fmt.Errorf("udif: XML plist length %d exceeds limit %d", xmlLen, maxUDIFXMLSize)
+		}
+		if xmlOff > uint64(size-udifTrailerSize) || xmlLen > uint64(size-udifTrailerSize)-xmlOff {
+			return nil, fmt.Errorf("udif: XML plist [%d:+%d] is outside image (%d bytes)", xmlOff, xmlLen, size)
+		}
+		xmlBuf := make([]byte, xmlLen)
+		m, err = r.ReadAt(xmlBuf, int64(xmlOff))
+		if (err != nil && !(err == io.EOF && m == len(xmlBuf))) || m != len(xmlBuf) {
+			return nil, fmt.Errorf("udif: failed to read XML plist: %w", err)
+		}
+		mishBlocks, err = parseUDIFBlkx(xmlBuf)
+		if err != nil {
+			return nil, err
+		}
+		if len(mishBlocks) == 0 {
+			return nil, fmt.Errorf("%w: UDIF XML plist contains no blkx mish tables", ErrCompressedImage)
+		}
 
-	xmlBuf := make([]byte, xmlLen)
-	m, err = r.ReadAt(xmlBuf, int64(xmlOff))
-	if (err != nil && !(err == io.EOF && m == len(xmlBuf))) || m != len(xmlBuf) {
-		return nil, fmt.Errorf("udif: failed to read XML plist: %w", err)
-	}
+	case rsrcForkLen > 0:
+		if rsrcForkLen > maxUDIFXMLSize {
+			return nil, fmt.Errorf("udif: resource fork length %d exceeds limit %d", rsrcForkLen, maxUDIFXMLSize)
+		}
+		if rsrcForkOff > uint64(size-udifTrailerSize) || rsrcForkLen > uint64(size-udifTrailerSize)-rsrcForkOff {
+			return nil, fmt.Errorf("udif: resource fork [%d:+%d] is outside image (%d bytes)", rsrcForkOff, rsrcForkLen, size)
+		}
+		rsrcBuf := make([]byte, rsrcForkLen)
+		m, err = r.ReadAt(rsrcBuf, int64(rsrcForkOff))
+		if (err != nil && !(err == io.EOF && m == len(rsrcBuf))) || m != len(rsrcBuf) {
+			return nil, fmt.Errorf("udif: failed to read embedded resource fork: %w", err)
+		}
+		mishBlocks, err = extractAllRsrcByType(rsrcBuf, "blkx")
+		if err != nil {
+			return nil, fmt.Errorf("udif: parse embedded resource fork: %w", err)
+		}
+		if len(mishBlocks) == 0 {
+			return nil, fmt.Errorf("%w: UDIF embedded resource fork contains no blkx mish tables", ErrCompressedImage)
+		}
 
-	mishBlocks, err := parseUDIFBlkx(xmlBuf)
-	if err != nil {
-		return nil, err
-	}
-	if len(mishBlocks) == 0 {
-		return nil, fmt.Errorf("%w: UDIF XML plist contains no blkx mish tables", ErrCompressedImage)
+	case len(extRsrc) > 0:
+		mishBlocks, err = extractAllRsrcByType(extRsrc, "blkx")
+		if err != nil {
+			return nil, fmt.Errorf("udif: parse resource fork: %w", err)
+		}
+		if len(mishBlocks) == 0 {
+			return nil, fmt.Errorf("%w: UDIF resource fork contains no blkx mish tables", ErrCompressedImage)
+		}
+
+	default:
+		return nil, fmt.Errorf("%w: UDIF image has no XML or resource-fork blkx table", ErrCompressedImage)
 	}
 
 	var chunks []blockChunk

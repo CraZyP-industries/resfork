@@ -105,7 +105,19 @@ func (w *wrappedImage) open(path string) (*Volume, error) {
 		}
 		return v, nil
 	}
-	v, err := OpenReader(bytes.NewReader(w.data), int64(len(w.data)))
+	var (
+		v   *Volume
+		err error
+	)
+	if len(w.rsrc) > 0 && isUDIF(bytes.NewReader(w.data), int64(len(w.data))) {
+		var bmr *blockMapReader
+		bmr, err = openUDIFWithRsrc(bytes.NewReader(w.data), int64(len(w.data)), w.rsrc)
+		if err == nil {
+			v, err = openVolumeReader(bmr, bmr.size, ContainerUDIF)
+		}
+	} else {
+		v, err = OpenReader(bytes.NewReader(w.data), int64(len(w.data)))
+	}
 	if err != nil {
 		if !errors.Is(err, ErrCompressedImage) && looksLikeBareNDIF(w.name, w.typ, w.creat) {
 			return nil, fmt.Errorf("%s (%s): %w (Disk Copy 6 NDIF image is missing its resource fork 'bcem' block map)", path, w.format, ErrCompressedImage)
