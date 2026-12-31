@@ -318,3 +318,6 @@ footer.foot { text-align:center; color:var(--muted); font-size:12px; padding:8px
 }
 .pill { overflow-wrap:normal; white-space:nowrap; }
 table.stack .pill { white-space:normal; }
+
+.replace-box { border:1px solid var(--warn); background:var(--warn-soft); border-radius:10px; padding:8px 10px; margin-top:8px; }
+.replace-box p { margin:0 0 6px; }

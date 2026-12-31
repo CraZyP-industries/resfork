@@ -10,7 +10,7 @@ The RetroNAS installer module lives in Paul Doyle's own RetroNAS fork. It is sti
 
 ### Changed
 
-- The web UI is reorganised into four places named for jobs: **Files** (the first screen), **Fix problems**, **Add files**, and **More**. Files shows a plain list with each item's kind and size, and a file's most likely actions come first, with technical details and the other actions under **Advanced details**. The former Dashboard, Lookup, HFS Images, Rules, and Migrate pages are under **More**, Audit is under **Fix problems**, and uploads, URL downloads, and archive.org search are under **Add files**. A server that needs a token shows a sign-in screen, and a read-only server shows a **View only** banner. The HTTP API is unchanged.
+- The web UI is reorganized into four places named for jobs: **Files** (the first screen), **Fix problems**, **Add files**, and **More**. Files shows a plain list with each item's kind and size, and a file's most likely actions come first, with technical details and the other actions under **Advanced details**. The former Dashboard, Lookup, HFS Images, Rules, and Migrate pages are under **More**, Audit is under **Fix problems**, and uploads, URL downloads, and archive.org search are under **Add files**. A server that needs a token shows a sign-in screen, and a read-only server shows a **View only** banner. The HTTP API is unchanged.
 
 ### Added
 

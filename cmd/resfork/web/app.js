@@ -139,16 +139,48 @@ $("#authForm").onsubmit = async (ev) => {
   } finally { signingIn = false; }
 };
 
+
+// ---------- Existing files (HTTP 409) ----------
+// Upload, HFS extract, HFS create, HFS fix-icons, and BlueSCSI prep refuse to
+// replace an existing file and answer 409. Show that plainly and offer an
+// explicit "Replace existing file" button that asks again, then resends with
+// overwrite=true. Upload never sends force, because force also replaces
+// unpacked output.
+function isExistsConflict(e) { return !!e && e.status === 409; }
+function existsText(e, what) {
+  const detail = e && e.message ? " (" + e.message + ")" : "";
+  return (what || "A file with that name") + " already exists, so nothing was written and the existing file was kept." + detail;
+}
+function offerReplace(box, text, retry) {
+  const el = typeof box === "string" ? $(box) : box;
+  if (!el) return;
+  el.innerHTML = '<div class="replace-box" role="alert"><p>' + esc(text) + '</p>' +
+    (isReadOnly ? '' : '<div class="row"><button type="button" class="sec replace-btn">Replace existing file</button><span class="muted small">You will be asked to confirm. The existing file is then replaced.</span></div>') +
+    '</div>';
+  const b = el.querySelector(".replace-btn");
+  if (b) b.onclick = async () => {
+    if (isReadOnly) return;
+    if (!confirm("Replace the existing file? The file that is there now will be overwritten and can't be recovered.")) return;
+    b.disabled = true;
+    await retry();
+  };
+  el.scrollIntoView({ block: "nearest" });
+}
+
 // ---------- File Upload ----------
-async function uploadFile(file) {
+async function uploadFile(file, opts) {
   if (!file || isReadOnly) return;
+  const o = opts || {};
+  const dir = o.dir !== undefined ? o.dir : curDir;
+  const unpack = o.unpack !== undefined ? o.unpack : $("#uploadUnpack").checked;
   const btn = $("#btnUpload");
   btn.disabled = true;
   btn.textContent = "Uploading…";
   try {
     const fd = new FormData();
-    fd.append("dir", curDir);
-    fd.append("unpack", $("#uploadUnpack").checked ? "true" : "false");
+    fd.append("dir", dir);
+    fd.append("unpack", unpack ? "true" : "false");
+    if (o.overwrite) fd.append("overwrite", "true");
     fd.append("file", file, file.name);
     const x = await api("/api/upload", { method: "POST", body: fd });
     const msg = x.unpack ? ("Uploaded " + x.uploaded + " & unpacked -> " + x.unpack.output) : ("Uploaded " + x.uploaded + " (" + fmtSize(x.size) + ")");
@@ -157,8 +189,14 @@ async function uploadFile(file) {
     browse(curDir);
     loadActivity();
   } catch (e) {
-    showMsg("Upload failed: " + e.message);
-    inlineResult("#uploadOut", "Upload failed: " + e.message, false);
+    if (isExistsConflict(e)) {
+      const t = existsText(e, '"' + file.name + '" in ' + (dir || "the top folder"));
+      showMsg("Upload not saved: a file with that name already exists.");
+      offerReplace("#uploadOut", t, () => uploadFile(file, { dir, unpack, overwrite: true }));
+    } else {
+      showMsg("Upload failed: " + e.message);
+      inlineResult("#uploadOut", "Upload failed: " + e.message, false);
+    }
   } finally {
     btn.textContent = "Upload File";
     btn.disabled = isReadOnly;
@@ -719,14 +757,14 @@ async function inspect(path, opts) {
     const acts = [];
     if (archive && !sidecar) acts.push({ id: "btnUnpackPrev", cls: "act", t: "Unpack", d: "Take out the Mac files inside. You'll see what will be created before anything changes.", primary: true });
     if (image) acts.push({ id: "btnHFS", cls: archive ? "sec" : "act", t: "Open disk image", d: "See the files inside this disk image and copy them out.", primary: !archive });
-    if (missing && !sidecar && !image) acts.push({ id: "btnFixPrev", cls: acts.length ? "sec" : "act", t: "Fix so a Mac recognises it", d: sug ? "Preview filling in Type " + sug.type + " and Creator " + sug.creator + "." : "Preview filling in its missing Type and Creator codes.", primary: !acts.length });
+    if (missing && !sidecar && !image) acts.push({ id: "btnFixPrev", cls: acts.length ? "sec" : "act", t: "Fix so a Mac recognizes it", d: sug ? "Preview filling in Type " + sug.type + " and Creator " + sug.creator + "." : "Preview filling in its missing Type and Creator codes.", primary: !acts.length });
     acts.push({ id: "btnDownload", cls: "sec", t: "Download a copy", d: "Save a MacBinary (.bin) copy to this device, keeping its Mac information.", link: true });
 
     let h = '<button type="button" class="sec back-btn" id="detailBack"' + (isPhoneLayout() ? '' : ' hidden') + '>&#8592; Back to ' + esc(folderLabel(parentOf(path))) + '</button>';
     h += '<div class="detail-head">' + iconFor(view) + '<div class="fmain"><h2>' + esc(name) + '</h2><span class="fmeta">' + esc(kindOf(view)) + (parentOf(path) ? ' · in ' + esc(parentOf(path)) : '') + '</span></div></div>';
     h += '<div class="summary"><p>' + esc(summarySentence(f, view)) + '</p></div>';
     if (entry.error) h += '<div class="attention bad"><p><b>This file can\'t be read properly.</b> ' + esc(String(entry.error).replace(/^.*?:\s*/, "")) + '</p></div>';
-    else if (missing && !sidecar && !image && !archive) h += '<div class="attention"><p><b>A Mac may not recognise this file.</b> Its Type and Creator codes are missing. These tell a Classic Mac what the file is and which app opens it.' + (sug ? ' ResFork suggests ' + esc(sug.type) + ' / ' + esc(sug.creator) + ' (' + esc(sug.rule) + ').' : '') + '</p></div>';
+    else if (missing && !sidecar && !image && !archive) h += '<div class="attention"><p><b>A Mac may not recognize this file.</b> Its Type and Creator codes are missing. These tell a Classic Mac what the file is and which app opens it.' + (sug ? ' ResFork suggests ' + esc(sug.type) + ' / ' + esc(sug.creator) + ' (' + esc(sug.rule) + ').' : '') + '</p></div>';
     if (archive && !sidecar) h += '<p class="muted small">This is a packed file. Unpack it to get the Mac files inside, with their icons and codes.</p>';
     if (ro) h += '<p class="note ro small">This server is view only. You can preview changes and download copies, but nothing on the server will change.</p>';
 
@@ -758,9 +796,9 @@ async function inspect(path, opts) {
       '<label>Flags <input type="text" id="tcFlags" value="' + esc(f.finder_flags) + '"></label><button class="act" id="btnSet">Set Type/Creator</button></div>' +
       '<div class="row">' + (has("btnFixPrev") ? '' : '<button class="sec" id="btnFixPrev">Preview fix-tc</button>') + '<button class="act" id="btnFix" disabled>Apply fix-tc</button>' +
       '<label><input type="checkbox" id="fixForce"> force</label></div>' +
-      (has("btnFixPrev") ? '<p class="muted small">Use <b>Fix so a Mac recognises it</b> above to preview. Apply fix-tc saves the previewed change.</p>' : '') + '</div>';
+      (has("btnFixPrev") ? '<p class="muted small">Use <b>Fix so a Mac recognizes it</b> above to preview. Apply fix-tc saves the previewed change.</p>' : '') + '</div>';
 
-    h += '<div class="tool-group"><h3>Finder label and flags</h3><p class="muted">The colour label and options the Finder stores for this file.</p>' +
+    h += '<div class="tool-group"><h3>Finder label and flags</h3><p class="muted">The color label and options the Finder stores for this file.</p>' +
       '<div class="row"><label>Label <select id="flgLabel">' +
       '<option value="0"' + ((f.label||0)===0?' selected':'') + '>0 - None</option>' +
       '<option value="1"' + (f.label===1?' selected':'') + '>1 - Gray (Project 2)</option>' +
@@ -1008,15 +1046,22 @@ function hfsExtractBody(dry) {
   if (be) body.backend = be;
   return body;
 }
-async function runHFSExtract(dry) {
+async function runHFSExtract(dry, overwrite) {
   if (!hfsCurrent) { hfsMsg("Inspect an HFS image first."); return; }
   try {
-    const x = await post("/api/hfs/extract", hfsExtractBody(dry));
+    const body = hfsExtractBody(dry);
+    if (overwrite) body.overwrite = true;
+    const x = await post("/api/hfs/extract", body);
     $("#hfsExtractOut").innerHTML = hfsExtractHTML(x);
     if (dry) { $("#hfsExtract").disabled = isReadOnly; hfsMsg("Dry run finished. Nothing was written.", true); }
     else { $("#hfsExtract").disabled = true; hfsMsg("Extracted " + x.files + " file(s) to " + (x.out || x.output), true); }
   } catch (e) {
     $("#hfsExtractOut").innerHTML = "";
+    if (!dry && isExistsConflict(e)) {
+      hfsMsg("Nothing was extracted: a file in the output folder already exists.");
+      offerReplace("#hfsExtractOut", existsText(e, "A file in the output folder"), () => runHFSExtract(false, true));
+      return;
+    }
     hfsMsg((dry ? "Preview" : "Extract") + " failed: " + e.message);
   }
 }
@@ -1045,12 +1090,12 @@ $("#hfsForm").onsubmit = (ev) => { ev.preventDefault(); inspectHFS(); };
 $("#hfsFind").onclick = findHFSImages;
 $("#hfsPreview").onclick = () => runHFSExtract(true);
 $("#hfsExtract").onclick = () => { if (confirm("Extract " + hfsCurrent + " now?")) runHFSExtract(false); };
-async function runHFSFixIcons() {
+async function runHFSFixIcons(overwrite) {
   if (!hfsCurrent) { hfsMsg("Inspect an HFS image first."); return; }
   if (!confirm("Create a repaired copy of " + hfsCurrent + " with fixed icon flags and stripped Desktop DB?")) return;
   $("#hfsFixIconsBtn").disabled = true;
   try {
-    const x = await post("/api/hfs/fix-icons", { path: hfsCurrent });
+    const x = await post("/api/hfs/fix-icons", overwrite ? { path: hfsCurrent, overwrite: true } : { path: hfsCurrent });
     const outPath = x.out || x.output || "";
     hfsMsg("Created fixed image " + outPath + " (" + (x.changed || 0) + " fixed, " + (x.deleted || 0) + " deleted).", true);
     $("#hfsExtractOut").innerHTML = '<div class="row" style="margin-top:8px"><span class="mono">' + esc(outPath) + '</span>' +
@@ -1058,7 +1103,12 @@ async function runHFSFixIcons() {
       '<button type="button" class="sec mini" id="hfsInspectFixed">Inspect Fixed Image</button></div>' + fixIconsHTML(x);
     $("#hfsInspectFixed").onclick = () => { $("#hfsPath").value = outPath; inspectHFS(); };
   } catch (e) {
-    hfsMsg("Fix icons in image failed: " + e.message);
+    if (isExistsConflict(e)) {
+      hfsMsg("No fixed image was written: a file with the output name already exists.");
+      offerReplace("#hfsExtractOut", existsText(e, "The fixed image"), () => runHFSFixIcons(true));
+    } else {
+      hfsMsg("Fix icons in image failed: " + e.message);
+    }
   } finally {
     $("#hfsFixIconsBtn").disabled = isReadOnly;
   }
@@ -1067,8 +1117,8 @@ $("#hfsFixIconsBtn").onclick = runHFSFixIcons;
 $("#hfsOut").oninput = () => { $("#hfsExtract").disabled = true; };
 $("#hfsBackend").onchange = () => { $("#hfsExtract").disabled = true; };
 function hfsCreateMsg(text, ok) { const m = $("#hfsCreateMsg"); m.textContent = text; m.className = "msg show " + (ok ? "ok" : "err"); }
-async function runHFSCreate(ev) {
-  ev.preventDefault();
+async function runHFSCreate(ev, overwrite) {
+  if (ev) ev.preventDefault();
   const src = $("#hfsCreateSrc").value.trim();
   if (!src) { hfsCreateMsg("Enter a source folder under the share root."); return; }
   const body = {
@@ -1081,6 +1131,7 @@ async function runHFSCreate(ev) {
   if (out) body.out = out;
   const name = $("#hfsCreateName").value.trim();
   if (name) body.name = name;
+  if (overwrite === true) body.overwrite = true;
   $("#hfsCreateBtn").disabled = true;
   $("#hfsCreateOutBox").innerHTML = "";
   try {
@@ -1092,7 +1143,12 @@ async function runHFSCreate(ev) {
       '<button type="button" class="sec mini" id="hfsInspectCreated">Inspect Created Image</button></div>';
     $("#hfsInspectCreated").onclick = () => { $("#hfsPath").value = createdPath; inspectHFS(); };
   } catch (e) {
-    hfsCreateMsg("Create failed: " + e.message);
+    if (isExistsConflict(e)) {
+      hfsCreateMsg("No image was written: a file already exists at the output path.");
+      offerReplace("#hfsCreateOutBox", existsText(e, "A file at the output path"), () => runHFSCreate(null, true));
+    } else {
+      hfsCreateMsg("Create failed: " + e.message);
+    }
   } finally {
     $("#hfsCreateBtn").disabled = isReadOnly;
   }
@@ -1126,8 +1182,8 @@ $("#bsKind").onchange = () => {
 ["#bsID", "#bsLabel", "#bsSrc"].forEach(sel => { $(sel).oninput = updateBSPreview; });
 updateBSPreview();
 
-async function runBlueSCSI(ev) {
-  ev.preventDefault();
+async function runBlueSCSI(ev, overwrite) {
+  if (ev) ev.preventDefault();
   if (isReadOnly) return;
   const src = $("#bsSrc").value.trim();
   if (!src) { bsMsg("Enter a source folder or disk image under the share root."); return; }
@@ -1141,6 +1197,7 @@ async function runBlueSCSI(ev) {
   if (outDir) body.out_dir = outDir;
   const label = $("#bsLabel").value.trim();
   if (label) body.label = label;
+  if (overwrite === true) body.overwrite = true;
   if (kind === "hd") {
     body.size = $("#bsSize").value;
     body.strip_desktop = $("#bsStripDesktop").checked;
@@ -1162,7 +1219,12 @@ async function runBlueSCSI(ev) {
     }
     loadActivity();
   } catch (e) {
-    bsMsg("BlueSCSI prep failed: " + e.message);
+    if (isExistsConflict(e)) {
+      bsMsg("No image was written: a file with the prepared name already exists.");
+      offerReplace("#bsOutBox", existsText(e, "The prepared image"), () => runBlueSCSI(null, true));
+    } else {
+      bsMsg("BlueSCSI prep failed: " + e.message);
+    }
   } finally {
     $("#bsBtn").disabled = isReadOnly;
   }
@@ -1184,7 +1246,7 @@ function inlineResult(sel, text, ok) {
 
 // ---------- Fix problems ----------
 const ISSUE_GROUP = {
-  missing_type_creator: ["Files a Mac may not recognise", "These files have no Type and Creator codes, so a Classic Mac may not know what they are or which app opens them. Disk images often have none, which is normal."],
+  missing_type_creator: ["Files a Mac may not recognize", "These files have no Type and Creator codes, so a Classic Mac may not know what they are or which app opens them. Disk images often have none, which is normal."],
   orphaned_sidecar: ["Metadata files with no matching file", "These hidden companion files hold Mac information for a file that is no longer there."],
   corrupt_appledouble: ["Damaged metadata files", "These companion files can't be read, so the Mac information in them may be lost."],
   corrupt_metadata: ["Files with damaged Mac information", "The stored Mac information for these files can't be read."],
