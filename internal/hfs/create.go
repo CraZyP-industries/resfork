@@ -38,9 +38,13 @@ type CreateOptions struct {
 	// driver (the built-in clean-room driver unless DriverPath is given) and
 	// writes Classic HFS boot blocks when creating a Classic HFS volume.
 	Bootable bool
-	// DriverPath optionally supplies a custom 68k SCSI driver binary to embed
-	// in an Apple_Driver partition. Implies FormatAPM.
+	// DriverPath optionally supplies a custom 68k/PowerPC SCSI driver binary to
+	// embed in an Apple_Driver / Apple_Driver43 partition. Implies FormatAPM.
 	DriverPath string
+	// DriverType selects the APM driver partition type: "" / "auto" (default:
+	// Apple_Driver43 for the built-in 68k+PowerPC driver, Apple_Driver for
+	// custom drivers), "68k" (Apple_Driver), or "ppc" (Apple_Driver43).
+	DriverType string
 	// Bless controls System Folder blessing: "" or "auto" (default: bless
 	// top-level "System Folder" if it contains a "System" file), "none" to
 	// disable, or a relative folder path to bless explicitly.
@@ -65,9 +69,11 @@ type CreateResult struct {
 	Partitioned         bool   `json:"partitioned,omitempty"`
 	Bootable            bool   `json:"bootable,omitempty"`
 	Driver              string `json:"driver,omitempty"`
+	DriverPartitionType string `json:"driver_partition_type,omitempty"`
 	DriverBytes         int    `json:"driver_bytes,omitempty"`
 	BlessedFolder       string `json:"blessed_folder,omitempty"`
 	BlessedCNID         uint32 `json:"blessed_cnid,omitempty"`
+	BlessedTBXICNID     uint32 `json:"blessed_tbxi_cnid,omitempty"`
 	ImageSize           int64  `json:"image_size"`
 	AllocationBlockSize uint32 `json:"allocation_block_size"`
 	AllocationBlocks    uint32 `json:"allocation_blocks"`
@@ -231,6 +237,7 @@ func Create(srcDir, outPath string, opts CreateOptions) (CreateResult, error) {
 
 	var driverBytes []byte
 	var driverKind string
+	var driverParType string
 	if opts.DriverPath != "" {
 		driverBytes, err = os.ReadFile(opts.DriverPath)
 		if err != nil {
@@ -240,9 +247,21 @@ func Create(srcDir, outPath string, opts CreateOptions) (CreateResult, error) {
 			return CreateResult{}, fmt.Errorf("SCSI driver %s is empty", opts.DriverPath)
 		}
 		driverKind = "custom"
+		driverParType, err = resolveDriverPartitionType(opts.DriverType, false)
+		if err != nil {
+			return CreateResult{}, err
+		}
 	} else if opts.Bootable {
 		driverBytes = BuiltinSCSI68kDriver()
-		driverKind = "builtin-scsi68k"
+		driverParType, err = resolveDriverPartitionType(opts.DriverType, true)
+		if err != nil {
+			return CreateResult{}, err
+		}
+		if driverParType == APMDriverTypeSCSI43 {
+			driverKind = "builtin-scsi43"
+		} else {
+			driverKind = "builtin-scsi68k"
+		}
 	}
 
 	volNameUni := sanitizeHFSPlusName(volName)
@@ -256,7 +275,7 @@ func Create(srcDir, outPath string, opts CreateOptions) (CreateResult, error) {
 		return CreateResult{}, err
 	}
 
-	blessedCNID, blessedFolder, err := resolveBlessedFolder(items, opts.Bless)
+	blessedCNID, blessedTBXI, blessedFolder, err := resolveBlessedFolder(items, opts.Bless)
 	if err != nil {
 		return CreateResult{}, err
 	}
@@ -264,9 +283,9 @@ func Create(srcDir, outPath string, opts CreateOptions) (CreateResult, error) {
 	var img []byte
 	var res CreateResult
 	if fsKind == CreateFSHFSPlus {
-		img, res, err = buildHFSPlus(items, decodeUTF16BE(encodeUTF16BEUnits(volNameUni)), nextCNID, totalFiles, totalDirs, reqSize, nowMac, blessedCNID)
+		img, res, err = buildHFSPlus(items, decodeUTF16BE(encodeUTF16BEUnits(volNameUni)), nextCNID, totalFiles, totalDirs, reqSize, nowMac, blessedCNID, blessedTBXI)
 	} else {
-		img, res, err = buildClassicHFS(items, volNameMac, nextCNID, rootFiles, rootDirs, totalFiles, totalDirs, reqSize, nowMac, blessedCNID, opts.Bootable)
+		img, res, err = buildClassicHFS(items, volNameMac, nextCNID, rootFiles, rootDirs, totalFiles, totalDirs, reqSize, nowMac, blessedCNID, blessedTBXI, opts.Bootable)
 	}
 	if err != nil {
 		return CreateResult{}, err
@@ -277,12 +296,13 @@ func Create(srcDir, outPath string, opts CreateOptions) (CreateResult, error) {
 	res.Output = outPath
 	res.BlessedFolder = blessedFolder
 	res.BlessedCNID = blessedCNID
+	res.BlessedTBXICNID = blessedTBXI
 
 	switch format {
 	case FormatDC42:
 		img = wrapDC42(volNameMac, img)
 	case FormatAPM:
-		img, err = buildAPMImage(res.VolumeName, img, driverBytes)
+		img, err = buildAPMImage(res.VolumeName, img, driverBytes, driverParType)
 		if err != nil {
 			return CreateResult{}, err
 		}
@@ -290,6 +310,7 @@ func Create(srcDir, outPath string, opts CreateOptions) (CreateResult, error) {
 		if len(driverBytes) > 0 {
 			res.Bootable = true
 			res.Driver = driverKind
+			res.DriverPartitionType = driverParType
 			res.DriverBytes = len(driverBytes)
 		}
 	}
@@ -591,6 +612,7 @@ func buildClassicHFS(
 	reqSize int64,
 	nowMac uint32,
 	blessedCNID uint32,
+	blessedTBXI uint32,
 	writeBootBlocks bool,
 ) ([]byte, CreateResult, error) {
 	// First pass: measure exact Catalog B-tree size (independent of extent block numbers).
@@ -758,6 +780,10 @@ func buildClassicHFS(
 	put32(mdb[88:92], uint32(totalDirs))
 	if blessedCNID != 0 {
 		put32(mdb[92:96], blessedCNID) // drFndrInfo[0] = blessed System Folder CNID
+		if blessedTBXI != 0 {
+			put32(mdb[96:100], blessedTBXI) // drFndrInfo[1] = New World 'tbxi' bootfile CNID
+		}
+		put32(mdb[104:108], blessedCNID) // drFndrInfo[3] = Mac OS 8/9 System Folder CNID
 	}
 	put32(mdb[130:134], extPhys)
 	writeClassicExtents(mdb[134:146], extExts)

@@ -32,7 +32,7 @@ func TestIconRPreservationAndRoundTrip(t *testing.T) {
 		{isDir: true, cnid: 16, parentCNID: rootCNID, name: []byte("CustomFolder"), valence: 1, finderInfo: dirFI, created: 1000, modified: 1000},
 		{isDir: false, cnid: 17, parentCNID: 16, name: []byte("Icon"), rsrc: rsrcPayload, finderInfo: iconFI, created: 1000, modified: 1000},
 	}
-	imgBytes, _, err := buildClassicHFS(items, []byte("IconVol"), 18, 0, 1, 1, 1, 400*1024, 1000, 0, false)
+	imgBytes, _, err := buildClassicHFS(items, []byte("IconVol"), 18, 0, 1, 1, 1, 400*1024, 1000, 0, 0, false)
 	if err != nil {
 		t.Fatalf("buildClassicHFS: %v", err)
 	}

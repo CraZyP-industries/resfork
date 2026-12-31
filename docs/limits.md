@@ -8,7 +8,7 @@
 | Uploads and server downloads | 512 MiB by default, changed with `--max-upload-mb`. |
 | CLI downloads | 512 MiB by default, changed with `resfork fetch --max-size-mb`. |
 | Archives | Up to 4 GiB imported from one StuffIt, Compact Pro, DiskDoubler, PackIt, or ZIP archive; `unar` has a 10-minute timeout. |
-| HFS / HFS+ creation | Classic HFS and HFS+ (raw, DC42 for Classic HFS, or APM). Explicit sizes from 64 KiB to 2 GiB. Classic HFS names up to 27/31 bytes; HFS+ names up to 255 UTF-16 code units. Built-in `--bootable` 68k SCSI driver is experimental (68k classic SCSI Manager only; no PowerPC / SCSI Manager 4.3). |
+| HFS / HFS+ creation | Classic HFS and HFS+ (raw, DC42 for Classic HFS, or APM). Explicit sizes from 64 KiB to 2 GiB. Classic HFS names up to 27/31 bytes; HFS+ names up to 255 UTF-16 code units. Built-in `--bootable` clean-room SCSI driver supports classic 68k (`_SCSIDispatch`) and PowerPC / Quadra AV SCSI Manager 4.3 (`Apple_Driver43`, `_SCSIAtomic`), plus New World Open Firmware HFS+ `tbxi` blessing. No clean-room `Apple_Driver_ATA` (Old World IDE) driver is included; New World IDE Macs boot via Open Firmware `tbxi`. |
 | HFS reading | One fork up to 2 GiB. UDIF virtual disks up to 4 GiB. |
 | Disk image compression | Encrypted ShrinkWrap images aren't supported. Segmented NDIF images are joined only when every part is in the same folder and keeps its resource fork. |
 | Preview data | Sounds up to 8 MiB each; text previews show the first 8 KiB. Uncompressed sounds only. |

@@ -263,18 +263,22 @@ func TestCreateAPMBootableAndBlessed(t *testing.T) {
 
 func TestBuiltinSCSI68kDriverStructure(t *testing.T) {
 	drv := BuiltinSCSI68kDriver()
-	if len(drv) < 64 {
-		t.Fatalf("embedded scsi68k driver too small: %d bytes", len(drv))
+	if len(drv) < 512 || len(drv) > 8192 {
+		t.Fatalf("unexpected builtin driver size %d", len(drv))
 	}
-	// Offset 0: BRA.W (0x6000) to boot_install.
-	if binary.BigEndian.Uint16(drv[0:2]) != 0x6000 {
-		t.Fatalf("expected BRA.W (0x6000) at offset 0, got 0x%04x", binary.BigEndian.Uint16(drv[0:2]))
+	// Offset 0 must be bra.w (0x6000) for classic 68k Start Manager.
+	if got := binary.BigEndian.Uint16(drv[0:2]); got != 0x6000 {
+		t.Fatalf("offset 0 = 0x%04X, want 0x6000 (bra.w classic)", got)
 	}
-	// Offset 8: DRVR header (drvrFlags = 0x4F00).
-	const hdrOff = 8
-	if flags := binary.BigEndian.Uint16(drv[hdrOff : hdrOff+2]); flags != 0x4F00 {
-		t.Fatalf("drvrFlags = 0x%04x, want 0x4F00", flags)
+	// Offset 8 must be bra.w (0x6000) for SCSI Manager 4.3 (PowerPC) Start Manager.
+	if got := binary.BigEndian.Uint16(drv[8:10]); got != 0x6000 {
+		t.Fatalf("offset 8 = 0x%04X, want 0x6000 (bra.w SM4.3)", got)
 	}
+	// Offset 12 is DRVR header: drvrFlags = 0x4F00 (Read|Write|Ctl|Stat|NeedLock).
+	if got := binary.BigEndian.Uint16(drv[12:14]); got != 0x4F00 {
+		t.Fatalf("drvrFlags = 0x%04X, want 0x4F00", got)
+	}
+	const hdrOff = 12
 	for _, field := range []struct {
 		name string
 		off  int
@@ -290,12 +294,11 @@ func TestBuiltinSCSI68kDriverStructure(t *testing.T) {
 			t.Fatalf("%s offset 0x%x is invalid (binary len %d)", field.name, rel, len(drv))
 		}
 	}
+	// Driver name Pascal string at offset 12+18 = 30.
 	nameLen := int(drv[hdrOff+18])
-	name := string(drv[hdrOff+19 : hdrOff+19+nameLen])
-	if name != ".ResForkSCSI0" {
-		t.Fatalf("driver name = %q, want %q", name, ".ResForkSCSI0")
+	if nameLen != 13 || string(drv[hdrOff+19:hdrOff+19+nameLen]) != ".ResForkSCSI0" {
+		t.Fatalf("driver name = %q (len %d), want .ResForkSCSI0", string(drv[hdrOff+19:hdrOff+19+nameLen]), nameLen)
 	}
-
 	// Verify embedded binary stays in sync with drivers/scsi68k/scsi68k.bin.
 	repoBin := filepath.Join("..", "..", "drivers", "scsi68k", "scsi68k.bin")
 	diskBytes, err := os.ReadFile(repoBin)
@@ -303,7 +306,7 @@ func TestBuiltinSCSI68kDriverStructure(t *testing.T) {
 		t.Fatalf("read %s: %v", repoBin, err)
 	}
 	if !bytes.Equal(drv, diskBytes) {
-		t.Fatalf("embedded scsi68k.bin differs from %s", repoBin)
+		t.Fatalf("embedded scsi68k.bin (%d bytes) differs from %s (%d bytes)", len(drv), repoBin, len(diskBytes))
 	}
 }
 
@@ -325,7 +328,7 @@ func TestCreateBootableBuiltinDriver(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Create bootable failed: %v", err)
 	}
-	if !res.Partitioned || !res.Bootable || res.Driver != "builtin-scsi68k" || res.DriverBytes != len(BuiltinSCSI68kDriver()) {
+	if !res.Partitioned || !res.Bootable || res.Driver != "builtin-scsi43" || res.DriverBytes != len(BuiltinSCSI68kDriver()) {
 		t.Fatalf("unexpected bootable result: %+v", res)
 	}
 	if res.BlessedFolder != "System Folder" || res.BlessedCNID == 0 {
@@ -416,10 +419,126 @@ func TestBlueSCSIBootableAndHFSPlus(t *testing.T) {
 	if err != nil {
 		t.Fatalf("PrepareBlueSCSI bootable failed: %v", err)
 	}
-	if !res.Partitioned || !res.Bootable || res.Driver != "builtin-scsi68k" || res.BlessedCNID == 0 {
+	if !res.Partitioned || !res.Bootable || res.Driver != "builtin-scsi43" || res.BlessedCNID == 0 {
 		t.Fatalf("unexpected BlueSCSI bootable result: %+v", res)
 	}
 	if res.Filename != "HD00_512_Boot68k.hda" {
 		t.Fatalf("unexpected filename %q", res.Filename)
+	}
+}
+
+func TestPowerPCDriver43AndNewWorldTBXI(t *testing.T) {
+	// Verify dual-entry built-in clean-room driver binary structure:
+	// Offset 0: bra.w (0x6000) classic 68k entry
+	// Offset 4..7: nop; nop (0x4E71 0x4E71)
+	// Offset 8: bra.w (0x6000) SCSI Manager 4.3 (PowerPC) entry
+	// Offset 12: DRVR header flags (0x4F00)
+	drv := BuiltinSCSI68kDriver()
+	if len(drv) < 32 {
+		t.Fatalf("driver too short: %d", len(drv))
+	}
+	if got := binary.BigEndian.Uint16(drv[0:2]); got != 0x6000 {
+		t.Fatalf("offset 0 opcode = 0x%04X, want 0x6000 (bra.w classic)", got)
+	}
+	if got := binary.BigEndian.Uint32(drv[4:8]); got != 0x4E714E71 {
+		t.Fatalf("offset 4..7 = 0x%08X, want 0x4E714E71 (nop; nop)", got)
+	}
+	if got := binary.BigEndian.Uint16(drv[8:10]); got != 0x6000 {
+		t.Fatalf("offset 8 opcode = 0x%04X, want 0x6000 (bra.w SM4.3)", got)
+	}
+	if got := binary.BigEndian.Uint16(drv[12:14]); got != 0x4F00 {
+		t.Fatalf("offset 12 drvrFlags = 0x%04X, want 0x4F00", got)
+	}
+
+	// Build an HFS+ New World bootable image with a 'tbxi' Mac OS ROM file
+	// inside System Folder (using AppleDouble sidecar so Finder type is 'tbxi').
+	src := t.TempDir()
+	sysDir := filepath.Join(src, "System Folder")
+	if err := os.MkdirAll(sysDir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	romPath := filepath.Join(sysDir, "Mac OS ROM")
+	if err := os.WriteFile(romPath, []byte("<CHRP-BOOT>test</CHRP-BOOT>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	// Write AppleDouble ._%s sidecar with Finder type 'tbxi' / creator 'chrp'.
+	ad := &fork.AppleDouble{Magic: fork.MagicAppleDouble, Version: fork.Version2}
+	var fi fork.FinderInfo
+	copy(fi.Raw[0:4], "tbxi")
+	copy(fi.Raw[4:8], "chrp")
+	ad.SetFinderInfo(fi)
+	adBytes := ad.Encode()
+	if err := os.WriteFile(filepath.Join(sysDir, "._Mac OS ROM"), adBytes, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	outImg := filepath.Join(t.TempDir(), "newworld-ppc.hda")
+	res, err := Create(src, outImg, CreateOptions{
+		VolumeName: "MacOS9PPC",
+		Filesystem: CreateFSHFSPlus,
+		Bootable:   true,
+		Backend:    "dotunderscore",
+	})
+	if err != nil {
+		t.Fatalf("Create PPC HFS+ bootable failed: %v", err)
+	}
+	if !res.Partitioned || !res.Bootable || res.Driver != "builtin-scsi43" || res.DriverPartitionType != APMDriverTypeSCSI43 {
+		t.Fatalf("unexpected PPC bootable result: %+v", res)
+	}
+	if res.BlessedFolder != "System Folder" || res.BlessedCNID == 0 || res.BlessedTBXICNID == 0 {
+		t.Fatalf("expected System Folder + tbxi blessing, got %+v", res)
+	}
+
+	raw, err := os.ReadFile(outImg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// APM Entry 1 (Block 2) must be Apple_Driver43 with valid checksum.
+	pmDrv := raw[2*sectorSize : 3*sectorSize]
+	parType := strings.TrimRight(string(pmDrv[48:80]), "\x00")
+	if parType != "Apple_Driver43" {
+		t.Fatalf("APM driver pmParType = %q, want Apple_Driver43", parType)
+	}
+	if got := binary.BigEndian.Uint32(pmDrv[116:120]); got != APMDriverChecksum(drv) {
+		t.Fatalf("pmBootCksum = 0x%X, want 0x%X", got, APMDriverChecksum(drv))
+	}
+
+	// Verify HFS+ Volume Header finderInfo[0], finderInfo[1] (tbxi), finderInfo[3].
+	v, err := Open(outImg)
+	if err != nil {
+		t.Fatalf("Open PPC HFS+ APM failed: %v", err)
+	}
+	defer v.Close()
+	vhOff := v.Info().PartitionOffset + mdbOffset
+	if got := binary.BigEndian.Uint32(raw[vhOff+80 : vhOff+84]); got != res.BlessedCNID {
+		t.Fatalf("HFS+ finderInfo[0] = %d, want %d", got, res.BlessedCNID)
+	}
+	if got := binary.BigEndian.Uint32(raw[vhOff+84 : vhOff+88]); got != res.BlessedTBXICNID {
+		t.Fatalf("HFS+ finderInfo[1] (tbxi) = %d, want %d", got, res.BlessedTBXICNID)
+	}
+	if got := binary.BigEndian.Uint32(raw[vhOff+92 : vhOff+96]); got != res.BlessedCNID {
+		t.Fatalf("HFS+ finderInfo[3] = %d, want %d", got, res.BlessedCNID)
+	}
+
+	// Verify --driver-type 68k produces classic Apple_Driver partition type.
+	out68k := filepath.Join(t.TempDir(), "classic68k.hda")
+	res68k, err := Create(src, out68k, CreateOptions{
+		VolumeName: "Classic68k",
+		Bootable:   true,
+		DriverType: "68k",
+		Backend:    "dotunderscore",
+	})
+	if err != nil {
+		t.Fatalf("Create 68k driver-type failed: %v", err)
+	}
+	if res68k.Driver != "builtin-scsi68k" || res68k.DriverPartitionType != APMDriverType68k {
+		t.Fatalf("unexpected 68k driver-type result: %+v", res68k)
+	}
+	raw68k, err := os.ReadFile(out68k)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := strings.TrimRight(string(raw68k[2*sectorSize+48 : 2*sectorSize+80]), "\x00"); got != "Apple_Driver" {
+		t.Fatalf("68k pmParType = %q, want Apple_Driver", got)
 	}
 }
