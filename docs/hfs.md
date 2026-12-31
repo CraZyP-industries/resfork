@@ -62,4 +62,4 @@ resfork hfs fix-icons --fs hfs+ old-hfsp.img fixed-hfsp.img
 
 By default (`--fs auto`), `hfs fix-icons` preserves HFS+ when the source image is HFS+/HFSX (unless `--format dc42` is requested) and writes Classic HFS for Classic HFS sources.
 
-The web UI page **More**, **Disk images** (formerly the HFS Images tab) can inspect and extract images and prepare BlueSCSI/ZuluSCSI images. **Find images in share** looks for `.dsk`, `.img`, `.dc42`, `.toast`, and `.hfs` files.
+The web UI page **More**, **Disk images** (formerly the HFS Images tab) can inspect, extract, and create Classic HFS or HFS+ images (raw, Disk Copy 4.2, or partitioned/bootable APM with an optional uploaded driver binary and bless folder) and prepare BlueSCSI/ZuluSCSI images. **Find images in share** looks for `.dsk`, `.img`, `.dc42`, `.toast`, and `.hfs` files.

@@ -88,7 +88,11 @@ const INFO = {
   createOut: {"name":"Output image","text":"The path for the new image, which must be outside the source folder. Leave it empty to save the image beside the source folder.","at":["#hfsCreateOut"]},
   createName: {"name":"Volume name","text":"The disk name the Mac displays, up to 27 characters. Leave it empty to use the folder name.","at":["#hfsCreateName"]},
   createSize: {"name":"Image size","text":"Auto chooses a size that fits the contents, or you can choose a fixed floppy or hard disk size. Packing fails if the contents don't fit.","at":["#hfsCreateSize"]},
-  createFormat: {"name":"Image format","text":"Raw creates a plain .dsk or .img file, while Disk Copy 4.2 wraps the same disk with a header for older Mac disk utilities.","at":["#hfsCreateFmt"]},
+  createFS: {"name":"Filesystem","text":"Choose Classic HFS (Mac OS Standard, System 6 to OS 9) or HFS+ (Mac OS Extended, Mac OS 8.1 and later).","at":["#hfsCreateFS"]},
+  createFormat: {"name":"Image format","text":"Raw creates a plain .dsk or .img file, Disk Copy 4.2 wraps the disk with a header for older Mac utilities, and Apple Partition Map creates a partitioned .hda image for BlueSCSI or emulators.","at":["#hfsCreateFmt"]},
+  createBootable: {"name":"Bootable","text":"Writes an Apple Partition Map with a 68k SCSI disk driver (the built-in clean-room driver unless you upload your own) and Classic HFS boot blocks.","at":["#hfsCreateBootable"]},
+  createBless: {"name":"Bless folder","text":"Folder to bless as the System Folder. Leave empty (auto) to bless a top-level System Folder containing System, enter none to disable, or enter a relative folder path.","at":["#hfsCreateBless"]},
+  createDriver: {"name":"Driver binary","text":"Optional custom 68k SCSI driver binary to embed in the Apple_Driver partition instead of the built-in clean-room driver.","at":["#hfsCreateDriver"]},
   createMeta: {"name":"Source metadata","text":"Choose where to read resource forks and Finder info: auto checks attributes first, then sidecar files. Plain ignores that metadata and packs only the main file contents.","at":["#hfsCreateBackend"]},
   createBtn: {"name":"Pack Folder to HFS Image","text":"Writes a disk image from the source folder. If a file already exists at the output path, it is kept and nothing is written. The source folder stays unchanged.","at":["#hfsCreateBtn"]},
   bsSec: {"name":"BlueSCSI / ZuluSCSI Image Prep","text":"Makes a named image file for a BlueSCSI or ZuluSCSI SD card. Copy the resulting file to the card yourself.","at":[{"sel":"h2","text":["BlueSCSI / ZuluSCSI Image Prep"]}]},
@@ -297,82 +301,3 @@ const INFO = {
       if (restoreFocus && prev.isConnected) prev.focus({preventScroll: true});
     }
   }
-
-  function openInfo(btn) {
-    closeInfo(false);
-    const item = INFO[btn.dataset.info];
-    if (!item) return;
-    active = btn;
-    title.textContent = item.name;
-    body.textContent = item.text;
-    popup.hidden = false;
-    btn.setAttribute("aria-expanded", "true");
-    btn.setAttribute("aria-describedby", body.id);
-    position();
-  }
-
-  close.addEventListener("click", () => closeInfo(true));
-
-  document.addEventListener("pointerdown", ev => {
-    if (!active) return;
-    if (popup.contains(ev.target) || active.contains(ev.target)) return;
-    const other = ev.target instanceof Element && ev.target.closest(".info-btn");
-    if (!other) closeInfo(false);
-  }, true);
-
-  document.addEventListener("click", ev => {
-    const target = ev.target instanceof Element ? ev.target : null;
-    const btn = target && target.closest(".info-btn");
-    if (btn) {
-      ev.preventDefault();
-      ev.stopPropagation();
-      if (active === btn) closeInfo(false);
-      else openInfo(btn);
-      return;
-    }
-    if (active && !popup.contains(ev.target)) closeInfo(false);
-  }, true);
-
-  document.addEventListener("keydown", ev => {
-    if (ev.key === "Escape" && active) {
-      ev.preventDefault();
-      closeInfo(true);
-    }
-  });
-
-  document.addEventListener("focusin", ev => {
-    const target = ev.target instanceof Element ? ev.target : null;
-    const btn = target && target.closest(".info-btn");
-    focusedSlot = btn ? btn.dataset.slot : null;
-    if (active && !active.contains(ev.target) && !popup.contains(ev.target)) closeInfo(false);
-  });
-  document.addEventListener("focusout", ev => {
-    if (ev.target instanceof Element && ev.target === active && ev.relatedTarget) focusedSlot = null;
-  });
-  document.addEventListener("pointerdown", ev => {
-    if (!(ev.target instanceof Element && ev.target.closest(".info-btn"))) focusedSlot = null;
-  }, true);
-
-  window.addEventListener("resize", position);
-  window.addEventListener("scroll", () => {
-    if (!active) return;
-    const r = active.getBoundingClientRect();
-    if (r.bottom < 0 || r.top > window.innerHeight) closeInfo(false);
-    else position();
-  }, true);
-  if (window.visualViewport) {
-    window.visualViewport.addEventListener("resize", position);
-    window.visualViewport.addEventListener("scroll", position);
-  }
-
-  decorate();
-  const observer = new MutationObserver(records => {
-    const relevant = records.some(r => {
-      if (popup.contains(r.target)) return false;
-      if (r.type === "attributes") return r.attributeName === "hidden" && r.target !== popup;
-      return true;
-    });
-    if (relevant) decorate();
-  });
-  observer.observe(document.body, {childList: true, subtree: true, attributes: true, attributeFilter: ["hidden"]});
-})();

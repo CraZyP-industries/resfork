@@ -1116,29 +1116,72 @@ $("#hfsFixIconsBtn").onclick = runHFSFixIcons;
 $("#hfsOut").oninput = () => { $("#hfsExtract").disabled = true; };
 $("#hfsBackend").onchange = () => { $("#hfsExtract").disabled = true; };
 function hfsCreateMsg(text, ok) { const m = $("#hfsCreateMsg"); m.textContent = text; m.className = "msg show " + (ok ? "ok" : "err"); }
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const r = new FileReader();
+    r.onload = () => {
+      const bytes = new Uint8Array(r.result);
+      let bin = "";
+      for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+      resolve(btoa(bin));
+    };
+    r.onerror = () => reject(r.error || new Error("failed to read file"));
+    r.readAsArrayBuffer(file);
+  });
+}
+function syncHFSCreateControls() {
+  const fs = $("#hfsCreateFS").value;
+  const boot = $("#hfsCreateBootable").checked;
+  const hasDriver = $("#hfsCreateDriver").files && $("#hfsCreateDriver").files.length > 0;
+  const fmtEl = $("#hfsCreateFmt");
+  if ((boot || hasDriver) && fmtEl.value !== "apm") {
+    fmtEl.value = "apm";
+  } else if (fs === "hfs+" && fmtEl.value === "dc42") {
+    fmtEl.value = "raw";
+  }
+  const ext = fmtEl.value === "dc42" ? ".dc42" : (fmtEl.value === "apm" ? ".hda" : ".dsk");
+  $("#hfsCreateOut").placeholder = "(default: <folder>" + ext + ")";
+}
+$("#hfsCreateFS").onchange = syncHFSCreateControls;
+$("#hfsCreateFmt").onchange = syncHFSCreateControls;
+$("#hfsCreateBootable").onchange = syncHFSCreateControls;
+$("#hfsCreateDriver").onchange = syncHFSCreateControls;
 async function runHFSCreate(ev, overwrite) {
   if (ev) ev.preventDefault();
   const src = $("#hfsCreateSrc").value.trim();
   if (!src) { hfsCreateMsg("Enter a source folder under the share root."); return; }
   const body = {
     src,
+    filesystem: $("#hfsCreateFS").value,
     size: $("#hfsCreateSize").value,
     format: $("#hfsCreateFmt").value,
     backend: $("#hfsCreateBackend").value,
+    bootable: $("#hfsCreateBootable").checked,
   };
   const out = $("#hfsCreateOut").value.trim();
   if (out) body.out = out;
   const name = $("#hfsCreateName").value.trim();
   if (name) body.name = name;
+  const bless = $("#hfsCreateBless").value.trim();
+  if (bless) body.bless = bless;
   if (overwrite === true) body.overwrite = true;
   $("#hfsCreateBtn").disabled = true;
   $("#hfsCreateOutBox").innerHTML = "";
   try {
+    const drvFile = $("#hfsCreateDriver").files && $("#hfsCreateDriver").files[0];
+    if (drvFile) {
+      body.driver_base64 = await fileToBase64(drvFile);
+    }
     const x = await post("/api/hfs/create", body);
     const createdPath = x.out || x.output || "";
     hfsCreateMsg("Created " + createdPath + " (" + fmtSize(x.image_size) + ", " + x.files + " file(s), " + x.folders + " folder(s)).", true);
+    let pills = '<span class="pill">' + esc(x.volume_name) + '</span>' +
+      '<span class="pill">' + esc(x.filesystem || "hfs") + '</span>' +
+      '<span class="pill">' + esc(x.format) + '</span>';
+    if (x.bootable) pills += '<span class="pill">bootable (' + esc(x.driver || "driver") + ')</span>';
+    if (x.blessed_folder) pills += '<span class="pill">blessed: ' + esc(x.blessed_folder) + '</span>';
     $("#hfsCreateOutBox").innerHTML = '<div class="row" style="margin-top:8px"><span class="mono">' + esc(createdPath) + '</span>' +
-      '<span class="pill">' + esc(x.volume_name) + '</span><span class="pill">' + esc(x.format) + '</span>' +
+      pills +
       '<button type="button" class="sec mini" id="hfsInspectCreated">Inspect Created Image</button></div>';
     $("#hfsInspectCreated").onclick = () => { $("#hfsPath").value = createdPath; inspectHFS(); };
   } catch (e) {

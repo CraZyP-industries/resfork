@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"encoding/base64"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
@@ -113,5 +114,74 @@ func TestAPIHFSCreateHFSPlusAndBootable(t *testing.T) {
 	}
 	if resp2["filesystem"] != hfs.FilesystemHFSPlus || resp2["bootable"] != true {
 		t.Fatalf("unexpected BlueSCSI API response: %+v", resp2)
+	}
+}
+
+func TestAPIHFSCreateWebUIOptions(t *testing.T) {
+	root := t.TempDir()
+	src := filepath.Join(root, "SysDisk")
+	if err := os.MkdirAll(filepath.Join(src, "CustomSys"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(src, "CustomSys", "System"), []byte("sys"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	d := &daemon{root: root}
+	customDrv := make([]byte, 512)
+	copy(customDrv, []byte("TEST-68K-DRIVER"))
+	drvB64 := base64.StdEncoding.EncodeToString(customDrv)
+
+	payload, _ := json.Marshal(map[string]any{
+		"src":           "SysDisk",
+		"out":           "sys_hfsp.hda",
+		"filesystem":    "hfs+",
+		"format":        "apm",
+		"bootable":      true,
+		"bless":         "CustomSys",
+		"driver_base64": drvB64,
+	})
+	req := httptest.NewRequest(http.MethodPost, "/api/hfs/create", bytes.NewReader(payload))
+	req.Header.Set("Content-Type", "application/json")
+	w := httptest.NewRecorder()
+	d.handleHFSCreate(w, req)
+	if w.Code != http.StatusOK {
+		t.Fatalf("POST /api/hfs/create HFS+ bootable with driver_base64 status=%d body=%s", w.Code, w.Body.String())
+	}
+	var resp map[string]any
+	if err := json.Unmarshal(w.Body.Bytes(), &resp); err != nil {
+		t.Fatal(err)
+	}
+	if resp["filesystem"] != hfs.FilesystemHFSPlus || resp["format"] != hfs.FormatAPM ||
+		resp["partitioned"] != true || resp["bootable"] != true ||
+		resp["blessed_folder"] != "CustomSys" || resp["driver_bytes"] != float64(len(customDrv)) {
+		t.Fatalf("unexpected API response: %+v", resp)
+	}
+
+	v, err := hfs.Open(filepath.Join(root, "sys_hfsp.hda"))
+	if err != nil {
+		t.Fatalf("hfs.Open created image: %v", err)
+	}
+	defer v.Close()
+	if v.Info().Filesystem != hfs.FilesystemHFSPlus || v.Info().Container != hfs.ContainerAPM {
+		t.Fatalf("unexpected opened image info: %+v", v.Info())
+	}
+
+	// Reject invalid base64
+	badReq := httptest.NewRequest(http.MethodPost, "/api/hfs/create", bytes.NewBufferString(`{"src":"SysDisk","out":"bad.hda","driver_base64":"!!!not-b64!!!"}`))
+	badReq.Header.Set("Content-Type", "application/json")
+	bw := httptest.NewRecorder()
+	d.handleHFSCreate(bw, badReq)
+	if bw.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 for invalid driver_base64, got %d", bw.Code)
+	}
+
+	// Reject both driver and driver_base64
+	bothReq := httptest.NewRequest(http.MethodPost, "/api/hfs/create", bytes.NewBufferString(`{"src":"SysDisk","out":"both.hda","driver":"drv.bin","driver_base64":"AAAA"}`))
+	bothReq.Header.Set("Content-Type", "application/json")
+	bw2 := httptest.NewRecorder()
+	d.handleHFSCreate(bw2, bothReq)
+	if bw2.Code != http.StatusBadRequest {
+		t.Fatalf("expected 400 when both driver and driver_base64 are provided, got %d", bw2.Code)
 	}
 }

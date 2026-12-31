@@ -222,19 +222,25 @@
       <div id="hfsExtractOut"></div>
     </div>
     <details class="tool" id="hfsCreateDetails"><summary>Make a disk image from a folder</summary><div class="card" id="hfsCreateCard" style="box-shadow:none;border:0;padding:0">
-      <h2>Pack Folder to HFS Image</h2>
-      <p class="muted">Create a Classic Mac OS Standard (HFS) disk image (<code>.dsk</code>/<code>.img</code> or Disk Copy 4.2 <code>.dc42</code>) from a folder under the share root, preserving data forks, resource forks, Type/Creator codes, and Finder flags.</p>
+      <h2>Pack Folder to Disk Image</h2>
+      <p class="muted">Create a Classic HFS or HFS+ (Mac OS Extended) disk image (<code>.dsk</code>/<code>.img</code>, Disk Copy 4.2 <code>.dc42</code>, or partitioned/bootable APM <code>.hda</code>) from a folder under the share root, preserving data forks, resource forks, Type/Creator codes, and Finder flags.</p>
       <form id="hfsCreateForm" autocomplete="off">
         <div class="row">
           <label>Source folder <input type="text" id="hfsCreateSrc" placeholder="folder/to/pack" style="width:20em" class="mono"></label>
           <label>Output image <input type="text" id="hfsCreateOut" placeholder="(default: &lt;folder&gt;.dsk)" style="width:20em" class="mono"></label>
         </div>
         <div class="row">
-          <label>Volume name <input type="text" id="hfsCreateName" placeholder="(default: folder name)" style="width:16em" maxlength="27"></label>
+          <label>Volume name <input type="text" id="hfsCreateName" placeholder="(default: folder name)" style="width:16em" maxlength="255"></label>
+          <label>Filesystem <select id="hfsCreateFS"><option value="hfs">Classic HFS</option><option value="hfs+">HFS+ (Mac OS Extended)</option></select></label>
           <label>Size <select id="hfsCreateSize"><option value="auto">auto</option><option value="400K">400K (floppy)</option><option value="800K">800K (floppy)</option><option value="1440K">1440K (HD floppy)</option><option value="20M">20M (BlueSCSI)</option><option value="40M">40M (BlueSCSI)</option><option value="100M">100M (BlueSCSI)</option></select></label>
-          <label>Format <select id="hfsCreateFmt"><option value="raw">raw (.dsk / .img)</option><option value="dc42">Disk Copy 4.2 (.dc42)</option></select></label>
+          <label>Format <select id="hfsCreateFmt"><option value="raw">raw (.dsk / .img)</option><option value="dc42">Disk Copy 4.2 (.dc42)</option><option value="apm">Apple Partition Map (.hda)</option></select></label>
           <label>Metadata <select id="hfsCreateBackend"><option value="auto">auto</option><option value="xattr">xattr</option><option value="appledouble">appledouble</option><option value="dotunderscore">dotunderscore</option><option value="plain">plain</option></select></label>
-          <button class="act" type="submit" id="hfsCreateBtn">Pack Folder to HFS Image</button>
+        </div>
+        <div class="row">
+          <label class="muted" style="font-size:12px"><input type="checkbox" id="hfsCreateBootable"> Bootable (APM + 68k SCSI driver)</label>
+          <label>Bless folder <input type="text" id="hfsCreateBless" placeholder="auto (System Folder)" style="width:14em" class="mono"></label>
+          <label>Driver binary (optional) <input type="file" id="hfsCreateDriver" style="max-width:16em"></label>
+          <button class="act" type="submit" id="hfsCreateBtn">Pack Folder to Disk Image</button>
         </div>
       </form>
       <div id="hfsCreateMsg" class="msg"></div>

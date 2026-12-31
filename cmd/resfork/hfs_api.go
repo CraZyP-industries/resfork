@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"errors"
 	"strconv"
 	"fmt"
@@ -309,6 +310,11 @@ func (d *daemon) handleHFSCreate(w http.ResponseWriter, r *http.Request) {
 
 	bootable := p.boolean("bootable")
 	driverReq := strings.TrimSpace(p.str("driver"))
+	driverB64 := strings.TrimSpace(p.str("driver_base64"))
+	if driverReq != "" && driverB64 != "" {
+		apiError(w, http.StatusBadRequest, errors.New("specify either driver path or driver_base64, not both"))
+		return
+	}
 	var driverFull string
 	if driverReq != "" {
 		driverFull, err = d.resolve(driverReq)
@@ -316,6 +322,38 @@ func (d *daemon) handleHFSCreate(w http.ResponseWriter, r *http.Request) {
 			apiError(w, statusFor(err), err)
 			return
 		}
+	} else if driverB64 != "" {
+		const maxDriverUpload = 256 << 10 // 256 KiB
+		rawDriver, derr := base64.StdEncoding.DecodeString(driverB64)
+		if derr != nil {
+			apiError(w, http.StatusBadRequest, fmt.Errorf("invalid driver_base64: %w", derr))
+			return
+		}
+		if len(rawDriver) == 0 {
+			apiError(w, http.StatusBadRequest, errors.New("uploaded driver binary is empty"))
+			return
+		}
+		if len(rawDriver) > maxDriverUpload {
+			apiError(w, http.StatusBadRequest, fmt.Errorf("uploaded driver binary is too large (%d bytes, max %d)", len(rawDriver), maxDriverUpload))
+			return
+		}
+		tf, terr := os.CreateTemp("", "resfork-driver-*.bin")
+		if terr != nil {
+			apiError(w, http.StatusInternalServerError, terr)
+			return
+		}
+		tmpDriverPath := tf.Name()
+		defer os.Remove(tmpDriverPath)
+		if _, werr := tf.Write(rawDriver); werr != nil {
+			tf.Close()
+			apiError(w, http.StatusInternalServerError, werr)
+			return
+		}
+		if cerr := tf.Close(); cerr != nil {
+			apiError(w, http.StatusInternalServerError, cerr)
+			return
+		}
+		driverFull = tmpDriverPath
 	}
 	format := strings.ToLower(strings.TrimSpace(p.str("format")))
 	if format == "" {
