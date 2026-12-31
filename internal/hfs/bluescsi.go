@@ -377,7 +377,7 @@ func normalizeImageToRaw(srcPath, outPath string, sectorAlign int64, overwrite b
 		if werr != nil {
 			return 0, "", werr
 		}
-		data, inner, nerr := normalizeWrappedImage(w)
+		data, inner, nerr := normalizeWrappedImage(w, srcPath)
 		if nerr != nil {
 			return 0, "", nerr
 		}
@@ -391,6 +391,11 @@ func normalizeImageToRaw(srcPath, outPath string, sectorAlign int64, overwrite b
 		if obj, lerr := fork.Load(srcPath); lerr == nil && obj != nil && len(obj.Meta.ResourceFork) > 0 {
 			if bcem, hasBCEM, berr := extractRsrcByType(obj.Meta.ResourceFork, "bcem"); berr == nil && hasBCEM {
 				bmr, perr := parseBCEM(f, st.Size(), bcem)
+				if perr != nil && isSegmentedNDIFErr(perr) {
+					var joined []io.Closer
+					bmr, joined, perr = joinSegmentedNDIF(srcPath)
+					defer multiCloser(joined).Close()
+				}
 				if perr != nil {
 					return 0, "", perr
 				}
@@ -490,7 +495,7 @@ func normalizeImageToRaw(srcPath, outPath string, sectorAlign int64, overwrite b
 // normalizeWrappedImage turns the image stored inside a decoded MacBinary,
 // BinHex, or AppleSingle wrapper into raw sectors, handling NDIF (using the
 // wrapped resource fork), UDIF, and Disk Copy 4.2 images.
-func normalizeWrappedImage(w *wrappedImage) (*bytes.Buffer, string, error) {
+func normalizeWrappedImage(w *wrappedImage, path string) (*bytes.Buffer, string, error) {
 	var (
 		r    io.ReaderAt = bytes.NewReader(w.data)
 		size             = int64(len(w.data))
@@ -503,6 +508,11 @@ func normalizeWrappedImage(w *wrappedImage) (*bytes.Buffer, string, error) {
 			return nil, "", fmt.Errorf("ndif: parse resource fork: %w", err)
 		}
 		bmr, err := parseBCEM(r, size, bcem)
+		if err != nil && isSegmentedNDIFErr(err) {
+			var joined []io.Closer
+			bmr, joined, err = joinSegmentedNDIF(path)
+			defer multiCloser(joined).Close()
+		}
 		if err != nil {
 			return nil, "", err
 		}

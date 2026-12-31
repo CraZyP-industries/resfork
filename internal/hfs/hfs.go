@@ -204,6 +204,14 @@ func Open(path string) (*Volume, error) {
 		if len(obj.Meta.ResourceFork) > 0 {
 			if _, hasBCEM, berr := extractRsrcByType(obj.Meta.ResourceFork, "bcem"); berr == nil && hasBCEM {
 				v, nerr := OpenNDIFReader(f, st.Size(), obj.Meta.ResourceFork)
+				if nerr != nil && isSegmentedNDIFErr(nerr) {
+					f.Close()
+					v, nerr = openSegmentedNDIF(path)
+					if nerr != nil {
+						return nil, fmt.Errorf("%s: %w", path, nerr)
+					}
+					return v, nil
+				}
 				if nerr != nil {
 					f.Close()
 					return nil, fmt.Errorf("%s: %w", path, nerr)

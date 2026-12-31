@@ -11,10 +11,10 @@ ResFork reads Classic HFS (Mac OS Standard), HFS+, and HFSX disk images in pure 
 | Apple Partition Map | Partitioned disks and `.toast` CD images, including 2048-byte blocks |
 | Wrapped HFS+ | HFS+ volume embedded in an HFS wrapper |
 | UDIF | `.dmg` images using zero-fill, raw, ADC, zlib, bzip2, LZFSE, or LZMA (xz) data |
-| Disk Copy 6 NDIF | Images using raw, zero-fill, ADC, or KenCode data described by the `bcem` resource |
+| Disk Copy 6 NDIF | Images using raw, zero-fill, ADC, KenCode, Apple RLE, Apple LZH, or ShrinkWrap StuffIt data described by the `bcem` resource, including segmented images |
 | Wrapped images | Any of the above inside a MacBinary (`.bin`), BinHex (`.hqx`), or AppleSingle file |
 
-An NDIF image needs its `bcem` resource fork attached, either as a sidecar or xattr, or inside the MacBinary, BinHex, or AppleSingle wrapper. Segmented NDIF images, encrypted ShrinkWrap images, and ShrinkWrap's RLE and LZH chunk types are not supported.
+An NDIF image needs its `bcem` resource fork attached, either as a sidecar or xattr, or inside the MacBinary, BinHex, or AppleSingle wrapper. A segmented NDIF image is joined from the other parts in the same folder: each part carries a `bcm#` resource with its segment number, the segment count, and an image ID shared by every part, and the parts are matched by that ID rather than by file name. Any part can be opened. Encrypted ShrinkWrap images are not supported, because they need the password they were encrypted with.
 
 ## List and extract
 

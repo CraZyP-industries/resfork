@@ -90,6 +90,9 @@ func hasBCEM(rsrc []byte) bool {
 func (w *wrappedImage) open(path string) (*Volume, error) {
 	if hasBCEM(w.rsrc) {
 		v, err := OpenNDIFReader(bytes.NewReader(w.data), int64(len(w.data)), w.rsrc)
+		if err != nil && isSegmentedNDIFErr(err) {
+			v, err = openSegmentedNDIF(path)
+		}
 		if err != nil {
 			return nil, fmt.Errorf("%s (%s): %w", path, w.format, err)
 		}

@@ -46,6 +46,14 @@ func OpenNDIFReader(data io.ReaderAt, dataSize int64, rsrcFork []byte) (*Volume,
 // parseBCEM decodes a Disk Copy 6 NDIF 'bcem' resource block map into a
 // random-access blockMapReader over the NDIF data fork.
 func parseBCEM(data io.ReaderAt, dataSize int64, bcem []byte) (*blockMapReader, error) {
+	return parseBCEMSegment(data, dataSize, bcem, false)
+}
+
+// errSegmentedNDIF is returned when a single NDIF file is one part of a
+// segmented image and the caller did not ask to join the parts.
+var errSegmentedNDIF = errors.New("segmented NDIF")
+
+func parseBCEMSegment(data io.ReaderAt, dataSize int64, bcem []byte, allowSegmented bool) (*blockMapReader, error) {
 	if len(bcem) < bcemHeaderSize {
 		return nil, fmt.Errorf("ndif: bcem resource too short (%d bytes)", len(bcem))
 	}
@@ -53,8 +61,8 @@ func parseBCEM(data io.ReaderAt, dataSize int64, bcem []byte) (*blockMapReader, 
 	// then sectors, max sectors per chunk, data offset, CRC, segmented flag.
 	totalBlocks := uint64(be32(bcem[68:72]))
 	dataOffset := uint64(be32(bcem[76:80]))
-	if be32(bcem[84:88]) != 0 {
-		return nil, fmt.Errorf("%w: segmented Disk Copy 6 NDIF images (split across several files) are not supported; join the segments with Disk Copy first", ErrCompressedImage)
+	if be32(bcem[84:88]) != 0 && !allowSegmented {
+		return nil, fmt.Errorf("%w: %w: segmented Disk Copy 6 NDIF images (split across several files) are not supported; join the segments with Disk Copy first", ErrCompressedImage, errSegmentedNDIF)
 	}
 	if len(bcem) >= 120 && be32(bcem[116:120]) != 0 {
 		return nil, fmt.Errorf("%w: encrypted ShrinkWrap disk images are not supported", ErrCompressedImage)
@@ -119,17 +127,17 @@ func parseBCEM(data io.ReaderAt, dataSize int64, bcem []byte) (*blockMapReader, 
 		case ndifChunkKenCode:
 			codec = codecKenCode
 		case ndifChunkRLE:
-			return nil, fmt.Errorf("%w: Disk Copy 6 NDIF RLE compression (chunk type 0x81, used by ShrinkWrap) is not supported", ErrCompressedImage)
+			codec = codecAppleRLE
 		case ndifChunkLZH:
-			return nil, fmt.Errorf("%w: Disk Copy 6 NDIF LZH compression (chunk type 0x82, used by ShrinkWrap) is not supported", ErrCompressedImage)
+			codec = codecAppleLZH
 		case ndifChunkStuffIt:
-			return nil, fmt.Errorf("%w: ShrinkWrap NDIF compression (chunk type 0xf0) is not supported", ErrCompressedImage)
+			codec = codecShrinkWrap
 		default:
 			return nil, fmt.Errorf("%w: unsupported Disk Copy 6 NDIF chunk type 0x%02x", ErrCompressedImage, e.typ)
 		}
 
 		uncompBytes := secCount * sectorSize
-		if (codec == codecADC || codec == codecKenCode) && uncompBytes > maxChunkDecompBytes {
+		if codec != codecZero && codec != codecRaw && uncompBytes > maxChunkDecompBytes {
 			return nil, fmt.Errorf("ndif: chunk %d decompressed size %d exceeds limit %d", i, uncompBytes, maxChunkDecompBytes)
 		}
 		if codec != codecZero {

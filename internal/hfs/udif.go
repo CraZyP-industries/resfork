@@ -56,6 +56,9 @@ const (
 	codecLZFSE
 	codecLZMA
 	codecKenCode
+	codecAppleRLE
+	codecAppleLZH
+	codecShrinkWrap
 )
 
 type blockChunk struct {
@@ -64,6 +67,12 @@ type blockChunk struct {
 	compOff  int64
 	compLen  int64
 	codec    blockCodec
+
+	// src and srcSize, when set, are the data fork this chunk's compressed
+	// bytes live in. Segmented NDIF images use one data fork per segment.
+	// When nil, the block map's own reader is used.
+	src     io.ReaderAt
+	srcSize int64
 }
 
 type cachedChunk struct {
@@ -160,7 +169,11 @@ func (b *blockMapReader) ReadAt(p []byte, off int64) (int, error) {
 				if inOff+int64(readLen) > ch.compLen {
 					readLen = int(ch.compLen - inOff)
 				}
-				m, err := b.r.ReadAt(p[done:done+readLen], ch.compOff+inOff)
+				rsrc := b.r
+				if ch.src != nil {
+					rsrc = ch.src
+				}
+				m, err := rsrc.ReadAt(p[done:done+readLen], ch.compOff+inOff)
 				if err != nil && !(err == io.EOF && m == readLen) {
 					return done + m, err
 				}
@@ -171,7 +184,7 @@ func (b *blockMapReader) ReadAt(p []byte, off int64) (int, error) {
 					clear(p[done+readLen : done+avail])
 				}
 			}
-		case codecADC, codecZlib, codecBzip2, codecLZFSE, codecLZMA, codecKenCode:
+		case codecADC, codecZlib, codecBzip2, codecLZFSE, codecLZMA, codecKenCode, codecAppleRLE, codecAppleLZH, codecShrinkWrap:
 			data, err := b.getDecompressed(idx)
 			if err != nil {
 				return done, err
@@ -215,12 +228,16 @@ func (b *blockMapReader) getDecompressed(idx int) ([]byte, error) {
 	if wantLen < 0 || wantLen > maxChunkDecompBytes {
 		return nil, fmt.Errorf("chunk %d decompressed size %d exceeds safety limit", idx, wantLen)
 	}
-	if ch.compLen < 0 || ch.compLen > maxChunkCompBytes || ch.compOff < 0 || ch.compOff+ch.compLen > b.rSize {
+	src, srcSize := b.r, b.rSize
+	if ch.src != nil {
+		src, srcSize = ch.src, ch.srcSize
+	}
+	if ch.compLen < 0 || ch.compLen > maxChunkCompBytes || ch.compOff < 0 || ch.compOff+ch.compLen > srcSize {
 		return nil, fmt.Errorf("chunk %d compressed range [%d:+%d] is out of bounds", idx, ch.compOff, ch.compLen)
 	}
 
 	comp := make([]byte, ch.compLen)
-	m, err := b.r.ReadAt(comp, ch.compOff)
+	m, err := src.ReadAt(comp, ch.compOff)
 	if err != nil && !(err == io.EOF && m == len(comp)) {
 		return nil, fmt.Errorf("chunk %d read failed: %w", idx, err)
 	}
@@ -255,6 +272,21 @@ func (b *blockMapReader) getDecompressed(idx int) ([]byte, error) {
 		out, err = decodeKenCode(comp, wantLen)
 		if err != nil {
 			return nil, fmt.Errorf("chunk %d KenCode decompress: %w", idx, err)
+		}
+	case codecAppleRLE:
+		out, err = decodeAppleRLE(comp, wantLen)
+		if err != nil {
+			return nil, fmt.Errorf("chunk %d Apple RLE decompress: %w", idx, err)
+		}
+	case codecAppleLZH:
+		out, err = decodeAppleLZH(comp, wantLen)
+		if err != nil {
+			return nil, fmt.Errorf("chunk %d Apple LZH decompress: %w", idx, err)
+		}
+	case codecShrinkWrap:
+		out, err = decodeShrinkWrap(comp, wantLen)
+		if err != nil {
+			return nil, fmt.Errorf("chunk %d ShrinkWrap decompress: %w", idx, err)
 		}
 	case codecLZFSE:
 		out, err = decodeLZFSE(comp, wantLen)
