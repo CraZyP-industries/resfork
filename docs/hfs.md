@@ -10,10 +10,12 @@ ResFork reads Classic HFS (Mac OS Standard), HFS+, and HFSX disk images in pure 
 | Disk Copy 4.2 | `.dc42`, and `.img` files with an 84-byte Disk Copy 4.2 header |
 | Apple Partition Map | Partitioned disks and `.toast` CD images, including 2048-byte blocks |
 | Wrapped HFS+ | HFS+ volume embedded in an HFS wrapper |
-| UDIF | `.dmg` images using zero-fill, raw, ADC, zlib, or bzip2 data |
-| Disk Copy 6 NDIF | Images using raw, zero-fill, or ADC data described by the `bcem` resource |
+| UDIF | `.dmg` images using zero-fill, raw, ADC, zlib, bzip2, LZFSE, or LZMA (xz) data, with either an XML plist or a binary `blkx` resource fork |
+| Disk Copy 6 NDIF | Images using raw, zero-fill, ADC, KenCode, Apple RLE, Apple LZH, or ShrinkWrap StuffIt data described by the `bcem` resource, including segmented images |
+| DART | Apple DART floppy images (`.dart`, `.image`, or extensionless) using uncompressed, fast (RLE), or best (LZH) compression |
+| Wrapped images | Any of the above inside a MacBinary (`.bin`), BinHex (`.hqx`), or AppleSingle file |
 
-Newer UDIF codecs such as LZFSE and LZMA, and NDIF images using KenCode, are not supported. An NDIF image needs its `bcem` resource fork attached.
+An NDIF image needs its `bcem` resource fork attached, either as a sidecar or xattr, or inside the MacBinary, BinHex, or AppleSingle wrapper. A segmented NDIF image is joined from the other parts in the same folder: each part carries a `bcm#` resource with its segment number, the segment count, and an image ID shared by every part, and the parts are matched by that ID rather than by file name. Any part can be opened. Encrypted ShrinkWrap images are not supported, because they need the password they were encrypted with.
 
 ## List and extract
 

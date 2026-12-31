@@ -376,7 +376,7 @@ One extension maps to one typical Type/Creator pair, so the creator in a rule is
 - Apple Partition Map disks (driver descriptor `ER`, then the `Apple_HFS` partition).
 - Compressed UDIF `.dmg` and Disk Copy 6 NDIF images (see below).
 
-Classic HFS (`BD`), HFS+ (`H+`), and HFSX (`HX`) volumes are supported for reading and extraction—including raw, Disk Copy 4.2, APM / 2048-byte-block `.toast` CD images, HFS+-wrapped-in-HFS embedded volumes, compressed UDIF `.dmg` images (zero-fill, raw, ADC, zlib, and bzip2 in pure Go), and Disk Copy 6 NDIF images (raw, zero-fill, and ADC via their `bcem` resource fork). Newer proprietary codecs (LZFSE, LZMA, KenCode) or bare NDIF files missing their `bcem` resource fork return a clear error. Classic HFS images can also be created from a host directory with `resfork hfs create`.
+Classic HFS (`BD`), HFS+ (`H+`), and HFSX (`HX`) volumes are supported for reading and extraction—including raw, Disk Copy 4.2, APM / 2048-byte-block `.toast` CD images, HFS+-wrapped-in-HFS embedded volumes, compressed UDIF `.dmg` images (zero-fill, raw, ADC, zlib, and bzip2 in pure Go), and Disk Copy 6 NDIF images (raw, zero-fill, ADC, KenCode, Apple RLE, Apple LZH, and ShrinkWrap StuffIt via their `bcem` resource fork, including segmented images whose parts are in the same folder). UDIF images may also use LZFSE or LZMA. Bare NDIF files missing their `bcem` resource fork, and encrypted ShrinkWrap images, return a clear error. Classic HFS images can also be created from a host directory with `resfork hfs create`.
 
 ```sh
 resfork hfs ls disk.img

@@ -37,6 +37,7 @@ type inspectJSON struct {
 	Inited           bool   `json:"inited"`
 	Sidecar          string `json:"sidecar,omitempty"`
 	IsDir            bool   `json:"is_dir,omitempty"`
+	IsDiskImage      bool   `json:"is_disk_image,omitempty"`
 }
 
 func cmdInspect(args []string, stdout, stderr io.Writer) error {

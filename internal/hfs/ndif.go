@@ -16,6 +16,9 @@ const (
 	ndifChunkZero    uint8 = 0x00
 	ndifChunkRaw     uint8 = 0x02
 	ndifChunkKenCode uint8 = 0x80
+	ndifChunkRLE     uint8 = 0x81
+	ndifChunkLZH     uint8 = 0x82
+	ndifChunkStuffIt uint8 = 0xF0
 	ndifChunkADC     uint8 = 0x83
 	ndifChunkEnd     uint8 = 0xFF
 )
@@ -43,10 +46,27 @@ func OpenNDIFReader(data io.ReaderAt, dataSize int64, rsrcFork []byte) (*Volume,
 // parseBCEM decodes a Disk Copy 6 NDIF 'bcem' resource block map into a
 // random-access blockMapReader over the NDIF data fork.
 func parseBCEM(data io.ReaderAt, dataSize int64, bcem []byte) (*blockMapReader, error) {
+	return parseBCEMSegment(data, dataSize, bcem, false)
+}
+
+// errSegmentedNDIF is returned when a single NDIF file is one part of a
+// segmented image and the caller did not ask to join the parts.
+var errSegmentedNDIF = errors.New("segmented NDIF")
+
+func parseBCEMSegment(data io.ReaderAt, dataSize int64, bcem []byte, allowSegmented bool) (*blockMapReader, error) {
 	if len(bcem) < bcemHeaderSize {
 		return nil, fmt.Errorf("ndif: bcem resource too short (%d bytes)", len(bcem))
 	}
-	totalBlocks := uint64(be32(bcem[64:68]))
+	// The bcem header is: version u16, driver u16, name Str63 (64 bytes),
+	// then sectors, max sectors per chunk, data offset, CRC, segmented flag.
+	totalBlocks := uint64(be32(bcem[68:72]))
+	dataOffset := uint64(be32(bcem[76:80]))
+	if be32(bcem[84:88]) != 0 && !allowSegmented {
+		return nil, fmt.Errorf("%w: %w: segmented Disk Copy 6 NDIF images (split across several files) are not supported; join the segments with Disk Copy first", ErrCompressedImage, errSegmentedNDIF)
+	}
+	if len(bcem) >= 120 && be32(bcem[116:120]) != 0 {
+		return nil, fmt.Errorf("%w: encrypted ShrinkWrap disk images are not supported", ErrCompressedImage)
+	}
 	numEntries := int(be32(bcem[124:128]))
 	if numEntries <= 0 || numEntries > maxTotalBlockChunks {
 		return nil, fmt.Errorf("ndif: invalid bcem entry count %d", numEntries)
@@ -105,17 +125,24 @@ func parseBCEM(data io.ReaderAt, dataSize int64, bcem []byte) (*blockMapReader, 
 		case ndifChunkADC:
 			codec = codecADC
 		case ndifChunkKenCode:
-			return nil, fmt.Errorf("%w: Disk Copy 6 NDIF KenCode compression (0x80) is not supported", ErrCompressedImage)
+			codec = codecKenCode
+		case ndifChunkRLE:
+			codec = codecAppleRLE
+		case ndifChunkLZH:
+			codec = codecAppleLZH
+		case ndifChunkStuffIt:
+			codec = codecShrinkWrap
 		default:
 			return nil, fmt.Errorf("%w: unsupported Disk Copy 6 NDIF chunk type 0x%02x", ErrCompressedImage, e.typ)
 		}
 
 		uncompBytes := secCount * sectorSize
-		if codec == codecADC && uncompBytes > maxChunkDecompBytes {
+		if codec != codecZero && codec != codecRaw && uncompBytes > maxChunkDecompBytes {
 			return nil, fmt.Errorf("ndif: chunk %d decompressed size %d exceeds limit %d", i, uncompBytes, maxChunkDecompBytes)
 		}
 		if codec != codecZero {
-			if e.dataLen > uint64(dataSize) || e.dataOff > uint64(dataSize)-e.dataLen {
+			e.dataOff += dataOffset
+			if e.dataOff < dataOffset || e.dataLen > uint64(dataSize) || e.dataOff > uint64(dataSize)-e.dataLen {
 				return nil, fmt.Errorf("ndif: chunk %d data range [%d:+%d] is outside data fork (%d bytes)", i, e.dataOff, e.dataLen, dataSize)
 			}
 		}
@@ -226,4 +253,84 @@ func looksLikeBareNDIF(path, finderType, finderCreator string) bool {
 		return true
 	}
 	return false
+}
+
+// extractAllRsrcByType returns all resource payloads matching wantType in the
+// given raw Macintosh resource fork, ordered by resource ID ascending.
+func extractAllRsrcByType(b []byte, wantType string) ([][]byte, error) {
+	if len(b) < 16 {
+		return nil, errors.New("resource fork too short")
+	}
+	dataOff := uint64(be32(b[0:4]))
+	mapOff := uint64(be32(b[4:8]))
+	dataLen := uint64(be32(b[8:12]))
+	mapLen := uint64(be32(b[12:16]))
+
+	total := uint64(len(b))
+	if dataOff > total || dataLen > total-dataOff {
+		return nil, errors.New("resource fork data section out of bounds")
+	}
+	if mapOff > total || mapLen > total-mapOff || mapLen < 30 {
+		return nil, errors.New("resource fork map section out of bounds")
+	}
+
+	rmap := b[mapOff : mapOff+mapLen]
+	rdata := b[dataOff : dataOff+dataLen]
+	typeListOff := uint64(be16(rmap[24:26]))
+	if typeListOff+2 > mapLen {
+		return nil, errors.New("resource fork type list out of bounds")
+	}
+
+	numTypesRaw := be16(rmap[typeListOff : typeListOff+2])
+	if numTypesRaw == 0xFFFF {
+		return nil, nil
+	}
+	numTypes := int(numTypesRaw) + 1
+	if typeListOff+2+uint64(numTypes)*8 > mapLen {
+		return nil, errors.New("resource fork type list truncated")
+	}
+
+	type item struct {
+		id   int16
+		data []byte
+	}
+	var items []item
+	for i := 0; i < numTypes; i++ {
+		teOff := typeListOff + 2 + uint64(i)*8
+		typ := string(rmap[teOff : teOff+4])
+		if typ != wantType {
+			continue
+		}
+		count := int(be16(rmap[teOff+4:teOff+6])) + 1
+		refOff := typeListOff + uint64(be16(rmap[teOff+6:teOff+8]))
+		if refOff+uint64(count)*12 > mapLen {
+			return nil, errors.New("resource fork reference list truncated")
+		}
+		for j := 0; j < count; j++ {
+			re := rmap[refOff+uint64(j)*12 : refOff+uint64(j+1)*12]
+			id := int16(be16(re[0:2]))
+			dOff := uint64(re[5])<<16 | uint64(re[6])<<8 | uint64(re[7])
+			if dOff+4 > dataLen {
+				return nil, errors.New("resource data entry out of bounds")
+			}
+			rLen := uint64(be32(rdata[dOff : dOff+4]))
+			if dOff+4+rLen > dataLen {
+				return nil, errors.New("resource data payload out of bounds")
+			}
+			payload := make([]byte, rLen)
+			copy(payload, rdata[dOff+4:dOff+4+rLen])
+			items = append(items, item{id: id, data: payload})
+		}
+	}
+	// Stable sort by resource ID ascending.
+	for i := 1; i < len(items); i++ {
+		for j := i; j > 0 && items[j].id < items[j-1].id; j-- {
+			items[j], items[j-1] = items[j-1], items[j]
+		}
+	}
+	out := make([][]byte, len(items))
+	for i, it := range items {
+		out[i] = it.data
+	}
+	return out, nil
 }
