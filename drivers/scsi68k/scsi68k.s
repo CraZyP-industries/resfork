@@ -160,13 +160,22 @@ boot_install:
         addi.b  #'0', %d0
         move.b  %d0, (drvr_name - drvr_header + 13)(%a3)
 
+        | Allocate private storage BEFORE dereferencing the unlocked DCE handle,
+        | because _NewPtrSysClear can compact the System Heap and relocate the DCE.
+        moveq   #privSize, %d0
+        .word   _NewPtrSysClear
+        tst.l   %d0
+        bne.w   boot_fail
+        movea.l %a0, %a4                | A4 = drvPriv pointer
+        move.w  %d5, privSCSIID(%a4)
+
         | Install DCE into Unit Table via _DrvrInstallRsrvMem
         move.w  %d7, %d0                | D0.W = refNum
         .word   _DrvrInstallRsrv
         tst.w   %d0
         bne.w   boot_fail
 
-        | Fetch DCE pointer from UTableBase[unitNum]
+        | Fetch DCE pointer from UTableBase[unitNum] (no heap calls while A2 is live)
         movea.l UTableBase, %a0
         move.w  %d6, %d0
         lsl.w   #2, %d0                 | unitNum * 4
@@ -175,19 +184,11 @@ boot_install:
         beq.w   boot_fail
         movea.l (%a0), %a2              | A2 = DCE pointer
 
-        | Populate DCE fields
+        | Populate all DCE fields together
         move.l  %a3, dCtlDriver(%a2)    | direct Ptr (dRAMBased = 0)
         move.w  #(drvrFlagsVal + dOpenedMask), dCtlFlags(%a2)
         move.w  %d7, dCtlRefNum(%a2)
-
-        | Allocate private storage
-        moveq   #privSize, %d0
-        .word   _NewPtrSysClear
-        tst.l   %d0
-        bne.w   boot_fail
-        movea.l %a0, %a4                | A4 = drvPriv pointer
         move.l  %a4, dCtlStorage(%a2)
-        move.w  %d5, privSCSIID(%a4)
 
         | Allocate 512-byte sector buffer on stack to scan Apple Partition Map
         lea     -512(%sp), %sp
