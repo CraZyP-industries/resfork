@@ -339,7 +339,7 @@ func TestApple2DocsSuggestEndpoint(t *testing.T) {
 		if !res.Apple2 || res.VolumeName != "PRINCE.PERSIA" {
 			t.Fatalf("%s: apple2=%v volume=%q", name, res.Apple2, res.VolumeName)
 		}
-		if len(res.Suggestions) == 0 || res.Suggestions[0].Title != "Prince of Persia - Manual.pdf" || res.Suggestions[0].URL == "" {
+		if len(res.Suggestions) == 0 || res.Suggestions[0].Title != "Prince of Persia - Manual" || res.Suggestions[0].URL == "" {
 			t.Fatalf("%s: suggestions %+v", name, res.Suggestions)
 		}
 	}

@@ -414,7 +414,16 @@ GET /api/archive/apple2-docs/suggest?path=disks/Prince%20of%20Persia.po
 ```
 
 ```json
-{"ok":true,"connector":"apple2-docs","path":"disks/Prince of Persia.po","apple2":true,"format":"prodos","volume_name":"PRINCE.OF.PERSIA","matched_from":["PRINCE.OF.PERSIA","Prince of Persia"],"suggestions":[{"title":"Prince of Persia - Manual.pdf","path":"Software/Broderbund/Prince of Persia/Manuals/Prince of Persia - Manual.pdf","folder":"Software/Broderbund/Prince of Persia/Manuals","url":"https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Software/Broderbund/Prince%20of%20Persia/Manuals/Prince%20of%20Persia%20-%20Manual.pdf","score":1,"matched_on":"PRINCE.OF.PERSIA"}]}
+{"ok":true,"connector":"apple2-docs","path":"disks/Prince of Persia.po","apple2":true,"format":"prodos","volume_name":"PRINCE.OF.PERSIA","matched_from":["PRINCE.OF.PERSIA","Prince of Persia"],"suggestions":[{"id":"mh-aec5d0a5-2edc-828e-93ff-05c934a896d0","source":"apple2_docs","source_url":"https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Software/Broderbund/Prince%20of%20Persia/Manuals/Prince%20of%20Persia%20-%20Manual.pdf","license_note":"Apple II Documentation Project; credit the project and the original rights holder. Rights unclear unless this file has a license or permission note.","rights_status":"unclear","platform":"apple2","region":"unknown","serial":null,"title":"Prince of Persia - Manual","doc_type":"manual","sha256":null,"page_count":null,"complete":null,"dpi":null,"path":"Software/Broderbund/Prince of Persia/Manuals/Prince of Persia - Manual.pdf","folder":"Software/Broderbund/Prince of Persia/Manuals","url":"https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Software/Broderbund/Prince%20of%20Persia/Manuals/Prince%20of%20Persia%20-%20Manual.pdf","score":1,"matched_on":"PRINCE.OF.PERSIA"}]}
 ```
 
 `apple2` is false and `suggestions` is empty when the file isn't an Apple II disk image; in that case the mirror isn't contacted. `path` is required and must stay inside the share. Download a suggestion with `POST /api/archive/apple2-docs/download`, passing its `folder` as `id` and its `path` as `file`.
+
+Each suggestion is a Manuals Hub version 1 index record:
+
+- `id` is derived from the source and the file's path within the Apple II Documentation Project, so it stays the same across requests and when the configured mirror changes.
+- `source` is `apple2_docs`. `source_url` is the configured mirror base followed by the percent-encoded path from `index.txt`.
+- `title` is the file name without its extension. `platform` is `apple2`, or another Apple platform when the path clearly names Apple I, Apple III, Lisa or Macintosh. `doc_type` is inferred from the file and folder names.
+- `rights_status` is `unclear`, since the archive doesn't confirm rights for every file. `region` is `unknown`. Unknown optional details (`serial`, `sha256`, `page_count`, `complete`, `dpi`) are `null`. ResFork doesn't download manuals to fill in metadata.
+
+Suggestions keep the existing ResFork fields: `score` (the match score, from 0 to 1), `matched_on` (the name that matched), `path` and `folder` (used to download the file), and `url` (the same as `source_url`). Manuals Hub records don't allow additional fields, so remove these five fields before publishing a suggestion to a Manuals Hub shard.

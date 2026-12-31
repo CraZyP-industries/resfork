@@ -159,7 +159,7 @@ func apple2MatchScore(name string, docTokens []string, docJoined string) float64
 }
 
 type apple2ManualSuggestion struct {
-	Title     string  `json:"title"`
+	apple2ManualRecord
 	Path      string  `json:"path"`
 	Folder    string  `json:"folder"`
 	URL       string  `json:"url"`
@@ -227,7 +227,7 @@ func suggestApple2Manuals(index []string, names []string, limit int) []apple2Man
 			}
 		}
 		cands = append(cands, cand{apple2ManualSuggestion{
-			Title: path.Base(p), Path: p, Folder: dir, Score: float64(int(best*100+0.5)) / 100, MatchedOn: bestName,
+			apple2ManualRecord: apple2ManualRecord{Title: path.Base(p)}, Path: p, Folder: dir, Score: float64(int(best*100+0.5)) / 100, MatchedOn: bestName,
 		}, pref, extra})
 	}
 	sort.SliceStable(cands, func(i, j int) bool {
@@ -575,7 +575,9 @@ func (d *daemon) handleApple2DocsSuggest(w http.ResponseWriter, r *http.Request)
 	}
 	out.Suggestions = suggestApple2Manuals(index, info.Names, apple2DocsSuggestMax)
 	for i := range out.Suggestions {
-		out.Suggestions[i].URL = joinMirrorURL(base, out.Suggestions[i].Path, false)
+		rec := newApple2ManualRecord(base, out.Suggestions[i].Path)
+		out.Suggestions[i].apple2ManualRecord = rec
+		out.Suggestions[i].URL = rec.SourceURL
 	}
 	writeAPIJSON(w, http.StatusOK, out)
 }
