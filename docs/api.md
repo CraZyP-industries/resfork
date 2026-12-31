@@ -44,6 +44,7 @@ All other POST, PUT, and DELETE requests to `/api/` return 403.
 | GET | [`/api/inspect`](#get-apiinspect) | Inspect a file |
 | POST | [`/api/set-tc`](#post-apiset-tc) | Set Type/Creator |
 | POST | [`/api/set-flags`](#post-apiset-flags) | Set Finder labels and flags |
+| POST | [`/api/set-comment`](#post-apiset-comment) | Set or clear a Finder comment |
 | POST | [`/api/fix-tc`](#post-apifix-tc) | Repair Type/Creator |
 | POST | [`/api/fix-icons`](#post-apifix-icons) | Repair icon flags |
 | POST | [`/api/unpack`](#post-apiunpack) | Unpack a file |
@@ -52,7 +53,11 @@ All other POST, PUT, and DELETE requests to `/api/` return 403.
 | POST | [`/api/migrate`](#post-apimigrate) | Migrate sidecars |
 | GET | [`/api/lookup`](#get-apilookup) | Search the catalog |
 | GET | [`/api/hfs/ls`](#get-apihfsls) | List a disk image |
-| POST | [`/api/hfs/extract`](#post-apihfsextract) | Extract a disk image |
+| POST | [`/api/hfs/extract`](#post-apihfsextract) | Extract a disk image (or selected entries) |
+| POST | [`/api/hfs/add`](#post-apihfsadd) | Add a file to a Classic HFS image |
+| POST | [`/api/hfs/replace`](#post-apihfsreplace) | Replace a file in a Classic HFS image |
+| POST | [`/api/hfs/rm`](#post-apihfsrm) | Remove a file or folder from a Classic HFS image |
+| POST | [`/api/hfs/mkdir`](#post-apihfsmkdir) | Create a folder in a Classic HFS image |
 | POST | [`/api/hfs/create`](#post-apihfscreate) | Create a disk image |
 | POST | [`/api/hfs/fix-icons`](#post-apihfsfix-icons) | Repair icons in a disk image |
 | POST | [`/api/hfs/bluescsi`](#post-apihfsbluescsi) | Prepare a BlueSCSI/ZuluSCSI image |
@@ -99,6 +104,14 @@ Query: `path`. Returns `{"ok":true,"file":{...},"sidecar_style":...}`. If the fi
 ```
 
 Give at least one of `type`, `creator`, or `flags`. Type and Creator must each be four bytes. `flags` is a string holding a decimal or `0x` hexadecimal value. Optional: `backend`, `dry_run`.
+
+### POST /api/set-comment
+
+```json
+{"path":"Read Me","comment":"Saved from Classic Mac"}
+```
+
+Sets or clears (`""`) the Finder Get Info comment (up to 200 bytes). Optional: `backend`, `dry_run`. `GET /api/inspect` returns `file.comment` when set.
 
 ### POST /api/set-flags
 
@@ -285,8 +298,42 @@ Query: `path`. Returns `{"ok":true,"path":...,"volume":{...},"entries":[...]}`. 
 ### POST /api/hfs/extract
 
 ```json
-{"path":"disk.img","out":"from-disk","backend":"xattr","dry_run":true}
+{"path":"disk.img","out":"from-disk","backend":"xattr","dry_run":true,"entry":"Apps/Docs/Letter"}
 ```
+
+Pass optional `entry` (string) or `entries` (array of strings) to extract only specific files or folders instead of the whole image.
+
+### POST /api/hfs/add
+
+```json
+{"path":"disk.img","src":"Apps/MyApp","dst":"Apps/MyApp","overwrite":false,"parents":true}
+```
+
+Adds a file from the share into a Classic HFS raw, DC42, or APM image, keeping its forks and Finder info. Returns 409 if the destination already exists unless `overwrite: true`.
+
+### POST /api/hfs/replace
+
+```json
+{"path":"disk.img","src":"Apps/MyApp-v2","dst":"Apps/MyApp"}
+```
+
+Replaces an existing file inside a Classic HFS image.
+
+### POST /api/hfs/rm
+
+```json
+{"path":"disk.img","entry":"Apps/OldFolder","recursive":true}
+```
+
+Removes a file or folder from a Classic HFS image. Non-empty folders require `recursive: true`.
+
+### POST /api/hfs/mkdir
+
+```json
+{"path":"disk.img","entry":"Apps/Utilities","parents":true}
+```
+
+Creates a folder inside a Classic HFS image.
 
 `out` defaults to `<image>-extracted` beside the image and must be a subfolder of the root. `backend` defaults to the server backend. Returns `files`, `dirs`, and `entries`. Extracting writes over files with the same names in the output folder.
 

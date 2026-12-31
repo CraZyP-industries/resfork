@@ -22,4 +22,3 @@
 
 - Since v0.7.0, uploading a file keeps an existing file with the same name and returns 409, unless `overwrite=true` or `force=true` is sent.
 - Since v0.7.0, HFS extraction, HFS creation, `hfs fix-icons`, and BlueSCSI preparation keep existing output files and report which path exists, unless `--overwrite` or `overwrite: true` is used.
-- HFS extraction renames the folder custom-icon file `Icon\r` to `Icon_`. See [HFS disk images](hfs.md).

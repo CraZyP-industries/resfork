@@ -27,6 +27,7 @@ Commands:
   inspect   Show forks, Type/Creator, Finder flags, and storage backend
   set-tc    Set Type/Creator/Finder flags on live files
   set-flags Set Classic Mac Finder flags and label color on live files/folders
+  set-comment Show or set the Classic Mac Finder Get Info comment on live files/folders
   fix-tc    Auto-detect and repair missing or broken Type/Creator codes
   fix-icons Audit and repair Classic Mac Finder icon flags, Icon\r, and Desktop DB
   unpack    Unpack .bin, .hqx, .as, ._*, .AppleDouble, .sit, .sitx, .sea, or .cpt files
@@ -62,6 +63,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cmdSetTC(args[1:], stdout, stderr)
 	case "set-flags":
 		err = cmdSetFlags(args[1:], stdout, stderr)
+	case "set-comment":
+		err = cmdSetComment(args[1:], stdout, stderr)
 	case "fix-tc":
 		err = cmdFixTC(args[1:], stdout, stderr)
 	case "fix-icons":
@@ -241,6 +244,7 @@ type loaded struct {
 	Creator   string
 	Flags     uint16
 	HasFinder bool
+	Comment   string
 	IsDir     bool
 	meta      fork.Meta
 	obj       *fork.Object
@@ -285,7 +289,7 @@ func fromCodecFile(path string, f *codec.File) *loaded {
 	l := &loaded{
 		Path: path, Name: f.Name, Backend: f.Format, Format: f.Version,
 		DataSize: int64(len(f.DataFork)), RsrcSize: int64(len(f.ResourceFork)),
-		Type: f.Type, Creator: f.Creator, Flags: f.Flags, HasFinder: f.HasFinder, file: f,
+		Type: f.Type, Creator: f.Creator, Flags: f.Flags, HasFinder: f.HasFinder, Comment: f.Comment, file: f,
 	}
 	if l.Name == "" {
 		l.Name = filepath.Base(path)
@@ -333,7 +337,7 @@ func loadAny(path string) (*loaded, error) {
 	l := &loaded{
 		Path: path, Name: obj.Name, Backend: obj.Backend, DataSize: obj.DataSize,
 		RsrcSize: int64(len(obj.Meta.ResourceFork)), IsDir: obj.IsDir,
-		HasFinder: obj.Meta.HasFinder, meta: obj.Meta, obj: obj,
+		HasFinder: obj.Meta.HasFinder, Comment: obj.Meta.Comment, meta: obj.Meta, obj: obj,
 	}
 	if obj.Meta.HasFinder {
 		l.Type = obj.Meta.FinderInfo.Type()

@@ -22,6 +22,7 @@ When a command uses the common recursive walker, `-r` visits regular files and s
 | [`set-tc`](#set-tc) | Set Type, Creator, and Finder flags |
 | [`fix-tc`](#fix-tc) | Detect and repair Type/Creator codes |
 | [`set-flags`](#set-flags) | Set Finder labels and flags |
+| [`set-comment`](#set-comment) | Set or clear Finder Get Info comments |
 | [`fix-icons`](#fix-icons) | Repair icon flags |
 | [`unpack`](#unpack) | Unpack containers and archives |
 | [`pack`](#pack) | Pack files for transfer |
@@ -124,6 +125,28 @@ Labels are `0` none, `1` gray, `2` green, `3` purple, `4` blue, `5` yellow, `6` 
 
 ```sh
 resfork set-flags --label blue --invisible false "Read Me"
+```
+
+## set-comment
+
+```text
+resfork set-comment [options] <path...>
+```
+
+Sets or clears the Classic Mac Finder Get Info comment (up to 200 bytes) on live files and folders. Works with both Netatalk xattrs and AppleDouble sidecars without clobbering Finder info or dates.
+
+| Flag | Default | Meaning |
+|---|---|---|
+| `--comment` | | Comment text (max 200 bytes) |
+| `--clear` | off | Clear the existing comment |
+| `--backend` | `auto` | `auto`, `xattr`, `appledouble`, or `dotunderscore` |
+| `--dry-run` | off | Show changes without writing |
+| `-r` | off | Recurse into directories |
+| `--json` | off | Output JSON |
+
+```sh
+resfork set-comment --comment "Original System 7 floppy copy" "Read Me"
+resfork set-comment --clear "Read Me"
 ```
 
 ## fix-icons
@@ -389,10 +412,21 @@ Lists the volume and every folder and file in a disk image. `list` is an alias.
 ### hfs extract
 
 ```text
-resfork hfs extract [options] <image>
+resfork hfs extract [options] <image> [path...]
 ```
 
-Extracts every folder and file, keeping both forks, Finder info, and dates. The default output is `<image>-extracted` beside the image, without the image's extension.
+Extracts the whole volume, or only the named HFS files or folders, keeping both forks, Finder info, custom folder `Icon\r` files, and dates. The default output is `<image>-extracted` beside the image, without the image's extension.
+
+### hfs add / replace / rm / mkdir
+
+```text
+resfork hfs add [--backend auto|...] [--overwrite] [-p] [--json] <image> <src-file> [dst-path]
+resfork hfs replace [--backend auto|...] [--json] <image> <src-file> <dst-path>
+resfork hfs rm [-r] [--json] <image> <hfs-path>
+resfork hfs mkdir [-p] [--json] <image> <hfs-path>
+```
+
+Edits an existing Classic HFS raw, Disk Copy 4.2, or APM image safely via temp copy and atomic replace, preserving forks, Type/Creator, Finder info, and boot blocks.
 
 | Flag | Default | Meaning |
 |---|---|---|

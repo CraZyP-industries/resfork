@@ -167,8 +167,31 @@ type Entry struct {
 	dataExt  []extent
 	rsrcExt  []extent
 	comps    []string // raw path components (names may contain '/')
+	rawName  []byte   // exact Mac OS Roman bytes for Classic HFS
 	dataPhys int64
 	rsrcPhys int64
+}
+
+// FindEntry looks up an entry by its HFS path (e.g. "Apps/Docs/Letter").
+// Leading and trailing slashes are ignored. Exact match is tried first,
+// followed by Classic HFS case-insensitive matching.
+func (v *Volume) FindEntry(target string) (Entry, bool) {
+	clean := strings.Trim(target, "/")
+	if clean == "" {
+		return Entry{}, false
+	}
+	for _, e := range v.entries {
+		if e.Path == clean {
+			return e, true
+		}
+	}
+	wantFold := foldedKey(EncodeMacRoman(clean))
+	for _, e := range v.entries {
+		if foldedKey(EncodeMacRoman(e.Path)) == wantFold {
+			return e, true
+		}
+	}
+	return Entry{}, false
 }
 
 // Open opens an HFS, HFS+, HFSX, UDIF (.dmg), or Disk Copy 6 NDIF disk image file.
@@ -990,7 +1013,8 @@ func (v *Volume) loadCatalog() error {
 		if nl > 31 || 7+nl > len(key) {
 			return fmt.Errorf("catalog key has bad name length %d", nl)
 		}
-		name := DecodeMacRoman(key[7 : 7+nl])
+		rawName := append([]byte(nil), key[7:7+nl]...)
+		name := DecodeMacRoman(rawName)
 		if len(data) < 2 {
 			return nil
 		}
@@ -1003,6 +1027,7 @@ func (v *Volume) loadCatalog() error {
 			}
 			e := Entry{
 				Name:       name,
+				rawName:    rawName,
 				IsDir:      true,
 				CNID:       be32(data[6:10]),
 				ParentCNID: parent,
@@ -1021,6 +1046,7 @@ func (v *Volume) loadCatalog() error {
 			}
 			e := Entry{
 				Name:       name,
+				rawName:    rawName,
 				CNID:       be32(data[20:24]),
 				ParentCNID: parent,
 				Type:       string(data[4:8]),

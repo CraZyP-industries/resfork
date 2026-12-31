@@ -2,6 +2,7 @@ package main
 
 import (
 	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
@@ -35,6 +36,7 @@ type inspectJSON struct {
 	Invisible        bool   `json:"invisible"`
 	Stationery       bool   `json:"stationery"`
 	Inited           bool   `json:"inited"`
+	Comment          string `json:"comment,omitempty"`
 	Sidecar          string `json:"sidecar,omitempty"`
 	IsDir            bool   `json:"is_dir,omitempty"`
 }
@@ -66,6 +68,7 @@ func cmdInspect(args []string, stdout, stderr io.Writer) error {
 			Label: dec.Label, LabelName: dec.LabelName,
 			HasBundle: dec.HasBundle, HasCustomIcon: dec.HasCustomIcon,
 			Invisible: dec.Invisible, Stationery: dec.Stationery, Inited: dec.Inited,
+			Comment: l.Comment,
 			IsDir: l.IsDir,
 		}
 		if l.obj != nil {
@@ -92,6 +95,9 @@ func cmdInspect(args []string, stdout, stderr io.Writer) error {
 		} else {
 			fmt.Fprintf(stdout, "  type/creator:   (no Finder info)\n")
 		}
+		if l.Comment != "" {
+			fmt.Fprintf(stdout, "  comment:        %s\n", l.Comment)
+		}
 		return nil
 	})
 	if *asJSON {
@@ -110,6 +116,84 @@ func quoteCode(s string) string {
 		return "(none)"
 	}
 	return "'" + code(s) + "'"
+}
+
+// ---------- set-comment ----------
+
+type setCommentResult struct {
+	Path    string `json:"path"`
+	Comment string `json:"comment"`
+	Backend string `json:"backend"`
+	Action  string `json:"action"`
+}
+
+func cmdSetComment(args []string, stdout, stderr io.Writer) error {
+	fs := newFlags("set-comment", stderr)
+	comment := fs.String("comment", "", "Finder Get Info comment (max 200 bytes)")
+	clearFlag := fs.Bool("clear", false, "clear the Finder comment")
+	backend := fs.String("backend", "auto", "where to store: auto, xattr, appledouble, dotunderscore")
+	dry := fs.Bool("dry-run", false, "show changes without writing")
+	asJSON := fs.Bool("json", false, "output JSON")
+	rec := fs.Bool("r", false, "recurse into directories")
+	paths, err := parseFlags(fs, args)
+	if err != nil {
+		return err
+	}
+	if len(paths) == 0 {
+		return errors.New("set-comment needs at least one path")
+	}
+	commentSet := false
+	fs.Visit(func(f *flag.Flag) {
+		if f.Name == "comment" {
+			commentSet = true
+		}
+	})
+	if !commentSet && !*clearFlag {
+		return errors.New("set-comment needs --comment <text> or --clear")
+	}
+	val := *comment
+	if *clearFlag {
+		val = ""
+	}
+	if len(val) > fork.MaxCommentLen {
+		return fmt.Errorf("comment is %d bytes (Classic Mac limit is %d bytes)", len(val), fork.MaxCommentLen)
+	}
+	var results []setCommentResult
+	werr := walk(paths, *rec, func(p string) error {
+		be, style, err := fork.ChooseBackend(p, *backend)
+		if err != nil {
+			return err
+		}
+		action := "set-comment"
+		if val == "" {
+			action = "clear-comment"
+		}
+		if *dry {
+			action = "would " + action
+		} else {
+			if err := fork.StoreMeta(p, be, style, fork.Meta{Comment: val, HasComment: true}); err != nil {
+				return err
+			}
+		}
+		r := setCommentResult{Path: p, Comment: val, Backend: be, Action: action}
+		if *asJSON {
+			results = append(results, r)
+		} else if val == "" {
+			fmt.Fprintf(stdout, "%s: %s [%s]\n", p, action, be)
+		} else {
+			fmt.Fprintf(stdout, "%s: %s %q [%s]\n", p, action, val, be)
+		}
+		return nil
+	})
+	if *asJSON {
+		if results == nil {
+			results = []setCommentResult{}
+		}
+		if err := writeJSON(stdout, results); err != nil {
+			return err
+		}
+	}
+	return werr
 }
 
 // ---------- set-tc ----------

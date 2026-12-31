@@ -21,14 +21,23 @@ Newer UDIF codecs such as LZFSE and LZMA, and NDIF images using KenCode, are not
 resfork hfs ls disk.img
 resfork hfs extract --dry-run disk.img
 resfork hfs extract --out /srv/mac/from-image --backend xattr disk.img
+resfork hfs extract --out /srv/mac/picked disk.img "Apps/Docs/Letter" "Read Me"
 ```
 
-Listing and extracting don't change the image. Extraction keeps both forks, Finder info, and dates. File and folder names are written safely for Linux: `/`, backslashes, and control characters become `_`; `.` becomes `_`; and `..` becomes `__`. If two names in the image become the same, the later one gets `~2`, `~3`, and so on.
+Listing and extracting don't change the image. Pass one or more HFS paths after the image to extract only those files or folders instead of the whole volume. Extraction keeps both forks, Finder info (including folder Finder info), and dates. File and folder names are written safely for Linux: `/`, backslashes, and control characters become `_`; `.` becomes `_`; and `..` becomes `__`. The Classic Mac folder custom-icon file `Icon\r` is preserved verbatim (and Samba `vfs_fruit` `Icon\uf00d` maps back to `Icon\r` when packing), so custom folder icons survive extract and repack. If two names in the image become the same, the later one gets `~2`, `~3`, and so on.
 
 By default, extraction refuses to write anything if any output file, or an AppleDouble sidecar for one, already exists, and reports which path exists. Add `--overwrite` to replace existing files. In the API, send `overwrite: true` (or `force: true`); otherwise an existing output returns 409.
 
-!!! warning "Folder custom icons"
-    A Classic Mac folder stores its custom icon in a file named `Icon` followed by a carriage return. In v0.6.0, extraction replaces that control character, so the file becomes `Icon_`. This also affects `hfs fix-icons` and `hfs bluescsi` when they repack an existing image.
+## Edit an existing image
+
+```sh
+resfork hfs mkdir -p disk.img "Apps/Utilities"
+resfork hfs add disk.img /srv/mac/MyApp "Apps/Utilities/MyApp"
+resfork hfs replace disk.img /srv/mac/MyApp-v2 "Apps/Utilities/MyApp"
+resfork hfs rm -r disk.img "Apps/Utilities"
+```
+
+Editing works on Classic HFS raw (`.dsk`, `.img`, `.hfs`, `.hda`), Disk Copy 4.2 (`.dc42`), and Apple Partition Map (`.apm`, `.hda`) images. Added and replaced files keep their data fork, resource fork, Type/Creator, Finder info, and dates. Changes rebuild the Catalog B-tree, Extents B-tree, and Volume Bitmap cleanly, verify the result before writing, and replace the image atomically via a temporary copy.
 
 ## Create an image
 

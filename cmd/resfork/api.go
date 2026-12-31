@@ -110,6 +110,7 @@ func (d *daemon) routes() http.Handler {
 	mux.HandleFunc("GET /api/inspect", d.handleInspect)
 	mux.HandleFunc("POST /api/set-tc", d.handleSetTC)
 	mux.HandleFunc("POST /api/set-flags", d.handleSetFlags)
+	mux.HandleFunc("POST /api/set-comment", d.handleSetComment)
 	mux.HandleFunc("POST /api/fix-tc", d.handleFixTC)
 	mux.HandleFunc("POST /api/fix-icons", d.handleFixIcons)
 	mux.HandleFunc("POST /api/unpack", d.handleUnpack)
@@ -123,6 +124,10 @@ func (d *daemon) routes() http.Handler {
 	mux.HandleFunc("POST /api/hfs/extract", d.handleHFSExtract)
 	mux.HandleFunc("POST /api/hfs/create", d.handleHFSCreate)
 	mux.HandleFunc("POST /api/hfs/fix-icons", d.handleHFSFixIcons)
+	mux.HandleFunc("POST /api/hfs/add", d.handleHFSAdd)
+	mux.HandleFunc("POST /api/hfs/replace", d.handleHFSReplace)
+	mux.HandleFunc("POST /api/hfs/rm", d.handleHFSRemove)
+	mux.HandleFunc("POST /api/hfs/mkdir", d.handleHFSMkdir)
 	mux.HandleFunc("GET /api/rsrc", d.handleRsrc)
 	mux.HandleFunc("GET /api/rules", d.handleGetRules)
 	mux.HandleFunc("PUT /api/rules", d.handlePutRules)
@@ -202,6 +207,26 @@ func (p params) str(k string) string {
 }
 
 func hasKey(p params, k string) bool { _, ok := p[k]; return ok }
+
+func (p params) strList(k string) []string {
+	switch v := p[k].(type) {
+	case string:
+		if s := strings.TrimSpace(v); s != "" {
+			return []string{s}
+		}
+	case []any:
+		var out []string
+		for _, item := range v {
+			if s, ok := item.(string); ok {
+				if s = strings.TrimSpace(s); s != "" {
+					out = append(out, s)
+				}
+			}
+		}
+		return out
+	}
+	return nil
+}
 
 func (p params) boolean(k string) bool {
 	switch v := p[k].(type) {
@@ -392,6 +417,7 @@ func (d *daemon) handleInspect(w http.ResponseWriter, r *http.Request) {
 		Label: dec.Label, LabelName: dec.LabelName,
 		HasBundle: dec.HasBundle, HasCustomIcon: dec.HasCustomIcon,
 		Invisible: dec.Invisible, Stationery: dec.Stationery, Inited: dec.Inited,
+		Comment: l.Comment,
 		IsDir: l.IsDir,
 	}
 	if l.obj != nil && l.obj.SidecarPath != "" {
@@ -481,6 +507,56 @@ func (d *daemon) handleSetTC(w http.ResponseWriter, r *http.Request) {
 	writeAPIJSON(w, 200, map[string]any{"ok": true, "action": action, "path": rel,
 		"type": code(fi.Type()), "creator": code(fi.Creator()), "finder_flags": fmt.Sprintf("0x%04x", fi.Flags()),
 		"backend": be, "dry_run": p.boolean("dry_run")})
+}
+
+func (d *daemon) handleSetComment(w http.ResponseWriter, r *http.Request) {
+	p, err := readParams(r)
+	if err != nil {
+		apiError(w, 400, err)
+		return
+	}
+	full, err := d.resolve(p.str("path"))
+	if err != nil {
+		apiError(w, statusFor(err), err)
+		return
+	}
+	if _, ok := p["comment"]; !ok {
+		apiError(w, 400, errors.New("missing comment parameter"))
+		return
+	}
+	comment := p.str("comment")
+	if len(comment) > fork.MaxCommentLen {
+		apiError(w, 400, fmt.Errorf("comment is %d bytes (Classic Mac limit is %d bytes)", len(comment), fork.MaxCommentLen))
+		return
+	}
+	d.opMu.Lock()
+	defer d.opMu.Unlock()
+	if _, err := os.Stat(full); err != nil {
+		apiError(w, statusFor(err), err)
+		return
+	}
+	be, style, err := fork.ChooseBackend(full, d.backendParam(p))
+	if err == nil && !p.boolean("dry_run") {
+		err = fork.StoreMeta(full, be, style, fork.Meta{Comment: comment, HasComment: true})
+	}
+	if err != nil {
+		apiError(w, 500, err)
+		return
+	}
+	rel := d.relPath(full)
+	action := "set-comment"
+	if comment == "" {
+		action = "clear-comment"
+	}
+	if p.boolean("dry_run") {
+		action = "would " + action
+	} else if d.events != nil {
+		d.events.add("info", "set-comment", rel, fmt.Sprintf("%s [%s]", action, be))
+	}
+	writeAPIJSON(w, 200, map[string]any{
+		"ok": true, "action": action, "path": rel,
+		"comment": comment, "backend": be, "dry_run": p.boolean("dry_run"),
+	})
 }
 
 func (d *daemon) backendParam(p params) string {

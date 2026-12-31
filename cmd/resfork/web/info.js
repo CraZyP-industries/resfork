@@ -143,6 +143,11 @@ const INFO = {
   fixFolderForce: {"name":"Also redo files that already have codes","text":"Also replaces Type and Creator codes that are already set when a rule suggests different ones. Leave this off to only fill in missing codes.","at":["#fixFolderForce"]},
   addDest: {"name":"Save new files in","text":"Uploaded and downloaded files are saved in this folder. Choose folder to pick another one.","at":["#addChangeDest"]},
   iaProgress: {"name":"Download progress","text":"ResFork is downloading the file and will check it before saving. This page doesn't receive a percentage from the server.","at":["#iaProgress"]},
+  finderComment: {"name":"Finder comment","text":"The Get Info comment stored in Classic Mac metadata for this file or folder (up to 200 bytes). Leave blank and save to clear it.","at":["#finderComment"]},
+  hfsEditSrc: {"name":"Source file on share","text":"Path of a file on this share to copy into the Classic HFS disk image, keeping its data fork, resource fork, and Finder info.","at":["#hfsEditSrc"]},
+  hfsEditDst: {"name":"Path in image","text":"Destination path inside the disk image (such as Apps/Read Me). Leave empty to place the file at the volume root with its original name.","at":["#hfsEditDst"]},
+  hfsEditOverwrite: {"name":"Overwrite existing file in image","text":"When checked, replaces an existing file at the destination path inside the disk image instead of failing.","at":["#hfsEditOverwrite"]},
+  hfsEditMkdir: {"name":"New folder in image","text":"Path of a folder to create inside the Classic HFS disk image (such as Apps/Utilities). Missing parent folders are created automatically.","at":["#hfsEditMkdir"]},
 };
 
 (() => {
