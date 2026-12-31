@@ -144,6 +144,7 @@ func (d *daemon) routes() http.Handler {
 	mux.HandleFunc("GET /api/archive/{connector}/search", d.handleArchiveSearch)
 	mux.HandleFunc("GET /api/archive/{connector}/item", d.handleArchiveItem)
 	mux.HandleFunc("POST /api/archive/{connector}/download", d.handleArchiveDownload)
+	mux.HandleFunc("GET /api/archive/apple2-docs/suggest", d.handleApple2DocsSuggest)
 	return securityHeaders(d.authMiddleware(d.readOnlyMiddleware(mux)))
 }
 

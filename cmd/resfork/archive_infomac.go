@@ -79,11 +79,10 @@ func cleanMirrorRelPath(p string) (string, error) {
 func joinMirrorURL(base *url.URL, rel string, isDir bool) string {
 	u := *base
 	if rel != "" {
-		segs := strings.Split(rel, "/")
-		for i, s := range segs {
-			segs[i] = url.PathEscape(s)
-		}
-		u.Path = strings.TrimRight(base.Path, "/") + "/" + strings.Join(segs, "/")
+		// Keep Path decoded; URL.String escapes it once. Escaping here as well
+		// would turn a space into %2520.
+		u.Path = strings.TrimRight(base.Path, "/") + "/" + rel
+		u.RawPath = ""
 		if isDir {
 			u.Path += "/"
 		}
@@ -277,7 +276,8 @@ func isSimpleWord(s string) bool {
 	return true
 }
 
-var htmlHrefRe = regexp.MustCompile("(?i)<a\\s+[^>]*href=[\"']([^\"']+)[\"'][^>]*>([^<]*)</a>")
+// Link text may contain markup, such as <strong> around folder names on mirrors.apple2.org.za.
+var htmlHrefRe = regexp.MustCompile("(?is)<a\\s+[^>]*href=[\"']([^\"']+)[\"'][^>]*>(.*?)</a>")
 
 func parseHTMLDirectoryListing(body []byte, baseDir string) []archiveItemFile {
 	matches := htmlHrefRe.FindAllSubmatch(body, -1)

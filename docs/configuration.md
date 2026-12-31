@@ -162,6 +162,9 @@ archive_info_mac_mirror: https://ftp.nluug.nl/pub/pub/infomac/
 archive_asimov_enabled: false
 archive_asimov_mirror: https://mirrors.apple2.org.za/ftp.apple.asimov.net/
 
+archive_apple2_docs_enabled: false
+archive_apple2_docs_mirror: https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/
+
 archive_hotline_enabled: false
 archive_hotline_servers: "Retro=hotline.example.com:5500"
 archive_hotline_trackers: ""
@@ -205,3 +208,12 @@ Alternatively, override the login and password in `archive_site_credentials_file
 ```
 
 Connections are made one at a time with at least 5 seconds between FTP sessions. Listings and the search index are cached for 6 hours. See [Macintosh Garden FTP mirror](archive-integration.md#macintosh-garden-ftp-mirror).
+
+### Apple II Documentation Project
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `archive_apple2_docs_enabled` | `false` | Turns on the Apple II Documentation Project connector and matching manuals. |
+| `archive_apple2_docs_mirror` | `https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/` | HTTPS mirror URL; also `--archive-apple2-docs-mirror` on the server. |
+
+On the server, use `--archive-apple2-docs-enabled` to turn it on. For one command, use `resfork archive ... --connector apple2-docs --enable`. Requests are spaced at least 2 seconds apart, and listings and the recursive index are cached for 24 hours. See [Apple II Documentation Project](archive-integration.md#apple-ii-documentation-project).

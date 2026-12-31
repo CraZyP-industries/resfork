@@ -81,12 +81,13 @@ The local [Type/Creator catalog](catalog.md) remains available for offline searc
 
 ## Additional public archive connectors
 
-Starting with the next release after v0.8.1, ResFork also includes four optional connectors that are **off by default**:
+Starting with the next release after v0.8.1, ResFork also includes five optional connectors that are **off by default**:
 
 - **Info-Mac Archive** (`info-mac`): turns on with `archive_info_mac_enabled: true` (or `--archive-info-mac-enabled`). Uses an HTTPS mirror (default `https://ftp.nluug.nl/pub/pub/infomac/`, override with `archive_info_mac_mirror`). Searches locally against the cached `help/all-files.txt` index (or `category:query` against `00<category>-abstracts.txt`), browses folders, and downloads files (mostly BinHex `.hqx`) spaced at least 2 seconds apart.
 - **Asimov Apple II Archive** (`asimov`): turns on with `archive_asimov_enabled: true` (or `--archive-asimov-enabled`). Uses an HTTPS mirror (default `https://mirrors.apple2.org.za/ftp.apple.asimov.net/`, override with `archive_asimov_mirror`). Searches locally against the cached `site_index.txt` index, browses folders, and downloads disk images spaced at least 2 seconds apart. ShrinkIt (`.shk`, `.sdk`, `.bxy`) files are kept as-is.
 - **Hotline** (`hotline`): turns on with `archive_hotline_enabled: true` (or `--archive-hotline-enabled`). Clean-room MIT Go client for Hotline v1 servers and trackers. Configure servers with `archive_hotline_servers` (`[name=]host[:port]`), optional trackers with `archive_hotline_trackers`, and optional per-server credentials in `archive_site_credentials_file` (outside the share). Supports folder browsing, single-file downloads, and whole-folder downloads while preserving Classic Mac data forks, resource forks, Type/Creator codes, and Finder flags.
 - **Macintosh Garden** (`macintosh-garden`): turns on with `archive_macintosh_garden_enabled: true` (or `--archive-macintosh-garden-enabled`). See [Macintosh Garden FTP mirror](#macintosh-garden-ftp-mirror).
+- **Apple II Documentation Project** (`apple2-docs`): turns on with `archive_apple2_docs_enabled: true` (or `--archive-apple2-docs-enabled`). Uses the same HTTPS mirror as Asimov (default `https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/`, override with `archive_apple2_docs_mirror`). See [Apple II Documentation Project](#apple-ii-documentation-project).
 
 ## Macintosh Garden FTP mirror
 
@@ -102,3 +103,21 @@ resfork archive search --connector macintosh-garden --config resfork.yaml "macpa
 resfork archive files --connector macintosh-garden --config resfork.yaml "manuals"
 resfork archive download --connector macintosh-garden --config resfork.yaml --dir ./incoming "manuals/example.txt" "manuals/example.txt"
 ```
+
+## Apple II Documentation Project
+
+The Apple II Documentation Project connector (`apple2-docs`) is **off by default**. It reads the public manuals, service guides, tech notes, and brochures in the `Apple II Documentation Project` folder on `https://mirrors.apple2.org.za/`.
+
+- **robots.txt.** Before its first request to the mirror, ResFork reads `/robots.txt` (cached for a day) and refuses any path that robots.txt disallows for `ResFork` or for `*`.
+- **Browsing.** `GET /api/archive/apple2-docs/item?id=` lists a folder from the mirror's directory listing. Folder listings are cached for 24 hours.
+- **Searching.** Search runs locally over a recursive file list. ResFork fetches the project's own `index.txt` once and caches it for 24 hours. If `index.txt` is missing, it walks the folders one request at a time and caches the result. Every word in the query must appear in the path.
+- **Politeness.** Requests go one at a time, at least 2 seconds apart, with the `ResFork/<version>` User-Agent, and ResFork backs off if the mirror answers 429, 503, or 403.
+- **Downloads.** Files are saved exactly as the mirror serves them. PDFs and other documentation are never unpacked, even if `unpack` is true.
+
+### Matching manuals
+
+When the connector is on, `GET /api/archive/apple2-docs/suggest?path=<file on the share>` suggests up to 5 documentation files for an Apple II disk image. ResFork treats `.po`, `.do`, `.2mg`, `.nib`, and `.woz` files as Apple II disks, and `.dsk` or `.shk` files as Apple II disks when they don't contain a Mac file system. It reads the volume name and the file names from ProDOS volumes, in ProDOS or DOS sector order, including 2IMG (`.2mg`) wrappers. It then compares those names, plus the file's own name, with the documentation paths.
+
+Names are compared after lowercasing, splitting on punctuation, and dropping common words such as "the", "disk", "manual", and "apple". Words also match when one is a prefix of the other or they differ by a small typo. Only PDFs and text documents (`.txt`, `.html`, `.rtf`) are suggested. DOS 3.3 disks have no volume name, so they are matched by file name. Nibble (`.nib`), WOZ, and ShrinkIt (`.shk`) files are matched by file name only.
+
+The web UI file details page shows **Matching Apple II manuals** for these files, with a **Download to share** button that saves the manual next to the disk image. When the connector is off, the endpoint returns 403, the page shows nothing, and ResFork makes no request to the mirror.

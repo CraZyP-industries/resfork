@@ -301,7 +301,7 @@ func printArchiveStatus(stdout io.Writer, enabled, asJSON bool) error {
 
 func finishArchiveDownload(stdout io.Writer, res archiveDownloadResult, doUnpack, doFix, force bool, backend string, asJSON bool) error {
 	var ures *unpackResult
-	if doUnpack && !res.IsFolder && !isKeepAsIsArchiveExt(res.Path) {
+	if doUnpack && !res.IsFolder && !isKeepAsIsArchiveExt(res.Path) && res.Connector != connectorApple2Docs {
 		u, uerr := unpackOne(res.Path, "", backend, sidecarStyleFor(backend), false, force, io.Discard, true)
 		if uerr != nil {
 			if asJSON {

@@ -396,3 +396,25 @@ Repairs icon flags, removes `Desktop DB` and `Desktop DF`, and writes a new Clas
 ```
 
 `src` (or `path`) is required. `kind` is `hd` (default) or `cd`. See [BlueSCSI and ZuluSCSI](bluescsi.md) for the defaults and naming. `out_dir` defaults to the source's parent folder and is created if missing.
+
+### Apple II Documentation Project routes
+
+These routes use connector ID `apple2-docs` and return 403 while `archive_apple2_docs_enabled` is off.
+
+- `GET /api/archive/apple2-docs/search?q=prodos&page=1&rows=25` searches the cached recursive listing. Each result's `identifier` is the folder that holds the file, and `item_url` links to the file on the mirror.
+- `GET /api/archive/apple2-docs/item?id=Books` lists a folder. Leave `id` empty for the top level.
+- `POST /api/archive/apple2-docs/download` with `{"id":"Books","file":"Books/Beneath Apple ProDOS.pdf","dir":"manuals"}` saves one file into the share, as-is.
+
+#### GET /api/archive/apple2-docs/suggest
+
+Suggests manuals for an Apple II disk image on the share.
+
+```
+GET /api/archive/apple2-docs/suggest?path=disks/Prince%20of%20Persia.po
+```
+
+```json
+{"ok":true,"connector":"apple2-docs","path":"disks/Prince of Persia.po","apple2":true,"format":"prodos","volume_name":"PRINCE.OF.PERSIA","matched_from":["PRINCE.OF.PERSIA","Prince of Persia"],"suggestions":[{"title":"Prince of Persia - Manual.pdf","path":"Software/Broderbund/Prince of Persia/Manuals/Prince of Persia - Manual.pdf","folder":"Software/Broderbund/Prince of Persia/Manuals","url":"https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Software/Broderbund/Prince%20of%20Persia/Manuals/Prince%20of%20Persia%20-%20Manual.pdf","score":1,"matched_on":"PRINCE.OF.PERSIA"}]}
+```
+
+`apple2` is false and `suggestions` is empty when the file isn't an Apple II disk image; in that case the mirror isn't contacted. `path` is required and must stay inside the share. Download a suggestion with `POST /api/archive/apple2-docs/download`, passing its `folder` as `id` and its `path` as `file`.

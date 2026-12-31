@@ -280,7 +280,9 @@ func (d *daemon) handleArchiveDownload(w http.ResponseWriter, r *http.Request) {
 	out := archiveDownloadJSON(res)
 	out["fetched"] = rel
 	var uresPtr *unpackResult
-	if p.boolean("unpack") && !res.IsFolder {
+	if p.boolean("unpack") && !res.IsFolder && c.connectorID() == connectorApple2Docs {
+		out["unpack_note"] = "Apple II Documentation Project files are saved as-is"
+	} else if p.boolean("unpack") && !res.IsFolder {
 		if isKeepAsIsArchiveExt(res.Path) {
 			out["unpack_note"] = "ShrinkIt (.shk/.sdk/.bxy) archives are kept as-is"
 		} else {
