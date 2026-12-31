@@ -35,11 +35,19 @@ By default, extraction refuses to write anything if any output file, or an Apple
 ```sh
 resfork hfs create --name "Games" --size 20M /srv/mac/games /tmp/games.dsk
 resfork hfs create --size 1440K --format dc42 ./floppy /tmp/floppy.dc42
+resfork hfs create --fs hfs+ --name "MacOS Extended" /srv/mac/files /tmp/files.hfsp.img
+resfork hfs create --bootable --name "MacHD" /srv/mac/sys7 /tmp/boot.hda
+resfork hfs create --driver ./my-driver.bin --name "MacHD" /srv/mac/sys7 /tmp/custom.hda
 ```
 
-New images are always Classic HFS, either raw or wrapped as Disk Copy 4.2.
+New images support both **Classic HFS** (`--fs hfs`, default) and **HFS+** (`--fs hfs+`), in raw (`--format raw`), Disk Copy 4.2 (`--format dc42`, Classic HFS only), or Apple Partition Map (`--format apm`) containers.
 
-- The volume name is converted to Mac OS Roman and cut to 27 bytes. File and folder names are cut to 31 bytes. Colons become `-`, and duplicate names get a `~2` style suffix.
+- For Classic HFS, the volume name is converted to Mac OS Roman and cut to 27 bytes, and file/folder names are cut to 31 bytes. For HFS+, volume and file/folder names use UTF-16 up to 255 code units. Colons become `-`, and duplicate names get a suffix.
+- **System Folder blessing** (`--bless auto|none|<folder>`): by default (`auto`), if a top-level `System Folder` contains a `System` file, its CNID is recorded in the volume header / MDB Finder info (and Classic HFS boot blocks are written). Pass `--bless <folder>` to bless a specific relative folder path, or `--bless none` to skip blessing.
+- **Partitioned and bootable images**: `--format apm` writes a Block 0 Driver Descriptor Map and Apple Partition Map. `--bootable` implies `--format apm` and embeds ResFork's clean-room 68k SCSI disk driver (`drivers/scsi68k/`, see `drivers/scsi68k/CLEAN-ROOM.md`). To use your own driver binary instead, pass `--driver <path>`.
+
+!!! warning "Experimental clean-room 68k SCSI driver"
+    The built-in `--bootable` SCSI driver (`drivers/scsi68k/`) is **experimental**. It is a clean-room 68000 driver written solely from public Apple documentation for classic 68k Macs using the original SCSI Manager (PowerPC / SCSI Manager 4.3 is not included). It has been verified by 68k assembly/disassembly and automated binary/APM checks, but has not yet been boot-tested on real Macintosh hardware. Use `--driver <path>` if you need a hardware-verified driver.
 - Sizes accept bytes or `K`, `M`, and `G` suffixes (powers of 1024), plus floppy sizes such as `400K`, `800K`, and `1440K`. Explicit sizes must be from 64 KiB to 2 GiB and are rounded up to 512-byte sectors. The default, `auto`, picks a size that fits.
 - `--backend` chooses where to read the source metadata. `auto` reads xattrs first, then sidecars. `plain` ignores metadata.
 - Sidecars, `.DS_Store`, symlinks, and other non-regular files are skipped.
@@ -49,8 +57,9 @@ New images are always Classic HFS, either raw or wrapped as Disk Copy 4.2.
 
 ```sh
 resfork hfs fix-icons old.dmg old-fixed.dsk
+resfork hfs fix-icons --fs hfs+ old-hfsp.img fixed-hfsp.img
 ```
 
-This always writes a Classic HFS image. Converting an HFS+ image this way changes its file system to Classic HFS, with Classic HFS name limits.
+By default (`--fs auto`), `hfs fix-icons` preserves HFS+ when the source image is HFS+/HFSX (unless `--format dc42` is requested) and writes Classic HFS for Classic HFS sources.
 
 The web UI page **More**, **Disk images** (formerly the HFS Images tab) can inspect and extract images and prepare BlueSCSI/ZuluSCSI images. **Find images in share** looks for `.dsk`, `.img`, `.dc42`, `.toast`, and `.hfs` files.

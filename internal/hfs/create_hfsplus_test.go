@@ -238,7 +238,7 @@ func makeHFSPlusBTree(nodeSize int, maxKeyLen uint16, leafRecs [][]byte) []byte 
 		binary.BigEndian.PutUint16(hdr[18:20], uint16(nodeSize))
 		binary.BigEndian.PutUint16(hdr[20:22], maxKeyLen)
 		binary.BigEndian.PutUint32(hdr[22:26], 1)
-		binary.BigEndian.PutUint32(hdr[40:44], btAttrBigKeys)
+		binary.BigEndian.PutUint32(hdr[38:42], btAttrBigKeys)
 		user := make([]byte, 128)
 		mp := make([]byte, nodeSize-14-106-128-8)
 		mp[0] = 0x80
@@ -253,7 +253,7 @@ func makeHFSPlusBTree(nodeSize int, maxKeyLen uint16, leafRecs [][]byte) []byte 
 	binary.BigEndian.PutUint16(hdr[18:20], uint16(nodeSize))
 	binary.BigEndian.PutUint16(hdr[20:22], maxKeyLen)
 	binary.BigEndian.PutUint32(hdr[22:26], 2)
-	binary.BigEndian.PutUint32(hdr[40:44], btAttrBigKeys)
+	binary.BigEndian.PutUint32(hdr[38:42], btAttrBigKeys)
 	user := make([]byte, 128)
 	mp := make([]byte, nodeSize-14-106-128-8)
 	mp[0] = 0xC0 // nodes 0 and 1 allocated

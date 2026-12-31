@@ -8,7 +8,7 @@
 | Uploads and server downloads | 512 MiB by default, changed with `--max-upload-mb`. |
 | CLI downloads | 512 MiB by default, changed with `resfork fetch --max-size-mb`. |
 | Archives | Up to 4 GiB imported from one StuffIt or Compact Pro archive; `unar` has a 10-minute timeout. |
-| HFS creation | Classic HFS only. Explicit sizes from 64 KiB to 2 GiB. Volume names up to 27 bytes; file and folder names up to 31 bytes. |
+| HFS / HFS+ creation | Classic HFS and HFS+ (raw, DC42 for Classic HFS, or APM). Explicit sizes from 64 KiB to 2 GiB. Classic HFS names up to 27/31 bytes; HFS+ names up to 255 UTF-16 code units. Built-in `--bootable` 68k SCSI driver is experimental (68k classic SCSI Manager only; no PowerPC / SCSI Manager 4.3). |
 | HFS reading | One fork up to 2 GiB. UDIF virtual disks up to 4 GiB. |
 | Disk image compression | UDIF LZFSE and LZMA, and NDIF KenCode, aren't supported. |
 | Preview data | Sounds up to 8 MiB each; text previews show the first 8 KiB. Uncompressed sounds only. |

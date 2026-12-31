@@ -551,6 +551,7 @@ type hfsFixIconsResult struct {
 	Input      string          `json:"input"`
 	Output     string          `json:"output"`
 	VolumeName string          `json:"volume_name"`
+	Filesystem string          `json:"filesystem,omitempty"`
 	Format     string          `json:"format"`
 	ImageSize  int64           `json:"image_size"`
 	Files      int             `json:"files"`
@@ -562,6 +563,10 @@ type hfsFixIconsResult struct {
 }
 
 func runHFSFixIcons(inImage, outImage, size, format string, overwrite bool) (hfsFixIconsResult, error) {
+	return runHFSFixIconsFS(inImage, outImage, "", size, format, overwrite)
+}
+
+func runHFSFixIconsFS(inImage, outImage, fsOpt, size, format string, overwrite bool) (hfsFixIconsResult, error) {
 	if format == "" {
 		format = hfs.FormatRaw
 	}
@@ -572,7 +577,16 @@ func runHFSFixIcons(inImage, outImage, size, format string, overwrite bool) (hfs
 	if err != nil {
 		return hfsFixIconsResult{}, err
 	}
-	volName := v.Info().VolumeName
+	inInfo := v.Info()
+	volName := inInfo.VolumeName
+	targetFS := strings.ToLower(strings.TrimSpace(fsOpt))
+	if targetFS == "" || targetFS == "auto" {
+		if (inInfo.Filesystem == hfs.FilesystemHFSPlus || inInfo.Filesystem == hfs.FilesystemHFSX) && format != hfs.FormatDC42 {
+			targetFS = hfs.CreateFSHFSPlus
+		} else {
+			targetFS = hfs.CreateFSHFS
+		}
+	}
 	tmpDir, err := os.MkdirTemp("", "resfork-hfs-fix-icons-*")
 	if err != nil {
 		v.Close()
@@ -605,6 +619,7 @@ func runHFSFixIcons(inImage, outImage, size, format string, overwrite bool) (hfs
 
 	cr, err := hfs.Create(tmpDir, outImage, hfs.CreateOptions{
 		VolumeName: volName,
+		Filesystem: targetFS,
 		Size:       size,
 		Format:     format,
 		Backend:    fork.StyleDotUnderscore,
@@ -618,6 +633,7 @@ func runHFSFixIcons(inImage, outImage, size, format string, overwrite bool) (hfs
 		Input:      inImage,
 		Output:     cr.Output,
 		VolumeName: cr.VolumeName,
+		Filesystem: cr.Filesystem,
 		Format:     cr.Format,
 		ImageSize:  cr.ImageSize,
 		Files:      cr.Files,
@@ -631,8 +647,9 @@ func runHFSFixIcons(inImage, outImage, size, format string, overwrite bool) (hfs
 
 func cmdHFSFixIcons(args []string, stdout, stderr io.Writer) error {
 	fs := newFlags("hfs fix-icons", stderr)
+	fsKind := fs.String("fs", "auto", "output filesystem: auto (preserve source), hfs, or hfs+")
 	size := fs.String("size", "auto", "output image size: auto, 400K, 800K, 1440K, 20M, etc.")
-	format := fs.String("format", "raw", "output image format: raw (.dsk/.img) or dc42 (Disk Copy 4.2)")
+	format := fs.String("format", "raw", "output image format: raw (.dsk/.img), dc42 (Disk Copy 4.2), or apm (Apple Partition Map)")
 	asJSON := fs.Bool("json", false, "output JSON")
 	overwrite := fs.Bool("overwrite", false, "replace the output image if it already exists")
 	paths, err := parseFlags(fs, args)
@@ -642,7 +659,7 @@ func cmdHFSFixIcons(args []string, stdout, stderr io.Writer) error {
 	if len(paths) != 2 {
 		return errors.New("hfs fix-icons needs <in-image> and <out-image>")
 	}
-	res, err := runHFSFixIcons(paths[0], paths[1], *size, *format, *overwrite)
+	res, err := runHFSFixIconsFS(paths[0], paths[1], *fsKind, *size, *format, *overwrite)
 	if err != nil {
 		return err
 	}

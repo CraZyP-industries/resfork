@@ -14,13 +14,13 @@ import (
 const hfsUsage = `Usage:
   resfork hfs ls [--json] <image>
   resfork hfs extract [--out <dir>] [--backend xattr|appledouble|dotunderscore] [--dry-run] [--json] <image>
-  resfork hfs create [--name <volname>] [--size auto|400K|800K|1440K|20M|...] [--format raw|dc42] [--backend auto|xattr|appledouble|dotunderscore|plain] [--json] <src-dir> <out-image>
-  resfork hfs bluescsi [--out-dir <dir>] [--id 0..6] [--kind hd|cd] [--label <name>] [--name <volname>] [--size auto|20M|40M|100M|250M|...] [--strip-desktop] [--backend auto|xattr|appledouble|dotunderscore|plain] [--json] <src>
-  resfork hfs fix-icons [--size auto|400K|800K|1440K|20M|...] [--format raw|dc42] [--json] <in-image> <out-image>
+  resfork hfs create [--name <volname>] [--fs hfs|hfs+] [--size auto|400K|800K|1440K|20M|...] [--format raw|dc42|apm] [--bootable] [--driver <file>] [--bless auto|none|<folder>] [--backend auto|xattr|appledouble|dotunderscore|plain] [--json] <src-dir> <out-image>
+  resfork hfs bluescsi [--out-dir <dir>] [--id 0..6] [--kind hd|cd] [--label <name>] [--name <volname>] [--fs hfs|hfs+] [--size auto|20M|40M|100M|250M|...] [--bootable] [--driver <file>] [--bless auto|none|<folder>] [--strip-desktop] [--backend auto|xattr|appledouble|dotunderscore|plain] [--json] <src>
+  resfork hfs fix-icons [--fs auto|hfs|hfs+] [--size auto|400K|800K|1440K|20M|...] [--format raw|dc42|apm] [--json] <in-image> <out-image>
 
-Reads Classic Mac OS Standard (HFS) and Mac OS Extended (HFS+/HFSX) disk images
-(raw images, Disk Copy 4.2 .dc42/.img, Apple Partition Map / .toast CD images,
-and HFS+-wrapped volumes) and creates Classic HFS disk images (.dsk/.img/.dc42).
+Reads and creates Classic Mac OS Standard (HFS) and Mac OS Extended (HFS+)
+disk images (raw .dsk/.img, Disk Copy 4.2 .dc42, and Apple Partition Map /
+bootable SCSI images).
 `
 
 func cmdHFS(args []string, stdout, stderr io.Writer) error {
@@ -208,9 +208,13 @@ func cmdHFSExtract(args []string, stdout, stderr io.Writer) error {
 
 func cmdHFSCreate(args []string, stdout, stderr io.Writer) error {
 	fs := newFlags("hfs create", stderr)
-	name := fs.String("name", "", "HFS volume name (max 27 Mac OS Roman bytes; default: source folder name)")
+	name := fs.String("name", "", "volume name (default: source folder name)")
+	fsKind := fs.String("fs", "hfs", "filesystem: hfs (Classic HFS) or hfs+ (Mac OS Extended)")
 	size := fs.String("size", "auto", "image size: auto, 400K, 800K, 1440K, 20M, etc.")
-	format := fs.String("format", "raw", "image format: raw (.dsk/.img) or dc42 (Disk Copy 4.2)")
+	format := fs.String("format", "", "image format: raw (.dsk/.img), dc42 (Disk Copy 4.2), or apm (Apple Partition Map)")
+	bootable := fs.Bool("bootable", false, "create bootable APM image with experimental clean-room 68k SCSI driver")
+	driver := fs.String("driver", "", "path to custom 68k SCSI driver binary (implies --format apm)")
+	bless := fs.String("bless", "auto", "System Folder blessing: auto, none, or relative folder path")
 	backend := fs.String("backend", "auto", "metadata source: auto, xattr, appledouble, dotunderscore, plain")
 	overwrite := fs.Bool("overwrite", false, "replace the output image if it already exists")
 	asJSON := fs.Bool("json", false, "output JSON")
@@ -223,8 +227,12 @@ func cmdHFSCreate(args []string, stdout, stderr io.Writer) error {
 	}
 	res, err := hfs.Create(paths[0], paths[1], hfs.CreateOptions{
 		VolumeName: *name,
+		Filesystem: *fsKind,
 		Size:       *size,
 		Format:     *format,
+		Bootable:   *bootable,
+		DriverPath: *driver,
+		Bless:      *bless,
 		Backend:    *backend,
 		Overwrite:  *overwrite,
 	})
@@ -234,8 +242,14 @@ func cmdHFSCreate(args []string, stdout, stderr io.Writer) error {
 	if *asJSON {
 		return writeJSON(stdout, res)
 	}
-	fmt.Fprintf(stdout, "created:     %s (%d bytes, %s)\n", res.Output, res.ImageSize, res.Format)
+	fmt.Fprintf(stdout, "created:     %s (%d bytes, %s, %s)\n", res.Output, res.ImageSize, res.Filesystem, res.Format)
 	fmt.Fprintf(stdout, "volume:      %s\n", res.VolumeName)
+	if res.Driver != "" {
+		fmt.Fprintf(stdout, "driver:      %s (%d bytes)\n", res.Driver, res.DriverBytes)
+	}
+	if res.BlessedFolder != "" {
+		fmt.Fprintf(stdout, "blessed:     %s (CNID %d)\n", res.BlessedFolder, res.BlessedCNID)
+	}
 	fmt.Fprintf(stdout, "contents:    %d file(s), %d folder(s) (data %d bytes, resource %d bytes)\n",
 		res.Files, res.Folders, res.DataBytes, res.ResourceBytes)
 	fmt.Fprintf(stdout, "blocks:      %d x %d bytes (%d free)\n",
@@ -249,8 +263,12 @@ func cmdHFSBlueSCSI(args []string, stdout, stderr io.Writer) error {
 	scsiID := fs.Int("id", 1, "SCSI target ID (0..6; default 1 for hd, 3 for cd)")
 	kind := fs.String("kind", hfs.BlueSCSIKindHD, "image kind: hd (.hda, 512B sectors) or cd (.iso, 2048B sectors)")
 	label := fs.String("label", "", "BlueSCSI filename label (sanitized to A-Z, 0-9, -, _)")
-	name := fs.String("name", "", "HFS volume name for hd mode (max 27 Mac OS Roman bytes)")
-	size := fs.String("size", "auto", "HFS image size for hd mode: auto, 20M, 40M, 100M, 250M, etc.")
+	name := fs.String("name", "", "volume name for hd mode")
+	fsKind := fs.String("fs", "hfs", "filesystem for hd mode: hfs (Classic HFS) or hfs+ (Mac OS Extended)")
+	size := fs.String("size", "auto", "image size for hd mode: auto, 20M, 40M, 100M, 250M, etc.")
+	bootable := fs.Bool("bootable", false, "create bootable APM .hda with experimental clean-room 68k SCSI driver (hd mode)")
+	driver := fs.String("driver", "", "path to custom 68k SCSI driver binary for hd mode (implies APM)")
+	bless := fs.String("bless", "auto", "System Folder blessing for hd mode: auto, none, or relative folder path")
 	stripDesktop := fs.Bool("strip-desktop", false, "omit stale Desktop DB/DF files at volume root (hd mode)")
 	backend := fs.String("backend", "auto", "metadata source for folder input: auto, xattr, appledouble, dotunderscore, plain")
 	overwrite := fs.Bool("overwrite", false, "replace the BlueSCSI image if it already exists")
@@ -275,7 +293,11 @@ func cmdHFSBlueSCSI(args []string, stdout, stderr io.Writer) error {
 		SCSIIDSet:    idSet,
 		Label:        *label,
 		VolumeName:   *name,
+		Filesystem:   *fsKind,
 		Size:         *size,
+		Bootable:     *bootable,
+		DriverPath:   *driver,
+		Bless:        *bless,
 		StripDesktop: *stripDesktop,
 		Backend:      *backend,
 		Overwrite:    *overwrite,
