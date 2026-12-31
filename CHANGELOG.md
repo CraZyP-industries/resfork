@@ -10,6 +10,9 @@ The RetroNAS installer module lives in Paul Doyle's own RetroNAS fork. It is sti
 
 ### Added
 
+- Read MFS floppy images (the original 400K Mac file system), raw or in a Disk Copy 4.2 wrapper. `hfs ls`, `hfs extract`, and the disk image API list and extract their files with both forks and Finder info. MFS images are read-only.
+- Read Mac-style ISO 9660 CD images that keep resource forks in ISO 9660 associated files and Type, Creator, and Finder flags in the Apple `AA` or `BA` System Use extensions. Joliet names are used when present, and raw 2352-byte sector dumps are accepted.
+- Preview PICT files, `PICT` resources, and MacPaint files as PNG in `GET /api/rsrc` and in the web UI's resource view.
 - Unpack Mac ZIP files (`.zip`) that keep resource forks and Finder info in `__MACOSX/._*` AppleDouble entries. This is built in and does not need `unar`. The web UI already offered **Unpack** for `.zip` files.
 - Unpack DiskDoubler (`.dd`) and PackIt (`.pit`) archives with `unar`, which the Docker image already includes.
 - `resfork bundle` and `GET /api/bundle` save a folder as one file that keeps forks: a Mac ZIP with `__MACOSX` AppleDouble entries, or a Classic HFS disk image. The web UI **Files** list has **Download folder as ZIP** and **as HFS image** links.

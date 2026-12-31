@@ -175,6 +175,11 @@ func (d *daemon) handleRsrc(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	rel := d.relPath(full)
+	typ := ""
+	if l, lerr := loadAny(full); lerr == nil {
+		typ = l.Type
+	}
+	pictures := picturePreviews(full, typ, rf)
 	if len(rf) == 0 {
 		writeAPIJSON(w, http.StatusOK, map[string]any{
 			"ok":                true,
@@ -188,6 +193,7 @@ func (d *daemon) handleRsrc(w http.ResponseWriter, r *http.Request) {
 			"icons":             []rsrc.IconInfo{},
 			"sounds":            []rsrc.SoundInfo{},
 			"texts":             []rsrc.TextInfo{},
+			"pictures":          pictures,
 		})
 		return
 	}
@@ -215,5 +221,6 @@ func (d *daemon) handleRsrc(w http.ResponseWriter, r *http.Request) {
 		"icons":             insp.Icons,
 		"sounds":            insp.Sounds,
 		"texts":             insp.Texts,
+		"pictures":          pictures,
 	})
 }
