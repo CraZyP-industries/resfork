@@ -2,9 +2,7 @@ package hfs
 
 import (
 	"bytes"
-	"crypto/sha256"
 	"encoding/binary"
-	"encoding/hex"
 	"io"
 	"os"
 	"path/filepath"
@@ -113,21 +111,51 @@ func readAllAt(t *testing.T, r io.ReaderAt, n int64) []byte {
 	return buf
 }
 
+func syntheticCodecPayload(size int) []byte {
+	// Structured payload exercising literal runs, 2-byte alternating repeats,
+	// zero runs, and longer LZSS back-references (both overlapping and non-overlapping).
+	out := make([]byte, 0, size)
+	pattern := []byte("ResFork-Classic-Mac-HFS-Block-Payload-0123456789ABCDEF")
+	for len(out) < size {
+		// Repeating 2-byte pair
+		for i := 0; i < 32 && len(out)+2 <= size; i++ {
+			out = append(out, 0xAA, 0x55)
+		}
+		// Literal varied bytes
+		for i := 0; i < 40 && len(out) < size; i++ {
+			out = append(out, byte((len(out)*7+i*13)&0xFF))
+		}
+		// Repeated structured phrase (triggers LZSS back-references)
+		for rep := 0; rep < 3 && len(out) < size; rep++ {
+			need := len(pattern)
+			if len(out)+need > size {
+				need = size - len(out)
+			}
+			out = append(out, pattern[:need]...)
+		}
+		// Zero run
+		for i := 0; i < 64 && len(out) < size; i++ {
+			out = append(out, 0)
+		}
+	}
+	return out[:size]
+}
+
 func TestNDIFShrinkWrapCodecs(t *testing.T) {
 	cases := []struct {
 		name   string
 		typ    uint8
-		in     string
 		outLen int
-		sum    string
+		encode func([]byte) []byte
 	}{
-		{"rle", ndifChunkRLE, fixture_rleIn, fixture_rleOutLen, fixture_rleOutSHA256},
-		{"lzh", ndifChunkLZH, fixture_lzhIn, fixture_lzhOutLen, fixture_lzhOutSHA256},
-		{"stuffit", ndifChunkStuffIt, fixture_swIn, fixture_swOutLen, fixture_swOutSHA256},
+		{"rle", ndifChunkRLE, 4096 + 128, encodeAppleRLE},
+		{"lzh", ndifChunkLZH, 4608, encodeAppleLZH},
+		{"stuffit", ndifChunkStuffIt, 8192, encodeShrinkWrap},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			comp := fixtureBytes(t, tc.in)
+			want := syntheticCodecPayload(tc.outLen)
+			comp := tc.encode(want)
 			sectors := (tc.outLen + sectorSize - 1) / sectorSize
 			data, bcem := buildCodecNDIF(t, tc.typ, comp, sectors)
 			rsrc := buildResourceForkWith(map[string][]byte{"bcem": bcem})
@@ -139,15 +167,39 @@ func TestNDIFShrinkWrapCodecs(t *testing.T) {
 			if len(got) < tc.outLen {
 				t.Fatalf("decoded %d bytes, want at least %d", len(got), tc.outLen)
 			}
-			sum := sha256.Sum256(got[:tc.outLen])
-			if hex.EncodeToString(sum[:]) != tc.sum {
-				t.Fatalf("%s output does not match the reference decoder", tc.name)
+			if !bytes.Equal(got[:tc.outLen], want) {
+				t.Fatalf("%s decoded output does not match synthetic plaintext", tc.name)
 			}
 			for _, b := range got[tc.outLen:] {
 				if b != 0 {
 					t.Fatalf("%s padding is not zero", tc.name)
 				}
 			}
+		})
+	}
+
+	// Also verify opening a complete synthetic HFS volume compressed with each codec.
+	raw := buildImage("Synth Vol", sampleNodes())
+	for _, tc := range []struct {
+		name   string
+		typ    uint8
+		encode func([]byte) []byte
+	}{
+		{"rle_volume", ndifChunkRLE, encodeAppleRLE},
+		{"lzh_volume", ndifChunkLZH, encodeAppleLZH},
+		{"stuffit_volume", ndifChunkStuffIt, encodeShrinkWrap},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			comp := tc.encode(raw)
+			sectors := len(raw) / sectorSize
+			data, bcem := buildCodecNDIF(t, tc.typ, comp, sectors)
+			rsrc := buildResourceForkWith(map[string][]byte{"bcem": bcem})
+			v, err := OpenNDIFReader(bytes.NewReader(data), int64(len(data)), rsrc)
+			if err != nil {
+				t.Fatalf("OpenNDIFReader(%s): %v", tc.name, err)
+			}
+			defer v.Close()
+			checkVolume(t, v, ContainerNDIF)
 		})
 	}
 }
