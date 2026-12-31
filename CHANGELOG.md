@@ -6,6 +6,15 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 The RetroNAS installer module lives in Paul Doyle's own RetroNAS fork. It is still being fine-tuned and isn't in upstream RetroNAS yet.
 
+## [Unreleased]
+
+### Added
+
+- Unpack Mac ZIP files (`.zip`) that keep resource forks and Finder info in `__MACOSX/._*` AppleDouble entries. This is built in and does not need `unar`. The web UI already offered **Unpack** for `.zip` files.
+- Unpack DiskDoubler (`.dd`) and PackIt (`.pit`) archives with `unar`, which the Docker image already includes.
+- `resfork bundle` and `GET /api/bundle` save a folder as one file that keeps forks: a Mac ZIP with `__MACOSX` AppleDouble entries, or a Classic HFS disk image. The web UI **Files** list has **Download folder as ZIP** and **as HFS image** links.
+- `resfork repack` and `GET /api/repack` convert an archive (StuffIt, Compact Pro, DiskDoubler, PackIt, or ZIP) into a Classic HFS disk image or Mac ZIP that older Macs can open. The web UI offers the same downloads under **Advanced details** for an archive.
+
 ## [0.7.0] - 2026-12-30
 
 **Breaking changes:** the Docker image now starts read-only, does not watch the share, runs as user 568, and needs an access token. Uploads, HFS extraction, HFS image creation, `hfs fix-icons`, and BlueSCSI preparation no longer replace an existing file unless you ask them to. See **Changed** below and the upgrade notes in the install documentation.

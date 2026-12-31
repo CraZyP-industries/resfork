@@ -29,7 +29,9 @@ Commands:
   set-flags Set Classic Mac Finder flags and label color on live files/folders
   fix-tc    Auto-detect and repair missing or broken Type/Creator codes
   fix-icons Audit and repair Classic Mac Finder icon flags, Icon\r, and Desktop DB
-  unpack    Unpack .bin, .hqx, .as, ._*, .AppleDouble, .sit, .sitx, .sea, or .cpt files
+  unpack    Unpack .bin, .hqx, .as, ._*, .AppleDouble, .sit, .sitx, .sea, .cpt, .dd, .pit, or .zip files
+  bundle    Save a folder as one Mac ZIP (with __MACOSX forks) or Classic HFS disk image
+  repack    Convert an archive (.sit, .sitx, .sea, .cpt, .dd, .pit, .zip) into an HFS image or Mac ZIP
   pack      Pack live forked files into MacBinary III .bin files
   migrate   Move legacy .AppleDouble/ or ._* metadata into xattrs (or sidecars)
   audit     Scan a share for orphaned sidecars, missing codes, and corrupt metadata
@@ -70,6 +72,10 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cmdUnpack(args[1:], stdout, stderr)
 	case "pack":
 		err = cmdPack(args[1:], stdout, stderr)
+	case "bundle":
+		err = cmdBundle(args[1:], stdout, stderr)
+	case "repack":
+		err = cmdRepack(args[1:], stdout, stderr)
 	case "migrate":
 		err = cmdMigrate(args[1:], stdout, stderr)
 	case "audit":

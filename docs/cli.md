@@ -25,6 +25,8 @@ When a command uses the common recursive walker, `-r` visits regular files and s
 | [`fix-icons`](#fix-icons) | Repair icon flags |
 | [`unpack`](#unpack) | Unpack containers and archives |
 | [`pack`](#pack) | Pack files for transfer |
+| [`bundle`](#bundle) | Save a folder as a Mac ZIP or HFS disk image |
+| [`repack`](#repack) | Convert an archive into an HFS disk image or Mac ZIP |
 | [`migrate`](#migrate) | Move metadata between backends |
 | [`audit`](#audit) | Report problems on a share |
 | [`lookup`](#lookup) | Search the Type/Creator catalog |
@@ -154,7 +156,7 @@ Without `-r`, a named folder and the files directly inside it are checked. `--st
 resfork unpack [options] <path...>
 ```
 
-Unpacks MacBinary, BinHex, AppleSingle, and AppleDouble files into live files. It also extracts StuffIt (`.sit`, `.sitx`, `.sea`) and Compact Pro (`.cpt`) archives with `unar`. The input file stays where it is. ResFork won't overwrite existing output unless you add `--force`.
+Unpacks MacBinary, BinHex, AppleSingle, and AppleDouble files into live files. It also extracts StuffIt (`.sit`, `.sitx`, `.sea`), Compact Pro (`.cpt`), DiskDoubler (`.dd`), and PackIt (`.pit`) archives with `unar`, and Mac ZIP (`.zip`) archives in pure Go. See [Mac archives](archives.md). The input file stays where it is. ResFork won't overwrite existing output unless you add `--force`.
 
 | Flag | Default | Meaning |
 |---|---|---|
@@ -164,7 +166,7 @@ Unpacks MacBinary, BinHex, AppleSingle, and AppleDouble files into live files. I
 | `--dry-run` | off | Show what would be written |
 | `--force` | off | Overwrite existing output files |
 | `--json` | off | Output JSON |
-| `--unar` | — | Path to the unar tool used for .sit/.sitx/.sea/.cpt archives (default: unar in PATH) |
+| `--unar` | — | Path to the unar tool used for .sit/.sitx/.sea/.cpt/.dd/.pit archives (default: unar in PATH) |
 
 For archives, `--sidecar-style` selects the sidecar style when you use `--backend appledouble`. Its default is `dotunderscore`, so use `--backend dotunderscore` or `--backend appledouble --sidecar-style appledouble` to get the style you want.
 
@@ -174,6 +176,22 @@ resfork unpack ./._OldFile
 ```
 
 Unpacking a standalone AppleDouble sidecar creates a file with an empty data fork and the sidecar's resource fork and metadata. The sidecar stays.
+
+## bundle
+
+```text
+resfork bundle [--format zip|hfs] [--image-format raw|dc42] [--out file|-] [--name vol] [--size auto|800K|...] [--force] [--json] <folder>
+```
+
+Saves a folder as one file that keeps resource forks and Finder info: a Mac ZIP with `__MACOSX` AppleDouble entries (default), or a Classic HFS disk image. See [Mac archives](archives.md#save-a-folder-as-one-file).
+
+## repack
+
+```text
+resfork repack [--format hfs|zip] [--image-format raw|dc42] [--out file|-] [--name vol] [--size auto|...] [--unar path] [--force] [--json] <archive>
+```
+
+Unpacks an archive and saves its contents as a Classic HFS disk image (default) or Mac ZIP, so older Macs that cannot open newer archives can use them. See [Mac archives](archives.md#repack-an-archive-for-older-macs).
 
 ## pack
 

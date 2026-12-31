@@ -540,12 +540,13 @@ const KIND_BY_TYPE = {
 };
 const KIND_BY_EXT = {
   ".sit": "StuffIt archive", ".sitx": "StuffIt X archive", ".sea": "Self-extracting archive", ".cpt": "Compact Pro archive",
+  ".dd": "DiskDoubler archive", ".pit": "PackIt archive",
   ".bin": "MacBinary file", ".hqx": "BinHex file", ".as": "AppleSingle file", ".zip": "Zip archive",
   ".dsk": "Disk image", ".img": "Disk image", ".dc42": "Disk Copy image", ".toast": "CD image", ".hfs": "Disk image", ".dmg": "Disk image", ".iso": "CD image", ".cdr": "CD image", ".smi": "Self-mounting image",
   ".txt": "Text file", ".gif": "GIF image", ".jpg": "JPEG image", ".jpeg": "JPEG image", ".png": "PNG image", ".pdf": "PDF document",
   ".mov": "QuickTime movie", ".aif": "Sound file", ".aiff": "Sound file", ".wav": "Sound file", ".mp3": "Sound file",
 };
-const ARCHIVE_EXTS = [".sit", ".sitx", ".sea", ".cpt", ".zip"];
+const ARCHIVE_EXTS = [".sit", ".sitx", ".sea", ".cpt", ".zip", ".dd", ".pit"];
 const CONTAINER_EXTS = [".bin", ".hqx", ".as"];
 const IMAGE_EXTS = [".dsk", ".img", ".dc42", ".toast", ".hfs", ".dmg", ".iso", ".cdr", ".smi"];
 function isArchiveEntry(e) { return ARCHIVE_EXTS.includes(extOf(e.name)) || CONTAINER_EXTS.includes(extOf(e.name)) || /MacBinary|BinHex|AppleSingle|StuffIt/i.test(e.container || ""); }
@@ -642,6 +643,7 @@ async function browse(dir) {
     folderIssues = issues;
     renderCrumbs(b);
     renderList();
+    updateFolderDownload();
     updateAddDest();
     if (isPhoneLayout() && !(selected && parentOf(selected) === curDir && !$("#inspector").hidden)) showDetailPane(false);
     if (!selected && !isPhoneLayout() && !$("#inspector").querySelector(".detail-head")) resetDetail();
@@ -823,6 +825,7 @@ async function inspect(path, opts) {
       '<div class="row">' + (has("btnUnpackPrev") ? '' : '<button class="sec" id="btnUnpackPrev">Preview unpack</button>') + '<button class="act" id="btnUnpack">Unpack</button>' +
       (has("btnDownload") ? '' : '<a id="btnDownload" class="mono" href="/api/pack?download=1&path=' + encodeURIComponent(path) + '">Download MacBinary .bin</a>') +
       '<button class="sec" id="btnPack">Pack .bin next to file</button></div>' +
+      (archive && !sidecar ? '<p class="muted small">Repack turns this archive into a file older Macs can open: <a href="#" id="btnRepackHFS">download as HFS disk image</a> · <a href="#" id="btnRepackZip">download as Mac ZIP</a></p>' : '') +
       (has("btnUnpackPrev") ? '<p class="muted small">Use <b>Unpack</b> above to preview. Unpack here writes the files.</p>' : '') + '</div>';
 
     if (!has("btnHFS")) h += '<div class="tool-group"><h3>Disk image</h3><div class="row"><button class="sec" id="btnHFS">Inspect HFS Image</button>' + (image ? ' <span class="pill">disk image</span>' : '') + '</div></div>';
@@ -897,6 +900,13 @@ async function inspect(path, opts) {
       try { const x = await post("/api/unpack", { path }); showMsg("Unpacked to " + x.result.output, true); await browse(curDir); const o = $("#quickOut"); } 
       catch (e) { showMsg("Unpack failed: " + e.message); }
     };
+    const repackBtn = (fmt) => async (ev) => {
+      ev.preventDefault();
+      try { const n = await downloadAPI("/api/repack?format=" + fmt + "&path=" + encodeURIComponent(path), name); showMsg("Downloaded " + n, true); }
+      catch (e) { showMsg("Repack failed: " + e.message); }
+    };
+    if ($("#btnRepackHFS")) $("#btnRepackHFS").onclick = repackBtn("hfs");
+    if ($("#btnRepackZip")) $("#btnRepackZip").onclick = repackBtn("zip");
     $("#btnPack").onclick = async () => {
       try { const x = await post("/api/pack", { path }); showMsg("Packed to " + x.output, true); browse(curDir); }
       catch (e) { showMsg("Pack failed: " + e.message); }
@@ -1355,3 +1365,44 @@ $("#destUse").onclick = async () => {
   updateAddDest();
   showMsg("New files will be saved in " + (curDir || "All files") + ".", true);
 };
+
+// ---------- Download a folder, or repack an archive, as one file ----------
+
+async function downloadAPI(url, fallbackName) {
+  const hdrs = {};
+  if (authToken) hdrs["Authorization"] = "Bearer " + authToken;
+  const rr = await fetch(url, { headers: hdrs });
+  if (!rr.ok) {
+    let msg = "HTTP " + rr.status;
+    try { const j = await rr.json(); if (j && j.error) msg = j.error; } catch (e) { /* not JSON */ }
+    throw new Error(msg);
+  }
+  let name = fallbackName;
+  const cd = rr.headers.get("Content-Disposition") || "";
+  const m = /filename\*=UTF-8''([^;]+)/.exec(cd);
+  if (m) { try { name = decodeURIComponent(m[1]); } catch (e) { /* keep fallback */ } }
+  const blob = await rr.blob();
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+  return name;
+}
+
+function updateFolderDownload() {
+  const base = curDir ? baseOf(curDir) : "share";
+  const z = $("#btnFolderZip"), h = $("#btnFolderHFS");
+  if (z) z.onclick = async (ev) => {
+    ev.preventDefault();
+    try { const n = await downloadAPI("/api/bundle?format=zip&path=" + encodeURIComponent(curDir), base + ".zip"); showMsg("Downloaded " + n, true); }
+    catch (e) { showMsg("Download failed: " + e.message); }
+  };
+  if (h) h.onclick = async (ev) => {
+    ev.preventDefault();
+    try { const n = await downloadAPI("/api/bundle?format=hfs&path=" + encodeURIComponent(curDir), base + ".dsk"); showMsg("Downloaded " + n, true); }
+    catch (e) { showMsg("Download failed: " + e.message); }
+  };
+}

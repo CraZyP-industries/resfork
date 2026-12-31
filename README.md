@@ -4,7 +4,7 @@
 
 **Coming next: Apple II, Amiga, RISC OS and more. See the [ResFork Roadmap](ROADMAP.md) ([web version](https://crazyp-industries.github.io/resfork/roadmap/)).**
 
-> **Status:** [v0.7.0](https://github.com/CraZyP-industries/resfork/releases/tag/v0.7.0) is the latest release. The Docker image is `ghcr.io/crazyp-industries/resfork`, with tags `0.7.0`, `0.7`, and `latest`. ResFork is written in Go with no external Go dependencies; unpacking StuffIt and Compact Pro archives uses the external `unar` tool. See the [changelog](CHANGELOG.md) for changes in each release.
+> **Status:** [v0.7.0](https://github.com/CraZyP-industries/resfork/releases/tag/v0.7.0) is the latest release. The Docker image is `ghcr.io/crazyp-industries/resfork`, with tags `0.7.0`, `0.7`, and `latest`. ResFork is written in Go with no external Go dependencies; unpacking StuffIt, Compact Pro, DiskDoubler, and PackIt archives uses the external `unar` tool; Mac ZIP archives are unpacked in pure Go. See the [changelog](CHANGELOG.md) for changes in each release.
 
 Classic Mac OS file, resource fork, and Type/Creator manager for Linux NAS, Netatalk 4, and Samba vfs_fruit shares (CraZyP Productions).
 
@@ -53,7 +53,9 @@ Set RESFORK_AUTH_TOKEN in your shell before these commands. By default the image
 | `resfork fix-tc [--dry-run] [--force] [--only-missing] [--rules file.json] [-r] <path...>` | Detect and repair missing Type/Creator codes |
 | `resfork set-flags [--label 0..7\|name] [--has-bundle true\|false] [--has-custom-icon true\|false] [--invisible true\|false] [--stationery true\|false] [--inited true\|false] [--backend ...] <path...>` | Set Classic Mac Finder flags and label color on live files or folders |
 | `resfork fix-icons [--dry-run] [-r] [--strip-desktop-db] [--backend ...] [--json] <path...>` | Audit and repair Classic Mac icon flags (`BNDL`/`HasBundle`, `-16455`/`HasCustomIcon`, `Icon\r`, stale `Desktop DB`/`Desktop DF`) |
-| `resfork unpack [--out dir] [--backend xattr\|appledouble\|dotunderscore] [--dry-run] [--force] [--unar path] <path...>` | Unpack `.bin`, `.hqx`, `.as`, `._*`, or `.AppleDouble/<name>` into live forked files, or extract StuffIt `.sit`/`.sitx`/`.sea` and Compact Pro `.cpt` archives |
+| `resfork unpack [--out dir] [--backend xattr\|appledouble\|dotunderscore] [--dry-run] [--force] [--unar path] <path...>` | Unpack `.bin`, `.hqx`, `.as`, `._*`, or `.AppleDouble/<name>` into live forked files, or extract StuffIt `.sit`/`.sitx`/`.sea`, Compact Pro `.cpt`, DiskDoubler `.dd`, PackIt `.pit`, and Mac `.zip` archives |
+| `resfork bundle [--format zip\|hfs] [--out file] <folder>` | Save a folder as one Mac ZIP (with `__MACOSX` AppleDouble forks) or Classic HFS disk image |
+| `resfork repack [--format hfs\|zip] [--out file] <archive>` | Convert an archive into an HFS disk image or Mac ZIP that older Macs can open |
 | `resfork pack [--out dir] [--format macbinary\|binhex\|applesingle] [--force] [-r] <path...>` | Pack live forked files into MacBinary III `.bin` (default) for FAT, HTTP, or Windows transfer |
 | `resfork migrate [--from auto\|appledouble\|dotunderscore] [--to xattr\|appledouble\|dotunderscore] [--cleanup] [--dry-run] [-r] <dir>` | Move legacy sidecar metadata into Netatalk 4 / vfs_fruit xattrs (or the other sidecar style) |
 | `resfork audit [--json] [-r] <dir>` | Report orphaned sidecars, missing Type/Creator, zero-byte resource forks, corrupt AppleDouble headers, duplicate metadata, and file name encoding issues |
