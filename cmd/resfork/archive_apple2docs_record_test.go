@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/url"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
 	"regexp"
@@ -254,22 +255,45 @@ func TestApple2DocsSuggestionsMatchManualsSchema(t *testing.T) {
 
 	var records []any
 	ids := map[string]bool{}
-	for _, s := range suggestions {
-		if _, ok := s["score"].(float64); !ok {
-			t.Errorf("score missing: %v", s)
+	for _, outer := range suggestions {
+		keys := make([]string, 0, len(outer))
+		for k := range outer {
+			keys = append(keys, k)
 		}
-		rel, _ := s["path"].(string)
+		sort.Strings(keys)
+		if want := []string{"folder", "matched_on", "path", "record", "score"}; !reflect.DeepEqual(keys, want) {
+			t.Errorf("suggestion fields = %v, want %v", keys, want)
+		}
+		if _, ok := outer["score"].(float64); !ok {
+			t.Errorf("score missing: %v", outer)
+		}
+		if matched, _ := outer["matched_on"].(string); matched == "" {
+			t.Errorf("matched_on missing: %v", outer)
+		}
+		rel, _ := outer["path"].(string)
 		if rel == "" {
-			t.Errorf("path missing: %v", s)
+			t.Errorf("path missing: %v", outer)
+			continue
 		}
-		for _, ext := range []string{"path", "folder", "url", "score", "matched_on"} {
-			delete(s, ext)
+		wantFolder := path.Dir(rel)
+		if wantFolder == "." {
+			wantFolder = ""
 		}
-		if err := sv.validate(recordSchema, s, "suggestion"); err != nil {
+		if outer["folder"] != wantFolder {
+			t.Errorf("folder = %v, want %q", outer["folder"], wantFolder)
+		}
+		s, ok := outer["record"].(map[string]any)
+		if !ok {
+			t.Fatalf("record missing: %v", outer)
+		}
+		if err := sv.validate(recordSchema, outer["record"], "suggestion.record"); err != nil {
 			t.Errorf("%v", err)
 		}
 		if s["source"] != "apple2_docs" || s["platform"] != "apple2" {
 			t.Errorf("unexpected source or platform: %v", s)
+		}
+		if s["license_note"] != apple2ManualLicense || s["rights_status"] != "unclear" {
+			t.Errorf("unexpected rights: %v", s)
 		}
 		segs := strings.Split(rel, "/")
 		for i := range segs {
@@ -289,8 +313,12 @@ func TestApple2DocsSuggestionsMatchManualsSchema(t *testing.T) {
 	if err := sv.validate(sv.root, shard, "shard"); err != nil {
 		t.Error(err)
 	}
-	for _, s := range fetch() {
-		if id, _ := s["id"].(string); !ids[id] {
+	for _, outer := range fetch() {
+		rec, ok := outer["record"].(map[string]any)
+		if !ok {
+			t.Fatalf("record missing: %v", outer)
+		}
+		if id, _ := rec["id"].(string); !ids[id] {
 			t.Errorf("id changed between requests: %q", id)
 		}
 	}
@@ -352,6 +380,14 @@ func TestApple2ManualRecordMetadata(t *testing.T) {
 		{"Software/AppleWorks/Documentation/AppleWorks Quick Reference Card.pdf", "AppleWorks Quick Reference Card", "insert", "apple2"},
 		{"Computers/Apple III/Manuals/Apple III Guide.pdf", "Apple III Guide", "manual", "apple3"},
 		{"Magazines/Call Apple.pdf", "Call Apple", "magazine", "apple2"},
+		{"Books/Beneath Apple DOS.pdf", "Beneath Apple DOS", "technical_reference", "apple2"},
+		{"Books/Beneath Apple ProDOS.txt", "Beneath Apple ProDOS", "technical_reference", "apple2"},
+		{"Reference/Beneath Apple DOS.pdf", "Beneath Apple DOS", "technical_reference", "apple2"},
+		{"Books/General Books/Growing Up in California.pdf", "Growing Up in California", "magazine", "apple2"},
+		{"Books/History of Computing.pdf", "History of Computing", "magazine", "apple2"},
+		{"Books/Non-Technical Books/A Story.txt", "A Story", "magazine", "apple2"},
+		{"Magazines/Monthly Technical Reference.pdf", "Monthly Technical Reference", "magazine", "apple2"},
+		{"Companies/Apple/Documentation/Contact User Group Newsletter/Contact 1.pdf", "Contact 1", "magazine", "apple2"},
 	} {
 		rec := newApple2ManualRecord(base, tc.rel)
 		check(rec)

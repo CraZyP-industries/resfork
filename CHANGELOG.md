@@ -10,7 +10,7 @@ The RetroNAS installer module lives in Paul Doyle's own RetroNAS fork. It is sti
 
 ### Added
 
-- Apple II Documentation Project manual suggestions now use the Manuals Hub version 1 record format (`source: apple2_docs`), keeping the existing match score and download fields, and the web UI marks unclear rights.
+- Apple II Documentation Project manual suggestions now return a strict Manuals Hub version 1 record (`source: apple2_docs`) in `record`, with match score and download fields alongside it; license notes name any authorization or permission files in the same folder, and the web UI marks unclear rights.
 - Generic archive connector framework: `sourceConnector` registry, per-connector runtime (independent cache, spacing, concurrency 1, and pause state), generic `/api/archive/{connector}/search`, `/item`, and `/download` routes (keeping `/api/archive/internet-archive/...` backward compatible), `--connector` / `--enable` in `resfork archive`, and a connector picker in the web UI.
 - Clean stdlib-only passive FTP client helper (`internal/remote`) with private-IP blocking and size limits.
 - Info-Mac Archive connector (`info-mac`, off by default) using the NLUUG HTTPS mirror, with local search via `help/all-files.txt` and category abstracts.

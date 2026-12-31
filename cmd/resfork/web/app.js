@@ -1576,8 +1576,9 @@ async function loadApple2Manuals(path) {
     if (!list.length) h += '<p class="muted small">No matching manuals found in the Apple II Documentation Project.</p>';
     h += '<ul class="plain">';
     list.forEach((m, i) => {
-      h += '<li><a href="' + esc(m.source_url || m.url) + '" target="_blank" rel="noopener noreferrer">' + esc(m.title) + '</a>' +
-        (m.rights_status === "unclear" ? ' <span class="muted small" title="' + esc(m.license_note || "") + '">Rights unclear</span>' : '') +
+      const rec = m.record || {};
+      h += '<li><a href="' + esc(rec.source_url || "") + '" target="_blank" rel="noopener noreferrer">' + esc(rec.title || "") + '</a>' +
+        (rec.rights_status === "unclear" ? ' <span class="muted small" title="' + esc(rec.license_note || "") + '">Rights unclear</span>' : '') +
         (m.folder ? ' <span class="muted small">' + esc(m.folder) + '</span>' : '') +
         (isReadOnly ? '' : ' <button type="button" class="sec mini" data-a2dl="' + i + '">Download to share</button>') +
         ' <span class="small" data-a2msg="' + i + '"></span></li>';
@@ -1594,7 +1595,7 @@ async function loadApple2Manuals(path) {
         if (msg) msg.textContent = "Downloading…";
         try {
           const x = await post("/api/archive/apple2-docs/download", { id: m.folder || "", file: m.path, dir: dir || "" });
-          if (msg) msg.textContent = "Saved " + (x.fetched || m.title) + ".";
+          if (msg) msg.textContent = "Saved " + (x.fetched || (m.record && m.record.title) || "") + ".";
           browse(curDir);
         } catch (e) {
           btn.disabled = false;

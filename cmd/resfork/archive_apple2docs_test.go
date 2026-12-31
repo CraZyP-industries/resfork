@@ -28,6 +28,7 @@ type apple2DocsFake struct {
 	agents   []string
 	robots   string
 	noIndex  bool
+	index    string
 	requests []string
 }
 
@@ -68,7 +69,14 @@ func startApple2DocsFake(t *testing.T, f *apple2DocsFake) *httptest.Server {
 				http.NotFound(w, r)
 				return
 			}
-			_, _ = w.Write([]byte(apple2DocsTestIndex))
+			f.mu.Lock()
+			index := f.index
+			f.mu.Unlock()
+			if index != "" {
+				_, _ = w.Write([]byte(index))
+			} else {
+				_, _ = w.Write([]byte(apple2DocsTestIndex))
+			}
 		case "/docs/":
 			listing("Books/", "Software/", "readme.txt")
 		case "/docs/Books/":
@@ -281,16 +289,16 @@ func TestApple2DocsCrawlFallback(t *testing.T) {
 func TestApple2ManualMatching(t *testing.T) {
 	index := parseApple2DocsIndex([]byte(apple2DocsTestIndex))
 	got := suggestApple2Manuals(index, []string{"PRINCE.OF.PERSIA", "Prince of Persia"}, 5)
-	if len(got) == 0 || got[0].Title != "Prince of Persia - Manual.pdf" {
+	if len(got) == 0 || got[0].Record.Title != "Prince of Persia - Manual.pdf" {
 		t.Fatalf("prince: %+v", got)
 	}
 	for _, s := range got {
-		if strings.Contains(s.Title, "Print Shop") || strings.HasSuffix(s.Title, ".2mg") {
+		if strings.Contains(s.Record.Title, "Print Shop") || strings.HasSuffix(s.Record.Title, ".2mg") {
 			t.Errorf("unexpected suggestion %+v", s)
 		}
 	}
 	got = suggestApple2Manuals(index, []string{"PRINTSHOP"}, 5)
-	if len(got) == 0 || !strings.HasPrefix(got[0].Title, "Print Shop") {
+	if len(got) == 0 || !strings.HasPrefix(got[0].Record.Title, "Print Shop") {
 		t.Fatalf("print shop fuzzy: %+v", got)
 	}
 	if got := suggestApple2Manuals(index, []string{"ZZQXWV"}, 5); len(got) != 0 {
@@ -339,7 +347,7 @@ func TestApple2DocsSuggestEndpoint(t *testing.T) {
 		if !res.Apple2 || res.VolumeName != "PRINCE.PERSIA" {
 			t.Fatalf("%s: apple2=%v volume=%q", name, res.Apple2, res.VolumeName)
 		}
-		if len(res.Suggestions) == 0 || res.Suggestions[0].Title != "Prince of Persia - Manual" || res.Suggestions[0].URL == "" {
+		if len(res.Suggestions) == 0 || res.Suggestions[0].Record.Title != "Prince of Persia - Manual" || res.Suggestions[0].Record.SourceURL == "" {
 			t.Fatalf("%s: suggestions %+v", name, res.Suggestions)
 		}
 	}

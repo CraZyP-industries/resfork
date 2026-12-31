@@ -118,6 +118,15 @@
             "computer_history_museum",
             "world_of_spectrum",
             "x68000_manuals",
+            "99er",
+            "ohfm7",
+            "engineers_at_work",
+            "colecovisionadam",
+            "adamarchive",
+            "atariage",
+            "blue_sky_rangers",
+            "odyssey2_homepage",
+            "planet_virtualboy",
             "local"
           ]
         },
@@ -297,7 +306,16 @@
                 "vintage_apple",
                 "computer_history_museum",
                 "world_of_spectrum",
-                "x68000_manuals"
+                "x68000_manuals",
+                "99er",
+                "ohfm7",
+                "engineers_at_work",
+                "colecovisionadam",
+                "adamarchive",
+                "atariage",
+                "blue_sky_rangers",
+                "odyssey2_homepage",
+                "planet_virtualboy"
               ]
             },
             "source_url": {

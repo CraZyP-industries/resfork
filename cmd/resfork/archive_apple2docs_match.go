@@ -159,12 +159,11 @@ func apple2MatchScore(name string, docTokens []string, docJoined string) float64
 }
 
 type apple2ManualSuggestion struct {
-	apple2ManualRecord
-	Path      string  `json:"path"`
-	Folder    string  `json:"folder"`
-	URL       string  `json:"url"`
-	Score     float64 `json:"score"`
-	MatchedOn string  `json:"matched_on"`
+	Record    apple2ManualRecord `json:"record"`
+	Score     float64            `json:"score"`
+	MatchedOn string             `json:"matched_on"`
+	Path      string             `json:"path"`
+	Folder    string             `json:"folder"`
 }
 
 func suggestApple2Manuals(index []string, names []string, limit int) []apple2ManualSuggestion {
@@ -184,6 +183,9 @@ func suggestApple2Manuals(index []string, names []string, limit int) []apple2Man
 			pref = 2
 		default:
 			continue // documentation files only
+		}
+		if ext != ".pdf" && ext != ".txt" && apple2InSoftwareFolder(p) {
+			continue // Software folders: PDF and TXT manuals only
 		}
 		stem := strings.TrimSuffix(p, path.Ext(p))
 		base := path.Base(stem)
@@ -227,7 +229,7 @@ func suggestApple2Manuals(index []string, names []string, limit int) []apple2Man
 			}
 		}
 		cands = append(cands, cand{apple2ManualSuggestion{
-			apple2ManualRecord: apple2ManualRecord{Title: path.Base(p)}, Path: p, Folder: dir, Score: float64(int(best*100+0.5)) / 100, MatchedOn: bestName,
+			Record: apple2ManualRecord{Title: path.Base(p)}, Path: p, Folder: dir, Score: float64(int(best*100+0.5)) / 100, MatchedOn: bestName,
 		}, pref, extra})
 	}
 	sort.SliceStable(cands, func(i, j int) bool {
@@ -245,7 +247,7 @@ func suggestApple2Manuals(index []string, names []string, limit int) []apple2Man
 	out := []apple2ManualSuggestion{}
 	seen := map[string]bool{}
 	for _, c := range cands {
-		key := strings.ToLower(strings.TrimSuffix(c.Title, path.Ext(c.Title)))
+		key := strings.ToLower(strings.TrimSuffix(c.Record.Title, path.Ext(c.Record.Title)))
 		if seen[key] {
 			continue
 		}
@@ -574,10 +576,15 @@ func (d *daemon) handleApple2DocsSuggest(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	out.Suggestions = suggestApple2Manuals(index, info.Names, apple2DocsSuggestMax)
+	var rights map[string][]apple2RightsFile
+	if len(out.Suggestions) > 0 {
+		rights = apple2RightsIndex(index)
+	}
 	for i := range out.Suggestions {
-		rec := newApple2ManualRecord(base, out.Suggestions[i].Path)
-		out.Suggestions[i].apple2ManualRecord = rec
-		out.Suggestions[i].URL = rec.SourceURL
+		rel := out.Suggestions[i].Path
+		rec := newApple2ManualRecord(base, rel)
+		rec.LicenseNote = apple2LicenseNoteWithRights(rel, rights)
+		out.Suggestions[i].Record = rec
 	}
 	writeAPIJSON(w, http.StatusOK, out)
 }

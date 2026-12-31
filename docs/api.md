@@ -414,16 +414,40 @@ GET /api/archive/apple2-docs/suggest?path=disks/Prince%20of%20Persia.po
 ```
 
 ```json
-{"ok":true,"connector":"apple2-docs","path":"disks/Prince of Persia.po","apple2":true,"format":"prodos","volume_name":"PRINCE.OF.PERSIA","matched_from":["PRINCE.OF.PERSIA","Prince of Persia"],"suggestions":[{"id":"mh-aec5d0a5-2edc-828e-93ff-05c934a896d0","source":"apple2_docs","source_url":"https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Software/Broderbund/Prince%20of%20Persia/Manuals/Prince%20of%20Persia%20-%20Manual.pdf","license_note":"Apple II Documentation Project; credit the project and the original rights holder. Rights unclear unless this file has a license or permission note.","rights_status":"unclear","platform":"apple2","region":"unknown","serial":null,"title":"Prince of Persia - Manual","doc_type":"manual","sha256":null,"page_count":null,"complete":null,"dpi":null,"path":"Software/Broderbund/Prince of Persia/Manuals/Prince of Persia - Manual.pdf","folder":"Software/Broderbund/Prince of Persia/Manuals","url":"https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Software/Broderbund/Prince%20of%20Persia/Manuals/Prince%20of%20Persia%20-%20Manual.pdf","score":1,"matched_on":"PRINCE.OF.PERSIA"}]}
+{"ok":true,"connector":"apple2-docs","path":"disks/Prince of Persia.po","apple2":true,"format":"prodos","volume_name":"PRINCE.OF.PERSIA","matched_from":["PRINCE.OF.PERSIA","Prince of Persia"],"suggestions":[{"record":{"id":"mh-aec5d0a5-2edc-828e-93ff-05c934a896d0","source":"apple2_docs","source_url":"https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/Software/Broderbund/Prince%20of%20Persia/Manuals/Prince%20of%20Persia%20-%20Manual.pdf","license_note":"Apple II Documentation Project; credit the project and the original rights holder. Rights unclear unless this file has a license or permission note.","rights_status":"unclear","platform":"apple2","region":"unknown","serial":null,"title":"Prince of Persia - Manual","doc_type":"manual","sha256":null,"page_count":null,"complete":null,"dpi":null},"score":1,"matched_on":"PRINCE.OF.PERSIA","path":"Software/Broderbund/Prince of Persia/Manuals/Prince of Persia - Manual.pdf","folder":"Software/Broderbund/Prince of Persia/Manuals"}]}
 ```
 
 `apple2` is false and `suggestions` is empty when the file isn't an Apple II disk image; in that case the mirror isn't contacted. `path` is required and must stay inside the share. Download a suggestion with `POST /api/archive/apple2-docs/download`, passing its `folder` as `id` and its `path` as `file`.
 
-Each suggestion is a Manuals Hub version 1 index record:
+Each suggestion is an object with five fields: `record`, `score`, `matched_on`, `path` and `folder`. `record` is a strict Manuals Hub version 1 index record and can be published to the shard for its platform as it is:
 
-- `id` is derived from the source and the file's path within the Apple II Documentation Project, so it stays the same across requests and when the configured mirror changes.
-- `source` is `apple2_docs`. `source_url` is the configured mirror base followed by the percent-encoded path from `index.txt`.
-- `title` is the file name without its extension. `platform` is `apple2`, or another Apple platform when the path clearly names Apple I, Apple III, Lisa or Macintosh. `doc_type` is inferred from the file and folder names.
-- `rights_status` is `unclear`, since the archive doesn't confirm rights for every file. `region` is `unknown`. Unknown optional details (`serial`, `sha256`, `page_count`, `complete`, `dpi`) are `null`. ResFork doesn't download manuals to fill in metadata.
+- `id` is derived from the source and the decoded relative file path, as described below, so it stays the same across requests and when the configured mirror changes.
+- `source` is `apple2_docs`. `source_url` is the configured mirror base followed by the percent-encoded path from `index.txt`. Use it to open the manual on the mirror.
+- `title` is the file name without its extension. `platform` is one primary platform: `apple2`, or another Apple platform when the path clearly names Apple I, Apple III, Lisa or Macintosh. `doc_type` is inferred from the file and folder names. Technical books, such as Beneath Apple DOS, are `technical_reference`; magazines and general non-technical books are `magazine`.
+- `license_note` is `Apple II Documentation Project; credit the project and the original rights holder. Rights unclear unless this file has a license or permission note.` If an authorization, permission or license file is directly in the same folder, ResFork appends ` See <file name>` (a space, then `See` and the original file name). Several such files are listed in file-name order, separated by a period and the next `See`. If a rights file is named after a specific document in that folder, such as `Monitor Peeled - Authorization.txt` beside `Monitor Peeled.pdf`, only that document gets the reference. Generic rights files apply to every document in the folder. Parent and subfolders aren't used. These files are recognized by name from the file list and aren't downloaded.
+- `rights_status` is always `unclear`, even when a rights file is present; only a human review can mark rights as clear. `region` is `unknown`. Unknown optional details (`serial`, `sha256`, `page_count`, `complete`, `dpi`) are `null`. ResFork doesn't download manuals to fill in metadata.
 
-Suggestions keep the existing ResFork fields: `score` (the match score, from 0 to 1), `matched_on` (the name that matched), `path` and `folder` (used to download the file), and `url` (the same as `source_url`). Manuals Hub records don't allow additional fields, so remove these five fields before publishing a suggestion to a Manuals Hub shard.
+The other fields are `score` (the match score, from 0 to 1), `matched_on` (the name that matched), and `path` and `folder` (used to download the file).
+
+#### Apple II manual ID derivation
+
+The ID is a custom version 8 UUID derived with SHA-256 from the source and the relative path.
+
+1. Take the file path relative to the Apple II Documentation Project root, using `/` separators and including the file name and extension. For a line of `index.txt`, ResFork removes that line's leading UTF-8 byte order mark (U+FEFF) if present, trims leading and trailing Unicode whitespace, and removes one leading `./`. Index lines are already decoded; ResFork doesn't percent-decode them. For the fallback directory crawl, ResFork decodes the percent-encoded link once and joins the folder names and file name with `/`. Invalid paths are skipped.
+2. Don't apply any further normalization. Preserve uppercase and lowercase letters, Unicode composition, internal spaces, punctuation and the file extension. ResFork only validates the path after this preprocessing; it doesn't rewrite accepted paths.
+3. Build the input bytes as the UTF-8 encoding of `apple2_docs`, followed by one NUL byte (0x00), followed by the UTF-8 encoding of the relative path: `UTF8("apple2_docs") || 0x00 || UTF8(relative_path)`. The separator is a single zero byte, not the text characters `\x00`. The mirror URL, platform and file contents aren't part of the input.
+4. Compute SHA-256 and keep the first 16 bytes, numbered 0 to 15. Set byte 6 to `(byte6 & 0x0f) | 0x80` (version 8), and byte 8 to `(byte8 & 0x3f) | 0x80` (RFC 4122 variant).
+5. Encode those 16 bytes as 32 lowercase hexadecimal characters and format them as `mh-` followed by groups of 8, 4, 4, 4 and 12 characters, separated by hyphens.
+
+For example, `Books/Beneath Apple DOS.pdf` gives `mh-7ba79b18-cc10-8085-ae7e-2f484d14300e`. In Python:
+
+```python
+import hashlib
+
+def manual_id(source, relative_path):
+    b = bytearray(hashlib.sha256(source.encode("utf-8") + b"\x00" + relative_path.encode("utf-8")).digest()[:16])
+    b[6] = (b[6] & 0x0F) | 0x80
+    b[8] = (b[8] & 0x3F) | 0x80
+    h = b.hex()
+    return f"mh-{h[0:8]}-{h[8:12]}-{h[12:16]}-{h[16:20]}-{h[20:32]}"
+```

@@ -218,4 +218,4 @@ Connections are made one at a time with at least 5 seconds between FTP sessions.
 
 On the server, use `--archive-apple2-docs-enabled` to turn it on. For one command, use `resfork archive ... --connector apple2-docs --enable`. Requests are spaced at least 2 seconds apart, and listings and the recursive index are cached for 24 hours. See [Apple II Documentation Project](archive-integration.md#apple-ii-documentation-project).
 
-When this connector is enabled, matching manuals are returned as Manuals Hub version 1 records with `source: apple2_docs`. Their `source_url` uses `archive_apple2_docs_mirror` when that setting is changed.
+When this connector is enabled, each matching manual is returned with a Manuals Hub version 1 record in the `record` field, with `source: apple2_docs`. Its `record.source_url` uses `archive_apple2_docs_mirror` when that setting is changed.
