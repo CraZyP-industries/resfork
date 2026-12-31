@@ -36,12 +36,12 @@ const (
 	udifChunkEnd     uint32 = 0xFFFFFFFF
 
 	// Safety limits against malformed images and zip bombs.
-	maxUDIFXMLSize      = 16 << 20  // 16 MiB XML plist
-	maxVirtualImageSize = 4 << 30   // 4 GiB virtual disk
-	maxChunkDecompBytes = 64 << 20  // 64 MiB single decompressed chunk
-	maxChunkCompBytes   = 64 << 20  // 64 MiB single compressed chunk
-	maxTotalBlockChunks = 1 << 20   // 1M chunks across all partitions
-	chunkCacheMaxBytes  = 16 << 20  // 16 MiB decompressed chunk cache
+	maxUDIFXMLSize      = 16 << 20 // 16 MiB XML plist
+	maxVirtualImageSize = 4 << 30  // 4 GiB virtual disk
+	maxChunkDecompBytes = 64 << 20 // 64 MiB single decompressed chunk
+	maxChunkCompBytes   = 64 << 20 // 64 MiB single compressed chunk
+	maxTotalBlockChunks = 1 << 20  // 1M chunks across all partitions
+	chunkCacheMaxBytes  = 16 << 20 // 16 MiB decompressed chunk cache
 	chunkCacheMaxItems  = 32
 )
 
@@ -53,6 +53,9 @@ const (
 	codecADC
 	codecZlib
 	codecBzip2
+	codecLZFSE
+	codecLZMA
+	codecKenCode
 )
 
 type blockChunk struct {
@@ -168,7 +171,7 @@ func (b *blockMapReader) ReadAt(p []byte, off int64) (int, error) {
 					clear(p[done+readLen : done+avail])
 				}
 			}
-		case codecADC, codecZlib, codecBzip2:
+		case codecADC, codecZlib, codecBzip2, codecLZFSE, codecLZMA, codecKenCode:
 			data, err := b.getDecompressed(idx)
 			if err != nil {
 				return done, err
@@ -247,6 +250,27 @@ func (b *blockMapReader) getDecompressed(idx int) ([]byte, error) {
 		}
 		if closeErr != nil {
 			return nil, fmt.Errorf("chunk %d zlib checksum: %w", idx, closeErr)
+		}
+	case codecKenCode:
+		out, err = decodeKenCode(comp, wantLen)
+		if err != nil {
+			return nil, fmt.Errorf("chunk %d KenCode decompress: %w", idx, err)
+		}
+	case codecLZFSE:
+		out, err = decodeLZFSE(comp, wantLen)
+		if err != nil {
+			return nil, fmt.Errorf("chunk %d LZFSE decompress: %w", idx, err)
+		}
+		if len(out) > wantLen {
+			return nil, fmt.Errorf("chunk %d LZFSE output exceeds declared size %d", idx, wantLen)
+		}
+	case codecLZMA:
+		out, err = decodeXZ(comp, wantLen)
+		if err != nil {
+			return nil, fmt.Errorf("chunk %d LZMA/xz decompress: %w", idx, err)
+		}
+		if len(out) > wantLen {
+			return nil, fmt.Errorf("chunk %d LZMA output exceeds declared size %d", idx, wantLen)
 		}
 	case codecBzip2:
 		br := bzip2.NewReader(bytes.NewReader(comp))
@@ -548,9 +572,9 @@ func parseMishBlock(b []byte, dataForkOff uint64, fileSize int64) ([]blockChunk,
 		case udifChunkBzip2:
 			codec = codecBzip2
 		case udifChunkLZFSE:
-			return nil, 0, fmt.Errorf("%w: UDIF LZFSE compression (0x80000007) is not supported", ErrCompressedImage)
+			codec = codecLZFSE
 		case udifChunkLZMA:
-			return nil, 0, fmt.Errorf("%w: UDIF LZMA compression (0x80000008) is not supported", ErrCompressedImage)
+			codec = codecLZMA
 		default:
 			return nil, 0, fmt.Errorf("%w: unsupported UDIF chunk type 0x%08x", ErrCompressedImage, entryType)
 		}
