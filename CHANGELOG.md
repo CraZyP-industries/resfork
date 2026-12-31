@@ -8,6 +8,8 @@ The RetroNAS installer module lives in Paul Doyle's own RetroNAS fork. It is sti
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-31
+
 ### Added
 
 - PowerPC boot support for the clean-room SCSI disk driver (`drivers/scsi68k/`) and APM image builder: added a SCSI Manager 4.3 (`_SCSIAtomic`, offset 8) entry point alongside the classic 68k (`_SCSIDispatch`, offset 0) entry point, emitted in an `Apple_Driver43` partition by default for `--bootable` (with `--driver-type auto|68k|ppc` to override).

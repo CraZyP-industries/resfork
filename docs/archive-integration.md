@@ -12,7 +12,7 @@ resfork fetch --dir /srv/mac/incoming --unpack https://example.com/game.sit
 ```
 
 - The download happens only when a user sends a fetch request. ResFork doesn't search or crawl websites.
-- The request identifies itself with the User-Agent `ResFork/<version>`, for example `ResFork/0.8.0`.
+- The request identifies itself with the User-Agent `ResFork/<version>`, for example `ResFork/0.8.1`.
 - Without configured credentials, the server sends no site account credentials.
 - ResFork doesn't store cookies received from a site for later requests.
 - The file is saved through a temporary file and then renamed into place. An existing file is kept unless the user chooses to overwrite it.
