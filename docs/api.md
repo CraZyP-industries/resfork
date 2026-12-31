@@ -47,6 +47,8 @@ All other POST, PUT, and DELETE requests to `/api/` return 403.
 | POST | [`/api/fix-tc`](#post-apifix-tc) | Repair Type/Creator |
 | POST | [`/api/fix-icons`](#post-apifix-icons) | Repair icon flags |
 | POST | [`/api/unpack`](#post-apiunpack) | Unpack a file |
+| GET | [`/api/bundle`](#get-apibundle) | Download a folder as a Mac ZIP or HFS image |
+| GET | [`/api/repack`](#get-apirepack) | Download an archive repacked as an HFS image or Mac ZIP |
 | GET, POST | [`/api/pack`](#get-post-apipack) | Pack or download a file |
 | GET, POST | [`/api/audit`](#get-post-apiaudit) | Audit a folder |
 | POST | [`/api/migrate`](#post-apimigrate) | Migrate sidecars |
@@ -132,7 +134,15 @@ All three boolean options default to false. Optional: `backend`. Returns `scanne
 {"path":"incoming/Game.bin","out":"games","dry_run":false,"force":false}
 ```
 
-`out` is optional. Optional: `backend`. Returns `{"ok":true,"result":{...}}`.
+`out` is optional. Optional: `backend`. Returns `{"ok":true,"result":{...}}`. Besides containers, this unpacks StuffIt, Compact Pro, DiskDoubler, PackIt, and Mac ZIP archives; see [Mac archives](archives.md).
+
+### GET /api/bundle
+
+`GET /api/bundle?path=<folder>&format=zip|hfs` downloads a folder as one file that keeps forks: a Mac ZIP with `__MACOSX` AppleDouble entries (default) or a Classic HFS disk image. Optional: `image_format=raw|dc42`, `name`, `size`. Works in read-only mode.
+
+### GET /api/repack
+
+`GET /api/repack?path=<archive>&format=hfs|zip` unpacks an archive and downloads its contents as a Classic HFS disk image (default) or Mac ZIP. Optional: `image_format`, `name`, `size`. Nothing is written to the share. See [Mac archives](archives.md#repack-an-archive-for-older-macs).
 
 ### GET, POST /api/pack
 

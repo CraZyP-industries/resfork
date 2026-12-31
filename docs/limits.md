@@ -7,7 +7,7 @@
 | Resource forks in xattrs | Limited by the file system; about 4 KiB per attribute on ext4. |
 | Uploads and server downloads | 512 MiB by default, changed with `--max-upload-mb`. |
 | CLI downloads | 512 MiB by default, changed with `resfork fetch --max-size-mb`. |
-| Archives | Up to 4 GiB imported from one StuffIt or Compact Pro archive; `unar` has a 10-minute timeout. |
+| Archives | Up to 4 GiB imported from one StuffIt, Compact Pro, DiskDoubler, PackIt, or ZIP archive; `unar` has a 10-minute timeout. |
 | HFS creation | Classic HFS only. Explicit sizes from 64 KiB to 2 GiB. Volume names up to 27 bytes; file and folder names up to 31 bytes. |
 | HFS reading | One fork up to 2 GiB. UDIF virtual disks up to 4 GiB. |
 | Disk image compression | Encrypted ShrinkWrap images aren't supported. Segmented NDIF images are joined only when every part is in the same folder and keeps its resource fork. |

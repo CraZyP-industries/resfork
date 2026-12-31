@@ -67,6 +67,7 @@ nav:
       - Type/Creator detection: type-creator.md
       - Default Type/Creator rules: type-creator-rules.md
       - Catalog lookup: catalog.md
+      - Mac archives: archives.md
       - HFS disk images: hfs.md
       - BlueSCSI and ZuluSCSI: bluescsi.md
       - Netatalk and Samba: netatalk-samba.md

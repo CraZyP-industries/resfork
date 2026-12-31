@@ -114,6 +114,8 @@ func (d *daemon) routes() http.Handler {
 	mux.HandleFunc("POST /api/fix-tc", d.handleFixTC)
 	mux.HandleFunc("POST /api/fix-icons", d.handleFixIcons)
 	mux.HandleFunc("POST /api/unpack", d.handleUnpack)
+	mux.HandleFunc("GET /api/bundle", d.handleBundle)
+	mux.HandleFunc("GET /api/repack", d.handleRepack)
 	mux.HandleFunc("GET /api/pack", d.handlePack)
 	mux.HandleFunc("POST /api/pack", d.handlePack)
 	mux.HandleFunc("GET /api/audit", d.handleAudit)
