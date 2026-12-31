@@ -22,6 +22,7 @@ const (
 	ContainerHFSWrapped = "hfs-wrapped"
 	ContainerUDIF       = "udif"
 	ContainerNDIF       = "ndif"
+	ContainerDART       = "dart"
 )
 
 // Filesystem kinds reported by Volume.Info.
@@ -225,6 +226,19 @@ func Open(path string) (*Volume, error) {
 					return nil, fmt.Errorf("%s: %w", path, nerr)
 				}
 				return v, nil
+			} else if isUDIF(f, st.Size()) {
+				bmr, uerr := openUDIFWithRsrc(f, st.Size(), obj.Meta.ResourceFork)
+				if uerr != nil {
+					f.Close()
+					return nil, fmt.Errorf("%s: %w", path, uerr)
+				}
+				v, verr := openVolumeReader(bmr, bmr.size, ContainerUDIF)
+				if verr != nil {
+					f.Close()
+					return nil, fmt.Errorf("%s: %w", path, verr)
+				}
+				v.closer = f
+				return v, nil
 			}
 		}
 	}
@@ -278,6 +292,13 @@ func OpenReader(r io.ReaderAt, size int64) (*Volume, error) {
 			return nil, err
 		}
 		return openVolumeReader(bmr, bmr.size, ContainerUDIF)
+	}
+	if isDART(r, size) {
+		dr, err := openDART(r, size)
+		if err != nil {
+			return nil, err
+		}
+		return openVolumeReader(dr, dr.size, ContainerDART)
 	}
 	return openVolumeReader(r, size, "")
 }

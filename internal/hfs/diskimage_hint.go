@@ -76,11 +76,18 @@ func finderTypeIsDiskImage(typ, creator string) bool {
 	case "rohd", "dimg", "hdro", "rdxw", "dseg":
 		return true
 	}
+	if creator == "DART" && typ != "" && typ != "DMd0" {
+		return true
+	}
+	switch typ {
+	case "DMdf", "DMd1", "DMd2", "DMd3", "DMd4", "DMd5", "DMd6", "DMd7":
+		return true
+	}
 	return creator == "ddsk" && typ != ""
 }
 
 func contentLooksLikeDiskImage(r io.ReaderAt, size int64, head []byte) bool {
-	if isUDIF(r, size) {
+	if isUDIF(r, size) || isDART(r, size) {
 		return true
 	}
 	if len(head) >= 84 && head[0] <= 63 && be16(head[82:84]) == 0x0100 {
