@@ -81,8 +81,24 @@ The local [Type/Creator catalog](catalog.md) remains available for offline searc
 
 ## Additional public archive connectors
 
-Starting with the next release after v0.8.1, ResFork also includes three optional connectors that are **off by default**:
+Starting with the next release after v0.8.1, ResFork also includes four optional connectors that are **off by default**:
 
-- **Info-Mac Archive** (\`info-mac\`): turns on with \`archive_info_mac_enabled: true\` (or \`--archive-info-mac-enabled\`). Uses an HTTPS mirror (default \`https://ftp.nluug.nl/pub/pub/infomac/\`, override with \`archive_info_mac_mirror\`). Searches locally against the cached \`help/all-files.txt\` index (or \`category:query\` against \`00<category>-abstracts.txt\`), browses folders, and downloads files (mostly BinHex \`.hqx\`) spaced at least 2 seconds apart.
-- **Asimov Apple II Archive** (\`asimov\`): turns on with \`archive_asimov_enabled: true\` (or \`--archive-asimov-enabled\`). Uses an HTTPS mirror (default \`https://mirrors.apple2.org.za/ftp.apple.asimov.net/\`, override with \`archive_asimov_mirror\`). Searches locally against the cached \`site_index.txt\` index, browses folders, and downloads disk images spaced at least 2 seconds apart. ShrinkIt (\`.shk\`, \`.sdk\`, \`.bxy\`) files are kept as-is.
-- **Hotline** (\`hotline\`): turns on with \`archive_hotline_enabled: true\` (or \`--archive-hotline-enabled\`). Clean-room MIT Go client for Hotline v1 servers and trackers. Configure servers with \`archive_hotline_servers\` (\`[name=]host[:port]\`), optional trackers with \`archive_hotline_trackers\`, and optional per-server credentials in \`archive_site_credentials_file\` (outside the share). Supports folder browsing, single-file downloads, and whole-folder downloads while preserving Classic Mac data forks, resource forks, Type/Creator codes, and Finder flags.
+- **Info-Mac Archive** (`info-mac`): turns on with `archive_info_mac_enabled: true` (or `--archive-info-mac-enabled`). Uses an HTTPS mirror (default `https://ftp.nluug.nl/pub/pub/infomac/`, override with `archive_info_mac_mirror`). Searches locally against the cached `help/all-files.txt` index (or `category:query` against `00<category>-abstracts.txt`), browses folders, and downloads files (mostly BinHex `.hqx`) spaced at least 2 seconds apart.
+- **Asimov Apple II Archive** (`asimov`): turns on with `archive_asimov_enabled: true` (or `--archive-asimov-enabled`). Uses an HTTPS mirror (default `https://mirrors.apple2.org.za/ftp.apple.asimov.net/`, override with `archive_asimov_mirror`). Searches locally against the cached `site_index.txt` index, browses folders, and downloads disk images spaced at least 2 seconds apart. ShrinkIt (`.shk`, `.sdk`, `.bxy`) files are kept as-is.
+- **Hotline** (`hotline`): turns on with `archive_hotline_enabled: true` (or `--archive-hotline-enabled`). Clean-room MIT Go client for Hotline v1 servers and trackers. Configure servers with `archive_hotline_servers` (`[name=]host[:port]`), optional trackers with `archive_hotline_trackers`, and optional per-server credentials in `archive_site_credentials_file` (outside the share). Supports folder browsing, single-file downloads, and whole-folder downloads while preserving Classic Mac data forks, resource forks, Type/Creator codes, and Finder flags.
+- **Macintosh Garden** (`macintosh-garden`): turns on with `archive_macintosh_garden_enabled: true` (or `--archive-macintosh-garden-enabled`). See [Macintosh Garden FTP mirror](#macintosh-garden-ftp-mirror).
+
+## Macintosh Garden FTP mirror
+
+The Macintosh Garden connector (`macintosh-garden`) is **off by default**. It uses only the public FTP mirror `ftp.macintosh.garden:21`, with the mirror's published login `mirror` / `mirror`. It never contacts the Macintosh Garden website.
+
+- The first search lists the FTP root and its top-level category folders (`apps`, `games`, and `manuals`) in one FTP session and caches the index for 6 hours. Searches match every word of the query against filenames and paths locally in that cache.
+- Browsing an uncached folder lists just that folder and caches its listing for 6 hours.
+- Downloads save the original file as served by the mirror. Each FTP connection is sequential (one at a time), and FTP sessions are at least 5 seconds apart.
+- FTP has no User-Agent or robots.txt. The connector uses binary transfer and does not fall back to HTTP.
+
+```sh
+resfork archive search --connector macintosh-garden --config resfork.yaml "macpaint"
+resfork archive files --connector macintosh-garden --config resfork.yaml "manuals"
+resfork archive download --connector macintosh-garden --config resfork.yaml --dir ./incoming "manuals/example.txt" "manuals/example.txt"
+```

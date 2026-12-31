@@ -15,6 +15,7 @@ The RetroNAS installer module lives in Paul Doyle's own RetroNAS fork. It is sti
 - Info-Mac Archive connector (`info-mac`, off by default) using the NLUUG HTTPS mirror, with local search via `help/all-files.txt` and category abstracts.
 - Asimov Apple II Archive connector (`asimov`, off by default) using the `mirrors.apple2.org.za` HTTPS mirror, with local search via `site_index.txt` and ShrinkIt (`.shk`/`.sdk`/`.bxy`) files kept as-is.
 - Clean-room MIT Hotline v1 client (`internal/hotline`) and `hotline` connector (off by default) supporting user-configured servers, optional tracker queries, folder browsing, and single-file or whole-folder downloads preserving data forks, resource forks, Type/Creator codes, and Finder flags.
+- Macintosh Garden connector (`macintosh-garden`, off by default) using only its public FTP mirror, with a cached local filename search and single-file downloads.
 
 ## [0.8.1] - 2026-12-31
 

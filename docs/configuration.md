@@ -155,7 +155,7 @@ Without a token, the API has no authentication. Set `RESFORK_AUTH_TOKEN` or bind
 
 All connectors are off by default:
 
-\`\`\`yaml
+```yaml
 archive_info_mac_enabled: false
 archive_info_mac_mirror: https://ftp.nluug.nl/pub/pub/infomac/
 
@@ -165,12 +165,15 @@ archive_asimov_mirror: https://mirrors.apple2.org.za/ftp.apple.asimov.net/
 archive_hotline_enabled: false
 archive_hotline_servers: "Retro=hotline.example.com:5500"
 archive_hotline_trackers: ""
+archive_macintosh_garden_enabled: false
+archive_macintosh_garden_host: ftp.macintosh.garden:21
+
 archive_site_credentials_file: /etc/resfork/site-credentials.json
-\`\`\`
+```
 
-\`archive_site_credentials_file\` must live outside the share root and watch directories and uses JSON format:
+`archive_site_credentials_file` must live outside the share root and watch directories and uses JSON format:
 
-\`\`\`json
+```json
 {
   "hotline": {
     "servers": {
@@ -178,4 +181,27 @@ archive_site_credentials_file: /etc/resfork/site-credentials.json
     }
   }
 }
-\`\`\`
+```
+
+### Macintosh Garden FTP mirror
+
+`archive_macintosh_garden_enabled` is `false` by default. On the server, use `--archive-macintosh-garden-enabled` to turn it on. For one command, use `resfork archive ... --connector macintosh-garden --enable`.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `archive_macintosh_garden_enabled` | `false` | Turns on the Macintosh Garden FTP mirror connector. |
+| `archive_macintosh_garden_host` | `ftp.macintosh.garden:21` | FTP mirror `host` or `host:port`; also `--archive-macintosh-garden-host` on the server. |
+| `archive_macintosh_garden_user` | `mirror` | FTP mirror login. |
+| `archive_macintosh_garden_password` | `mirror` | FTP mirror password. |
+
+Alternatively, override the login and password in `archive_site_credentials_file`, which takes precedence over the config file:
+
+```json
+{
+  "sites": {
+    "macintosh-garden": {"login": "mirror", "password": "mirror"}
+  }
+}
+```
+
+Connections are made one at a time with at least 5 seconds between FTP sessions. Listings and the search index are cached for 6 hours. See [Macintosh Garden FTP mirror](archive-integration.md#macintosh-garden-ftp-mirror).

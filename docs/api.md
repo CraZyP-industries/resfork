@@ -295,11 +295,25 @@ The file must be listed in the item. If Internet Archive lists an MD5 or SHA-1 c
 
 All registered connectors share the same route pattern:
 
-- \`GET /api/archive/{connector}/search\`
-- \`GET /api/archive/{connector}/item\`
-- \`POST /api/archive/{connector}/download\`
+- `GET /api/archive/{connector}/search`
+- `GET /api/archive/{connector}/item`
+- `POST /api/archive/{connector}/download`
 
-\`GET /api/archive/connectors\` lists every registered connector with \`id\`, \`name\`, \`site_url\`, \`enabled\`, and \`caps\` (\`search\`, \`browse\`, \`supports_all_media\`, \`supports_derived\`, \`supports_auth\`, \`supports_folder_download\`). Existing \`/api/archive/internet-archive/...\` routes continue to work unchanged. On Hotline, downloading a folder entry saves the entire folder tree and returns \`is_folder: true\`, \`folder_files\`, and \`folder_dirs\`.
+`GET /api/archive/connectors` lists every registered connector with `id`, `name`, `site_url`, `enabled`, and `caps` (`search`, `browse`, `supports_all_media`, `supports_derived`, `supports_auth`, `supports_folder_download`). Existing `/api/archive/internet-archive/...` routes continue to work unchanged. On Hotline, downloading a folder entry saves the entire folder tree and returns `is_folder: true`, `folder_files`, and `folder_dirs`.
+
+### Macintosh Garden FTP mirror routes
+
+These routes use connector ID `macintosh-garden` and return 403 while `archive_macintosh_garden_enabled` is off.
+
+- `GET /api/archive/macintosh-garden/search?q=macpaint&page=1&rows=25` searches the cached index of the FTP mirror locally. Each result's `identifier` is the file path, such as `apps/MacPaint151-image.hqx`, and `cached` says whether the cached index was used.
+- `GET /api/archive/macintosh-garden/item?id=manuals` lists a folder. An empty `id` lists the FTP root. With the path of an indexed file, it returns that file.
+- `POST /api/archive/macintosh-garden/download` downloads one file into the share.
+
+```json
+{"id":"manuals/example.txt","file":"manuals/example.txt","dir":"incoming"}
+```
+
+The connector uses only `ftp.macintosh.garden`, and results link to `ftp://ftp.macintosh.garden/...`. Paths containing `..` are rejected. An existing destination file returns 409 unless `force` is true. Macintosh Garden supports single-file downloads only; folder downloads are not supported.
 
 ### Archive connector errors
 
