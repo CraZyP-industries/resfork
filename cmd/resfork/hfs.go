@@ -18,7 +18,7 @@ const hfsUsage = `Usage:
   resfork hfs bluescsi [--out-dir <dir>] [--id 0..6] [--kind hd|cd] [--label <name>] [--name <volname>] [--size auto|20M|40M|100M|250M|...] [--strip-desktop] [--backend auto|xattr|appledouble|dotunderscore|plain] [--json] <src>
   resfork hfs fix-icons [--size auto|400K|800K|1440K|20M|...] [--format raw|dc42] [--json] <in-image> <out-image>
 
-Reads Classic Mac OS Standard (HFS) and Mac OS Extended (HFS+/HFSX) disk images
+Reads Classic Mac OS Standard (HFS), Mac OS Extended (HFS+/HFSX), MFS, and Mac ISO 9660 CD disk images
 (raw images, Disk Copy 4.2 .dc42/.img, Apple Partition Map / .toast CD images,
 and HFS+-wrapped volumes) and creates Classic HFS disk images (.dsk/.img/.dc42).
 `

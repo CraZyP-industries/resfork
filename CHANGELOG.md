@@ -6,6 +6,14 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 The RetroNAS installer module lives in Paul Doyle's own RetroNAS fork. It is still being fine-tuned and isn't in upstream RetroNAS yet.
 
+## [Unreleased]
+
+### Added
+
+- Read MFS floppy images (the original 400K Mac file system), raw or in a Disk Copy 4.2 wrapper. `hfs ls`, `hfs extract`, and the disk image API list and extract their files with both forks and Finder info. MFS images are read-only.
+- Read Mac-style ISO 9660 CD images that keep resource forks in ISO 9660 associated files and Type, Creator, and Finder flags in the Apple `AA` or `BA` System Use extensions. Joliet names are used when present, and raw 2352-byte sector dumps are accepted.
+- Preview PICT files, `PICT` resources, and MacPaint files as PNG in `GET /api/rsrc` and in the web UI's resource view.
+
 ## [0.7.0] - 2026-12-30
 
 **Breaking changes:** the Docker image now starts read-only, does not watch the share, runs as user 568, and needs an access token. Uploads, HFS extraction, HFS image creation, `hfs fix-icons`, and BlueSCSI preparation no longer replace an existing file unless you ask them to. See **Changed** below and the upgrade notes in the install documentation.

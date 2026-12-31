@@ -263,13 +263,20 @@ function applyReadOnlyUI() {
 }
 
 // ---------- Resource Fork & Icons ----------
+function isPictureFile(f) {
+  const t = (f && f.type) || "";
+  const n = ((f && f.name) || "").toLowerCase();
+  return t === "PICT" || t === "PNTG" || /\.(pict|pct|mac|pntg)$/.test(n);
+}
+
 async function loadRsrc(path) {
   const box = $("#rsrcBox");
   if (!box) return;
   box.innerHTML = '<h2 style="margin-top:14px">Resources &amp; Icons</h2><p class="muted">Loading resource fork…</p>';
   try {
     const x = await api("/api/rsrc?path=" + encodeURIComponent(path));
-    if (!x.has_resource_fork) { box.innerHTML = ""; return; }
+    const pics = x.pictures || [];
+    if (!x.has_resource_fork && !pics.length) { box.innerHTML = ""; return; }
     let h = '<h2 style="margin-top:14px">Resources &amp; Icons</h2>';
     const pills = (x.types || []).map(t => '<span class="pill mono">' + esc(t.type) + ': ' + t.count + '</span>').join(" ");
     h += '<p class="muted"><b>' + x.count + '</b> resource' + (x.count === 1 ? '' : 's') + ' (' + fmtSize(x.size) + ')</p><div class="row">' + pills + '</div>';
@@ -284,6 +291,16 @@ async function loadRsrc(path) {
     (x.versions || []).forEach(v => meta.push('<div><b>vers #' + v.id + ':</b> ' + esc(v.long || v.short || (v.major + "." + v.minor + "." + v.bugfix)) + ' <span class="muted">(' + esc(v.stage) + ')</span></div>'));
     (x.bundles || []).forEach(b => meta.push('<div><b>BNDL #' + b.id + ':</b> owner <span class="mono">' + esc(b.owner) + '</span>' + (b.file_types && b.file_types.length ? ' — types: <span class="mono">' + esc(b.file_types.join(", ")) + '</span>' : '') + '</div>'));
     if (meta.length) h += '<div class="rsrc-meta">' + meta.join("") + '</div>';
+    if (pics.length) {
+      h += '<div class="picture-list">' + pics.map(pc => {
+        const label = pc.kind + (pc.source === 'resource' ? ' resource #' + pc.id : ' file') +
+          (pc.name ? ' ' + pc.name : '');
+        const size = pc.width ? (' <span class="muted">(' + pc.width + 'x' + pc.height + (pc.version ? ', PICT v' + pc.version : '') + ')</span>') : '';
+        const note = pc.note ? '<div class="muted small">' + esc(pc.note) + '</div>' : '';
+        const img = pc.data_url ? '<div><img class="mac-picture" src="' + esc(pc.data_url) + '" alt="' + esc(label) + '" style="max-width:100%;image-rendering:pixelated;background:#fff"></div>' : '';
+        return '<div class="picture-row"><div><span class="mono"><b>' + esc(label) + '</b></span>' + size + '</div>' + img + note + '</div>';
+      }).join("") + '</div>';
+    }
     if (x.sounds && x.sounds.length) {
       h += '<div class="sound-list">' + x.sounds.map(s => {
         const ch = s.channels === 2 ? 'stereo' : (s.channels === 1 ? 'mono' : '');
@@ -916,7 +933,7 @@ async function inspect(path, opts) {
       } catch (e) { showMsg("Download failed: " + e.message); }
     };
     if (opts && opts.keepAdv) $("#advDetails").open = true;
-    $("#advDetails").addEventListener("toggle", () => { if ($("#advDetails").open && f.resource_fork_size > 0 && $("#rsrcBox") && !$("#rsrcBox").childElementCount) loadRsrc(path); });
+    $("#advDetails").addEventListener("toggle", () => { if ($("#advDetails").open && (f.resource_fork_size > 0 || isPictureFile(f)) && $("#rsrcBox") && !$("#rsrcBox").childElementCount) loadRsrc(path); });
     applyReadOnlyUI();
     markSelected();
     if (fromList && isPhoneLayout()) { window.scrollTo(0, 0); const bh = $("#detailBack"); if (bh) bh.focus({ preventScroll: true }); }

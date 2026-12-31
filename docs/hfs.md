@@ -1,6 +1,6 @@
 # HFS disk images
 
-ResFork reads Classic HFS (Mac OS Standard), HFS+, and HFSX disk images in pure Go.
+ResFork reads Classic HFS (Mac OS Standard), HFS+, and HFSX disk images in pure Go. It also reads MFS floppy images and Mac-style ISO 9660 CD images, read-only.
 
 ## Supported images
 
@@ -12,8 +12,17 @@ ResFork reads Classic HFS (Mac OS Standard), HFS+, and HFSX disk images in pure 
 | Wrapped HFS+ | HFS+ volume embedded in an HFS wrapper |
 | UDIF | `.dmg` images using zero-fill, raw, ADC, zlib, or bzip2 data |
 | Disk Copy 6 NDIF | Images using raw, zero-fill, or ADC data described by the `bcem` resource |
+| MFS floppy | 400K MFS images, raw or in a Disk Copy 4.2 wrapper |
+| Mac ISO 9660 CD | `.iso`, `.cdr`, and raw 2352-byte `.bin` dumps that use the Apple ISO 9660 extensions |
 
 Newer UDIF codecs such as LZFSE and LZMA, and NDIF images using KenCode, are not supported. An NDIF image needs its `bcem` resource fork attached.
+
+## MFS floppies and Mac ISO 9660 CDs
+
+`hfs ls` and `hfs extract` (and the matching API routes) also open these older formats. Both are read-only: ResFork never writes to the image.
+
+- **MFS** is the flat file system of the original 400K Mac floppies. Every file is listed at the top level, with its data fork, resource fork, Type, Creator, Finder flags, and dates.
+- **Mac ISO 9660 CDs** store Mac files in an ordinary ISO 9660 file system. The resource fork is an ISO 9660 *associated file* with the same name, recorded just before the data fork. Type, Creator, and Finder flags are in the Apple `AA` (or older `BA`) System Use extension of the directory record. When the disc also has a Joliet tree, ResFork uses its longer names. When a disc has an Apple Partition Map with an HFS partition, that HFS partition is read instead. Files without Apple extensions are listed as `TEXT`/`hscd`, as the Mac ISO 9660 driver did. The `;1` version suffix and a trailing dot are removed from names. Hybrid discs that carry Mac files only as AppleDouble files in the ISO tree are not joined back together.
 
 ## List and extract
 

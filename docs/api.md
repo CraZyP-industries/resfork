@@ -172,7 +172,7 @@ PUT replaces all custom rules with `{"rules":[...]}` or a bare JSON array. See [
 
 ### GET /api/rsrc
 
-Query: `path` and optional `backend` (`auto` by default, `xattr`, `appledouble`, or `dotunderscore`). Returns `has_resource_fork`, `size`, `count`, `types`, `resources`, `icons`, `sounds`, and `texts`, plus decoded versions, strings, bundles, and file references. An invalid resource fork returns 422.
+Query: `path` and optional `backend` (`auto` by default, `xattr`, `appledouble`, or `dotunderscore`). Returns `has_resource_fork`, `size`, `count`, `types`, `resources`, `icons`, `sounds`, and `texts`, plus decoded versions, strings, bundles, and file references. It also returns `pictures`: PNG previews of a PICT file (with or without the 512-byte PICT file header), of `PICT` resources in the resource fork, and of a MacPaint file (Type `PNTG`, or a `.mac` or `.pntg` name). Each picture has `kind`, `source` (`data`, `data+512`, or `resource`), `width`, `height`, and `data_url`. A PICT that uses an opcode the preview does not draw stops there and returns what was drawn with `partial: true` and a `note`. An invalid resource fork returns 422.
 
 ## Uploads and downloads
 
