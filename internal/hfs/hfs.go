@@ -731,7 +731,8 @@ func parseBTree(data []byte) (*btree, error) {
 		leafHead: be32(h[10:14]),
 		nodeSize: nodeSize,
 		nodes:    be32(h[22:26]),
-		bigKeys:  be32(h[40:44])&btAttrBigKeys != 0,
+		// BTHeaderRec.attributes is at offset 38..42 (TN1150).
+		bigKeys:  be32(h[38:42])&btAttrBigKeys != 0,
 	}
 	maxNodes := uint32(len(data) / bt.nodeSize)
 	if bt.nodes == 0 || bt.nodes > maxNodes {
