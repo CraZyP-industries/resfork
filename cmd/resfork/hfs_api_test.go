@@ -400,7 +400,7 @@ func TestAPIHFSIndexTab(t *testing.T) {
 	}
 	defer resp.Body.Close()
 	b, _ := io.ReadAll(resp.Body)
-	body := string(b)
+	body := string(b) + webScripts(t)
 	if resp.StatusCode != 200 {
 		t.Fatalf("index status %d", resp.StatusCode)
 	}

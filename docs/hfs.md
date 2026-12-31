@@ -53,4 +53,4 @@ resfork hfs fix-icons old.dmg old-fixed.dsk
 
 This always writes a Classic HFS image. Converting an HFS+ image this way changes its file system to Classic HFS, with Classic HFS name limits.
 
-The web UI **HFS Images** tab can inspect and extract images and prepare BlueSCSI/ZuluSCSI images. **Find images in share** looks for `.dsk`, `.img`, `.dc42`, `.toast`, and `.hfs` files.
+The web UI page **More**, **Disk images** (formerly the HFS Images tab) can inspect and extract images and prepare BlueSCSI/ZuluSCSI images. **Find images in share** looks for `.dsk`, `.img`, `.dc42`, `.toast`, and `.hfs` files.

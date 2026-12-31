@@ -1,12 +1,12 @@
 // Descriptions and the reusable info button for the ResFork web UI.
 const INFO = {
-  tabDashboard: {"name":"Dashboard","text":"Shows server settings, recent activity, and a quick check of the share root for metadata problems.","at":["nav [data-tab=\"dash\"]"]},
-  tabBrowse: {"name":"Share Browser","text":"Browse folders on the share, add files, and select a file to view or change its Mac metadata.","at":["nav [data-tab=\"browse\"]"]},
-  tabAudit: {"name":"Audit","text":"Checks the share for missing Type/Creator codes and damaged, duplicate, or orphaned metadata without changing files.","at":["nav [data-tab=\"audit\"]",{"sel":"h2","text":["Audit share"]}]},
-  tabMigrate: {"name":"Migrate","text":"Copies resource forks and Finder info from sidecar files into the server's configured storage backend.","at":["nav [data-tab=\"migrate\"]",{"sel":"h2","text":["Migrate sidecars"]}]},
-  tabLookup: {"name":"Lookup","text":"Searches the built-in offline catalog of Classic Mac Type and Creator codes.","at":["nav [data-tab=\"lookup\"]"]},
-  tabHFS: {"name":"HFS Images","text":"Browse and extract Mac disk images, or create images for floppies, BlueSCSI, and ZuluSCSI.","at":["nav [data-tab=\"hfs\"]"]},
-  tabRules: {"name":"Rules","text":"Manage your own rules for recognizing files and assigning Type and Creator codes.","at":["nav [data-tab=\"rules\"]"]},
+  tabDashboard: {"name":"Dashboard","text":"Shows server settings, recent activity, and a quick check of the share root for metadata problems.","at":[{"sel":"h2","text":["Activity and server status"]}]},
+  tabBrowse: {"name":"Share Browser","text":"Browse folders on the share, add files, and select a file to view or change its Mac metadata.","at":["#filesTitle"]},
+  tabAudit: {"name":"Audit","text":"Checks the share for missing Type/Creator codes and damaged, duplicate, or orphaned metadata without changing files.","at":["#fixTitle",{"sel":"h2","text":["Audit share"]}]},
+  tabMigrate: {"name":"Migrate","text":"Copies resource forks and Finder info from sidecar files into the server's configured storage backend.","at":[{"sel":"#tab-migrate .page-head h2","text":["Move old metadata files"]},{"sel":"h2","text":["Migrate sidecars"]}]},
+  tabLookup: {"name":"Lookup","text":"Searches the built-in offline catalog of Classic Mac Type and Creator codes.","at":[{"sel":"#tab-lookup .page-head h2","text":["Look up Type/Creator codes"]}]},
+  tabHFS: {"name":"HFS Images","text":"Browse and extract Mac disk images, or create images for floppies, BlueSCSI, and ZuluSCSI.","at":[{"sel":"#tab-hfs .page-head h2","text":["Disk images"]}]},
+  tabRules: {"name":"Rules","text":"Manage your own rules for recognizing files and assigning Type and Creator codes.","at":[{"sel":"#tab-rules .page-head h2","text":["File recognition rules"]}]},
   readOnly: {"name":"Read-only mode","text":"This server lets you browse and preview files, but it blocks changes to the share.","at":["#roBadge"]},
   auth: {"name":"Authentication token","text":"Enter the token configured on this ResFork server, which the page keeps for this browser tab until you sign out or close the tab.","at":["#authInput"]},
   backend: {"name":"Backend","text":"This is where Mac resource forks and Finder info are stored: xattr keeps them as file attributes, while appledouble and dotunderscore use separate sidecar files.","at":[{"sel":"#status .k","text":["Backend"]},{"sel":"#files th","text":["Backend"]},{"sel":"#inspector tbody th","text":["Backend"]}]},
@@ -30,7 +30,7 @@ const INFO = {
   resourceFork: {"name":"Resource fork","text":"The second part of a Classic Mac file, which can hold icons, sounds, menus, and other resources.","at":[{"sel":"#files th","text":["Resource"]},{"sel":"#inspector tbody th","text":["Resource fork"]},{"sel":"#hfsTable th","text":["Resource Fork"]}]},
   type: {"name":"Type","text":"A four-character code that tells Classic Mac OS what kind of file this is, such as TEXT.","at":[{"sel":"#files th","text":["Type"]},{"sel":"#inspector tbody th","text":["Type"]},"#tcType","#rlType",{"sel":"#hfsTable th","text":["Type"]},{"sel":"#lkTable th","text":["Type"]}]},
   creator: {"name":"Creator","text":"A four-character code that tells Classic Mac OS which application made or should open the file, such as ttxt for SimpleText.","at":[{"sel":"#files th","text":["Creator"]},{"sel":"#inspector tbody th","text":["Creator"]},"#tcCreator","#rlCreator",{"sel":"#hfsTable th","text":["Creator"]},{"sel":"#lkTable th","text":["Creator"]}]},
-  inspector: {"name":"File Inspector","text":"Shows the selected file's forks and Finder metadata, and lets you change, unpack, or pack it.","at":["#inspector > h2:first-child"]},
+  inspector: {"name":"File Inspector","text":"Shows the selected file's forks and Finder metadata, and lets you change, unpack, or pack it.","at":["#inspector > h2:first-child", "#inspector .detail-head h2"]},
   finderFlags: {"name":"Finder flags","text":"Settings such as labels, visibility, and icon behavior, shown as a hexadecimal number.","at":[{"sel":"#inspector tbody th","text":["Finder flags"]},{"sel":"#hfsTable th","text":["Flags"]}]},
   sidecar: {"name":"Sidecar","text":"The separate file that stores this item's resource fork and Finder metadata.","at":[{"sel":"#inspector tbody th","text":["Sidecar"]}]},
   resources: {"name":"Resources and icons","text":"Shows the contents of this file's resource fork, including icons, versions, sounds, and text. Viewing these doesn't change the file.","at":[{"sel":"#rsrcBox h2","text":["Resources & Icons"]}]},
@@ -112,7 +112,7 @@ const INFO = {
   rlHex: {"name":"Magic Hex","text":"Enter identifying bytes as hexadecimal, such as 53 49 54 21. This takes priority if you also enter ASCII magic.","at":["#rlHex"]},
   rlOffset: {"name":"Offset","text":"The position in the data fork where the identifying bytes start; 0 is the first byte.","at":["#rlOffset"]},
   ruleAdd: {"name":"Add or update rule","text":"Adds this rule to the list or updates the rule being edited. Press Save Rules afterward to write your changes to disk.","at":["#ruleAddBtn"]},
-  tabArchive: {"name":"archive.org","text":"Search Internet Archive, see the files in an item, and download a file to this share. An administrator must turn this on.","at":["nav [data-tab=\"archive\"]"]},
+  tabArchive: {"name":"archive.org","text":"Search Internet Archive, see the files in an item, and download a file to this share. An administrator must turn this on.","at":["#openArchive"]},
   iaAccount: {"name":"Refresh Internet Archive account","text":"Checks whether this server has Internet Archive credentials. Your keys stay on the server.","at":["#iaRefresh"]},
   iaQuery: {"name":"Search archive.org","text":"Searches for the exact words you enter as a phrase. Internet Archive receives a search only when you press Search or change the results page.","at":["#iaQuery"]},
   iaScope: {"name":"Search in","text":"Software finds programs and games. All media also finds books, pictures, audio, video, and other items.","at":["#iaScope"]},
@@ -138,6 +138,10 @@ const INFO = {
   iaDerived: {"name":"Derived and metadata files","text":"Shows extra copies that Internet Archive made, along with its metadata files. These are usually hidden.","at":["#iaDerived"]},
   iaFiles: {"name":"Files","text":"Choose a file to save it to the share. Files that Internet Archive doesn't allow you to download can't be chosen.","at":[{"sel":"#iaItemBody h3","text":["Files"]}]},
   iaFilePaging: {"name":"File list pages","text":"Shows the previous or next 50 files from this item without loading the item again.","at":["#iaFilesPrev"]},
+  showSidecars: {"name":"Show hidden metadata files","text":"Shows the companion files, named ._* or kept in an .AppleDouble folder, that older copies use to store a Mac file's hidden information. They are hidden by default.","at":["#showSidecars"]},
+  fixFolderPath: {"name":"Folder to fix","text":"The folder to check for files with missing Type and Creator codes, including its subfolders. Leave it empty to check all files.","at":["#fixFolderPath"]},
+  fixFolderForce: {"name":"Also redo files that already have codes","text":"Also replaces Type and Creator codes that are already set when a rule suggests different ones. Leave this off to only fill in missing codes.","at":["#fixFolderForce"]},
+  addDest: {"name":"Save new files in","text":"Uploaded and downloaded files are saved in this folder. Choose folder to pick another one.","at":["#addChangeDest"]},
   iaProgress: {"name":"Download progress","text":"ResFork is downloading the file and will check it before saving. This page doesn't receive a percentage from the server.","at":["#iaProgress"]},
 };
 
@@ -195,7 +199,7 @@ const INFO = {
     if (inside) {
       anchor.append(btn);
     } else if (key === "crumbs") {
-      anchor.prepend(btn);
+      anchor.append(btn);
     } else {
       const pair = document.createElement("span");
       pair.className = "info-pair";

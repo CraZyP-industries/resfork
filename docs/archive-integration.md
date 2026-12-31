@@ -5,7 +5,7 @@
 
 ## Available today: direct URL fetch
 
-Today, ResFork can download one file from an HTTP or HTTPS URL that the user supplies. Use [`resfork fetch`](cli.md#fetch), [`POST /api/fetch`](api.md#post-apifetch), or **Fetch URL** in the web UI.
+Today, ResFork can download one file from an HTTP or HTTPS URL that the user supplies. Use [`resfork fetch`](cli.md#fetch), [`POST /api/fetch`](api.md#post-apifetch), or **Fetch URL** on the web UI **Add files** page.
 
 ```sh
 resfork fetch --dir /srv/mac/incoming --unpack https://example.com/game.sit
@@ -57,7 +57,7 @@ Use [`resfork archive`](cli.md#archive) or the [`/api/archive/` routes](api.md#g
 
 ### Searching in the web UI
 
-Open the **archive.org** tab. Enter search text and press **Search**. By default, the search covers software; choose **All media** to search everything. **Previous** and **Next** move between pages of 25 results.
+Open **Add files**, then **Search archive.org**. Enter search text and press **Search**. By default, the search covers software; choose **All media** to search everything. **Previous** and **Next** move between pages of 25 results.
 
 Press **View files** to see an item and its files. **Show derived and metadata files** includes extra copies and metadata that are usually hidden. Press **Choose** on a file, pick an existing destination folder on the share, and press **Download to share**. **Auto-unpack** and **Auto-fix** are off unless you turn them on.
 

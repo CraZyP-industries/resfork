@@ -166,11 +166,11 @@ func TestAPILookup(t *testing.T) {
 		}
 		defer resp.Body.Close()
 		b, _ := io.ReadAll(resp.Body)
-		body := string(b)
+		body := string(b) + webScripts(t)
 		if resp.StatusCode != 200 {
 			t.Fatalf("index status %d", resp.StatusCode)
 		}
-		for _, want := range []string{`data-tab="lookup"`, `id="tab-lookup"`, "/api/lookup", "Use in Inspector"} {
+		for _, want := range []string{`data-tab="lookup"`, `id="tab-lookup"`, "/api/lookup", "Use for open file"} {
 			if !strings.Contains(body, want) {
 				t.Fatalf("index missing %s", want)
 			}

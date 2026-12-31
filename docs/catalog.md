@@ -24,4 +24,4 @@ You need at least one filter. When you give several, every filter must match.
 
 JSON output contains `total_matches`, `returned`, and `entries`. An entry can include `type`, `creator`, `extensions`, `magic`, `category`, `group`, `app`, `publisher`, `description`, `name`, `source`, `note`, and `flags`.
 
-The web UI **Lookup** tab lets you copy a result as `TYPE/CREA` or send it to the file inspector with **Use in Inspector**. Other programs can use [`GET /api/lookup`](api.md#get-apilookup), which defaults to 50 results and returns at most 500.
+The web UI page **More**, **Look up Type/Creator codes** (formerly the Lookup tab) lets you copy a result as `TYPE/CREA` or send it to the open file with **Use for open file**. Other programs can use [`GET /api/lookup`](api.md#get-apilookup), which defaults to 50 results and returns at most 500.

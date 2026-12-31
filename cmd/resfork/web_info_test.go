@@ -19,6 +19,10 @@ func TestWebInfoDescriptions(t *testing.T) {
 		t.Fatal(err)
 	}
 	page := string(index)
+	if !strings.Contains(page, "/static/app.js") {
+		t.Fatal("web UI does not load app.js")
+	}
+	page += webScripts(t)
 	if !strings.Contains(page, "/static/info.js") {
 		t.Fatal("web UI does not load info.js")
 	}
@@ -87,4 +91,19 @@ func TestWebInfoDescriptions(t *testing.T) {
 			t.Errorf("field %s has no description", m[1])
 		}
 	}
+}
+
+// webScripts returns the UI scripts that render controls after the page loads,
+// so tests can look for elements the scripts create, such as the file details.
+func webScripts(t *testing.T) string {
+	t.Helper()
+	var sb strings.Builder
+	for _, name := range []string{"web/app.js"} {
+		b, err := webFS.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		sb.Write(b)
+	}
+	return sb.String()
 }

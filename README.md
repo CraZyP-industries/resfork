@@ -153,15 +153,19 @@ Select the small **i** icon next to a tab, section, field, option, or action to 
 
 Open `http://<host>:8480/`.
 
-- **Dashboard**: status, version, backend, watched folder, share root, uptime, recent activity, and a quick audit summary.
-- **Share Browser & File Inspector**: browse folders under `--root`; click a file to see data fork size, resource fork size, Type, Creator, Finder flags, backend, and a suggested fix when codes are missing.
-- **Actions**: set Type/Creator/flags, preview (`dry_run`) and apply `fix-tc`, preview and run `unpack`, download a file as MacBinary `.bin`, or pack a `.bin` next to the file.
-- **Audit** and **Migrate** tabs: audit any folder under the root; preview a migration (dry run) before applying it.
-- **Resource forks, uploads, and downloads**: open a file in the Share Browser to see its resource fork, icons, sounds, and text. Use **Upload File** to add a file, or **Fetch URL** to download one from a URL.
-- **Rules** tab: view and edit custom Type/Creator rules. Editing needs a custom rules file set with `--rules`.
-- **Lookup** tab: search the built-in 18,984-entry Type/Creator catalog by text, Type, Creator, extension, or group, with a case-insensitive option. Each result can be copied as `TYPE/CREA`, or **Use in Inspector** fills the Set Type/Creator form for the file currently selected in the Share Browser.
-- **archive.org** tab: search Internet Archive, view an item's files, and download a file to a chosen folder on the share. This is off by default; see [Archive integration](docs/archive-integration.md#searching-in-the-web-ui).
-- **HFS Images** tab: enter an HFS disk image path under `--root`, or press **Find images in share** to list `.dsk`, `.img`, `.dc42`, `.toast`, and `.hfs` files. **Inspect** shows the volume name, container format, dates, block size, and file/folder counts, plus a table of every folder and file (path, Type, Creator, Finder flags, data fork size, resource fork size). Choose an output subfolder and backend (`xattr`, `appledouble`, or `dotunderscore`), run **Preview Extract (Dry Run)** to see what would be written, then **Extract Image**. In the Share Browser inspector, **Inspect HFS Image** opens the selected file in this tab.
+The web UI has four places, named for the jobs people do. On a phone they are in a bar at the bottom; on a wider screen they are in the top bar.
+
+- **Files** (the first screen): browse folders under `--root`. Each item shows an icon, its name, a plain kind such as "StuffIt archive" or "SimpleText document", and its size. A small label appears only when something needs attention, for example **Missing Mac codes**. Choose a file to see a short summary and its most likely actions first, such as **Unpack**, **Fix so a Mac recognises it**, **Open disk image**, and **Download a copy**. Actions that change files show a preview first. **Advanced details** holds the data fork and resource fork sizes, Type, Creator, Finder flags, label, backend, sidecar, the resource fork contents (icons, sounds, and text), and every other action: set Type/Creator/flags, preview (`dry_run`) and apply `fix-tc`, preview and run `unpack`, download a file as MacBinary `.bin`, pack a `.bin` next to the file, fix icons, and **Inspect HFS Image**. Hidden metadata files (`._*` and `.AppleDouble`) are hidden until you tick **Show hidden metadata files**.
+- **Fix problems**: checks the share and groups problems in plain words, such as files a Mac may not recognise, damaged metadata files, and metadata files with no matching file. **Show file** opens a file in Files. **Preview fixes** shows which missing Type and Creator codes would be filled in for a folder, and **Apply fixes** saves them after a confirmation. **Detailed check (Audit share)** is the full audit of any folder under the root.
+- **Add files**: **Upload File** adds a file from your device, and **Fetch URL** downloads one from a URL, both into the folder shown under **Save new files in** (**Choose folder** picks another). **Search archive.org** opens Internet Archive search, which is off by default; see [Archive integration](docs/archive-integration.md#searching-in-the-web-ui).
+- **More**: **Disk images** (the former HFS Images tab), **Look up Type/Creator codes** (Lookup), **File recognition rules** (Rules), **Move old metadata files** (Migrate), and **Activity and server status** (the former Dashboard).
+  - **Disk images**: enter an HFS disk image path under `--root`, or press **Find images in share** to list `.dsk`, `.img`, `.dc42`, `.toast`, and `.hfs` files. **Inspect** shows the volume name, container format, dates, block size, and file/folder counts, plus a table of every folder and file (path, Type, Creator, Finder flags, data fork size, resource fork size). Choose an output subfolder and backend (`xattr`, `appledouble`, or `dotunderscore`), run **Preview Extract (Dry Run)** to see what would be written, then **Extract Image**. **Fix Icons in Image** makes a repaired copy. **Make a disk image from a folder** and **Prepare an image for BlueSCSI or ZuluSCSI** are below.
+  - **Look up Type/Creator codes**: search the built-in 18,984-entry Type/Creator catalog by text, Type, Creator, extension, or group, with a case-insensitive option. Each result can be copied as `TYPE/CREA`, or **Use for open file** fills the Set Type/Creator form for the file currently open in Files.
+  - **File recognition rules**: view and edit custom Type/Creator rules. Editing needs a custom rules file set with `--rules`.
+  - **Move old metadata files**: preview a migration of legacy `.AppleDouble/` or `._*` metadata (dry run) before applying it.
+  - **Activity and server status**: recent activity, a quick audit summary, and server settings such as version, backend, watched folder, share root, and uptime.
+
+When the server requires a token, the web UI shows a sign-in screen that asks for the access code. When the server is read-only, a **View only** banner explains that nothing can be changed, and actions that change files are disabled with a short reason.
 
 ### HTTP API
 
@@ -349,7 +353,7 @@ resfork lookup --creator CARO --json    # JSON: total_matches, returned, entries
 - `--json` prints `total_matches`, `returned`, and `entries`.
 - Exit code is 0 on success and 1 on error.
 
-The same catalog search is available in the web UI **Lookup** tab and through `GET /api/lookup` (see [HTTP API](#http-api)).
+The same catalog search is available in the web UI under **More**, **Look up Type/Creator codes** and through `GET /api/lookup` (see [HTTP API](#http-api)).
 
 ### Sources
 
@@ -384,7 +388,7 @@ resfork hfs extract --dry-run --json disk.img
 
 If `--out` is omitted, files go to `<image>-extracted` next to the image. Names are decoded from Mac OS Roman. A `/` inside an HFS name becomes `_`, and the names `.` and `..` become `_` and `__`, so extraction cannot write outside the output directory. If two names become the same after that, the later one gets a `~2` suffix. Fragmented forks are followed through the extents overflow file.
 
-The same listing and extraction are available in the web UI **HFS Images** tab and through `GET /api/hfs/ls` and `POST /api/hfs/extract` (see [HTTP API](#http-api)). In the web API, the image and the output folder must both be inside `--root`.
+The same listing and extraction are available in the web UI under **More**, **Disk images** and through `GET /api/hfs/ls` and `POST /api/hfs/extract` (see [HTTP API](#http-api)). In the web API, the image and the output folder must both be inside `--root`.
 
 ## Formats
 

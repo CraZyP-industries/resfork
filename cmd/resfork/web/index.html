@@ -2,237 +2,162 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
 <title>ResFork</title>
-<style>
-:root { --bg:#f4f1ea; --card:#fffdf8; --ink:#2b2620; --muted:#6f675c; --line:#e2dacc; --accent:#3b6ea5; --accent2:#2f5a88; --ok:#2e7d4f; --warn:#a8651a; --err:#b23a3a; }
-@media (prefers-color-scheme: dark) { :root { --bg:#1d1b18; --card:#272420; --ink:#ece6dc; --muted:#a59c8f; --line:#3a352e; --accent:#7aa7d9; --accent2:#9bbde3; } }
-* { box-sizing:border-box; }
-body { margin:0; font:15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; background:var(--bg); color:var(--ink); }
-header { display:flex; align-items:center; gap:12px; padding:14px 20px; border-bottom:1px solid var(--line); background:var(--card); position:sticky; top:0; z-index:2; }
-header h1 { font-size:20px; margin:0; letter-spacing:.3px; }
-header .sub { color:var(--muted); font-size:13px; }
-nav { display:flex; gap:6px; margin-left:auto; flex-wrap:wrap; }
-nav button { border:1px solid var(--line); background:transparent; color:var(--ink); padding:6px 12px; border-radius:8px; cursor:pointer; font:inherit; }
-nav button.active { background:var(--accent); color:#fff; border-color:var(--accent); }
-main { max-width:1200px; margin:0 auto; padding:18px 16px 40px; }
-.grid { display:grid; grid-template-columns:repeat(auto-fit, minmax(180px, 1fr)); gap:12px; }
-.card { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-bottom:14px; }
-.card h2 { margin:0 0 10px; font-size:16px; }
-.k { color:var(--muted); font-size:12px; text-transform:uppercase; letter-spacing:.06em; }
-.v { font-size:16px; word-break:break-all; margin-top:2px; }
-table { width:100%; border-collapse:collapse; font-size:14px; }
-th, td { text-align:left; padding:6px 8px; border-bottom:1px solid var(--line); vertical-align:top; }
-th { color:var(--muted); font-weight:600; font-size:12px; text-transform:uppercase; letter-spacing:.05em; }
-tr.clickable { cursor:pointer; }
-tr.clickable:hover td { background:rgba(59,110,165,.08); }
-td.code, th.code { white-space:pre; }
-button.mini { border:1px solid var(--line); background:transparent; color:var(--ink); padding:2px 8px; border-radius:6px; cursor:pointer; font:inherit; font-size:12px; margin:1px 2px 1px 0; }
-button.mini:hover { border-color:var(--accent); }
-select { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); max-width:18em; }
-code, .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-button.act { border:1px solid var(--accent); background:var(--accent); color:#fff; padding:6px 12px; border-radius:8px; cursor:pointer; font:inherit; }
-button.sec { border:1px solid var(--line); background:transparent; color:var(--ink); padding:6px 12px; border-radius:8px; cursor:pointer; font:inherit; }
-button:disabled { opacity:.5; cursor:default; }
-input[type=text] { font:inherit; padding:6px 8px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); width:7em; }
-label { margin-right:10px; }
-.row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; margin:8px 0; }
-.msg { padding:8px 10px; border-radius:8px; margin:8px 0; display:none; }
-.msg.show { display:block; }
-.msg.err { background:rgba(178,58,58,.12); color:var(--err); }
-.msg.ok { background:rgba(46,125,79,.12); color:var(--ok); }
-.pill { display:inline-block; padding:1px 7px; border-radius:999px; border:1px solid var(--line); font-size:12px; color:var(--muted); }
-.cols { display:grid; grid-template-columns: 1.4fr 1fr; gap:14px; }
-@media (max-width: 860px) { .cols { grid-template-columns:1fr; } }
-.crumb a { color:var(--accent2); cursor:pointer; text-decoration:none; }
-.muted { color:var(--muted); }
-.scroll { overflow-x:auto; }
-pre { white-space:pre-wrap; word-break:break-word; margin:6px 0 0; font-size:13px; }
-.lvl-error { color:var(--err); } .lvl-warn { color:var(--warn); }
-.pill-warn { background:rgba(168,101,26,.14); color:var(--warn); border-color:var(--warn); font-weight:600; }
-.icon-grid { display:flex; flex-wrap:wrap; gap:10px; margin:8px 0 12px; }
-.icon-tile { display:flex; flex-direction:column; align-items:center; gap:4px; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:var(--bg); min-width:86px; }
-.mac-icon { image-rendering:pixelated; display:block; }
-.rsrc-meta { margin:6px 0 10px; font-size:13px; }
-.rsrc-meta div { margin:3px 0; }
-.sound-list { display:flex; flex-direction:column; gap:8px; margin:8px 0 12px; }
-.sound-row { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:8px; padding:8px 10px; border:1px solid var(--line); border-radius:10px; background:var(--bg); font-size:13px; }
-.sound-row audio { height:32px; max-width:100%; }
-.text-list { display:flex; flex-direction:column; gap:8px; margin:8px 0 12px; }
-.text-card { border:1px solid var(--line); border-radius:10px; background:var(--bg); padding:8px 10px; font-size:13px; }
-.text-card summary { cursor:pointer; font-weight:600; }
-.text-pre { max-height:220px; overflow:auto; padding:8px; margin-top:8px; border-top:1px solid var(--line); font-family:ui-monospace,SFMono-Regular,Menlo,monospace; font-size:12px; white-space:pre-wrap; word-break:break-word; }
-
-.info-pair { display:inline-flex; align-items:center; gap:2px; max-width:100%; min-width:0; vertical-align:middle; }
-.info-pair[hidden] { display:none; }
-.info-pair > label { margin-right:0; min-width:0; max-width:100%; }
-.info-pair + .info-pair { margin-left:2px; }
-.info-pair-grow { flex:1 1 12em; }
-.info-pair-grow > input { width:100%; min-width:0 !important; }
-button.info-btn { display:inline-flex; align-items:center; justify-content:center; flex:0 0 auto; width:32px; height:32px; margin:0; padding:0; border:0; border-radius:50%; background:transparent; color:var(--accent2); cursor:pointer; vertical-align:middle; touch-action:manipulation; }
-.info-glyph::before { content:"i"; }
-.info-glyph { display:inline-flex; align-items:center; justify-content:center; width:18px; height:18px; border:1px solid currentColor; border-radius:50%; font:italic 700 12px/1 Georgia, serif; text-transform:none; letter-spacing:normal; }
-button.info-btn:hover .info-glyph, button.info-btn[aria-expanded="true"] .info-glyph { background:var(--accent); border-color:var(--accent); color:var(--card); }
-button.info-btn:focus-visible, button.info-close:focus-visible { outline:2px solid var(--accent); outline-offset:-2px; }
-nav button.info-btn { padding:0; border:0; background:transparent; }
-nav .info-glyph { color:var(--accent2); }
-h2 > button.info-btn, th > button.info-btn, .k > button.info-btn { margin-left:2px; }
-.info-popup { position:fixed; z-index:100; width:300px; max-width:calc(100vw - 20px); overflow:auto; padding:10px 12px 12px; background:var(--card); color:var(--ink); border:1px solid var(--accent); border-radius:10px; box-shadow:0 6px 24px rgba(0,0,0,.22); font:14px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; text-align:left; white-space:normal; overflow-wrap:anywhere; word-break:normal; }
-.info-popup[hidden] { display:none; }
-.info-popup:focus { outline:none; }
-.info-popup-head { display:flex; align-items:center; justify-content:space-between; gap:8px; }
-.info-popup p { margin:4px 0 0; }
-button.info-close { display:inline-flex; align-items:center; justify-content:center; width:32px; height:32px; flex:0 0 auto; border:0; border-radius:6px; background:transparent; color:var(--ink); font-size:22px; line-height:1; cursor:pointer; padding:0; }
-@media (max-width:860px), (pointer:coarse) {
-  button.info-btn { width:40px; height:40px; }
-  button.info-close { width:40px; height:40px; }
-  .info-pair input, .info-pair select { max-width:100%; min-width:0; }
-  .info-pair > label { display:inline-flex; flex-wrap:wrap; align-items:center; gap:2px 6px; max-width:calc(100% - 42px); }
-  .info-pair > label input:not([type=checkbox]), .info-pair > label select { flex:0 1 auto; }
-  header { position:static; }
-  .info-pair-grow > input { min-width:0 !important; }
-  .info-pair > button:not(.info-btn), .info-pair > a { white-space:normal; }
-  header { flex-wrap:wrap; padding:10px 12px; gap:4px 10px; }
-  nav { margin-left:0; width:100%; gap:4px; }
-  nav .info-pair > button[data-tab] { padding:6px 8px; }
-  .info-pair-grow { flex-basis:100%; }
-}
-@media (max-width:860px) {
-  .cols { grid-template-columns:minmax(0,1fr); }
-  .card, .row, .row > div { min-width:0; max-width:100%; }
-  .grid { grid-template-columns:repeat(auto-fit,minmax(min(180px,100%),1fr)); }
-  .pill { max-width:100%; overflow-wrap:anywhere; }
-  .info-pair > label input:not([type=checkbox]) { flex-grow:1; }
-}
-#inspector > table td, #inspector > table th { overflow-wrap:anywhere; }
-
-#tab-archive [hidden] { display:none !important; }
-#tab-archive { overflow-wrap:anywhere; }
-#tab-archive h3 { font-size:15px; margin:14px 0 8px; }
-#tab-archive a { color:var(--accent2); }
-#tab-archive .ia-field { display:flex; flex-direction:column; gap:4px; width:100%; margin:0; }
-#tab-archive input[type=text], #tab-archive input[type=search] { font:inherit; padding:7px 8px; border:1px solid var(--line); border-radius:8px; background:var(--bg); color:var(--ink); width:100%; min-width:0; }
-#tab-archive .info-pair.ia-grow { display:flex; flex:1 1 16em; min-width:0; }
-#tab-archive .ia-grow > label { flex:1 1 auto; width:100%; }
-#tab-archive .ia-list { list-style:none; padding:0; margin:0; }
-#tab-archive .ia-entry { display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:8px 16px; padding:10px 0; border-bottom:1px solid var(--line); }
-#tab-archive .ia-entry:last-child { border-bottom:0; }
-#tab-archive .ia-entry-text { flex:1 1 20em; min-width:0; }
-#tab-archive .ia-title { font-weight:600; }
-#tab-archive .ia-meta { color:var(--muted); font-size:13px; margin-top:3px; display:flex; flex-wrap:wrap; gap:3px 12px; align-items:center; }
-#tab-archive .ia-note { padding:8px 10px; border:1px solid var(--line); border-radius:8px; margin:10px 0; background:var(--bg); }
-#tab-archive .ia-note.err { color:var(--err); background:rgba(178,58,58,.12); }
-#tab-archive .ia-note.ok { color:var(--ok); background:rgba(46,125,79,.12); }
-#tab-archive .ia-download, #tab-archive .ia-picker { border:1px solid var(--line); border-radius:10px; padding:10px 12px; margin:12px 0; }
-#tab-archive .ia-download h3 { margin-top:0; }
-#tab-archive .ia-picker .ia-list { max-height:240px; overflow:auto; }
-#tab-archive .ia-picker .ia-entry { padding:3px 0; }
-#tab-archive .ia-danger { color:var(--err); border-color:var(--err); }
-#tab-archive progress { width:100%; height:14px; accent-color:var(--accent); }
-#tab-archive code { white-space:normal; overflow-wrap:anywhere; }
-#tab-archive dl { display:grid; grid-template-columns:max-content minmax(0,1fr); gap:3px 12px; margin:10px 0; }
-#tab-archive dt { color:var(--muted); }
-#tab-archive dd { margin:0; }
-@media (max-width:860px) {
-  #tab-archive .ia-grow { flex-basis:100%; }
-  #tab-archive .ia-grow > label { max-width:calc(100% - 42px); }
-  #tab-archive .ia-entry-text { flex-basis:100%; }
-  #tab-archive dl { grid-template-columns:minmax(5.5em,auto) minmax(0,1fr); gap:3px 10px; }
-  #tab-archive dd { margin-bottom:0; }
-  #tab-archive button:not(.info-btn):not(.info-close) { min-height:40px; max-width:100%; }
-  #tab-archive input[type=text], #tab-archive input[type=search], #tab-archive select { font-size:16px; }
-}
-
-#tab-archive .info-pair > label.ia-field { display:flex; flex-direction:column; align-items:stretch; }
-#tab-archive .info-pair > label.ia-field input { width:100%; flex:0 0 auto; }
-#tab-archive .ia-field { text-align:left; }
-@media (max-width:860px), (pointer:coarse) {
- #tab-archive .info-pair-grow > label.ia-field { flex:1 1 auto; }
-}
-</style>
+<link rel="icon" href="/static/logo.png" type="image/png">
+<link rel="stylesheet" href="/static/app.css">
 </head>
 <body>
-<header>
-  <h1>ResFork</h1><span class="sub">Classic Mac files, resource forks &amp; Type/Creator</span><span id="roBadge" class="pill pill-warn" hidden>Read-Only Mode</span>
-  <nav>
-    <button data-tab="dash" class="active">Dashboard</button>
-    <button data-tab="browse">Share Browser</button>
-    <button data-tab="audit">Audit</button>
-    <button data-tab="migrate">Migrate</button>
-    <button data-tab="lookup">Lookup</button>
-    <button data-tab="hfs">HFS Images</button>
-    <button data-tab="archive">archive.org</button>
-    <button data-tab="rules">Rules</button>
-    <button id="authOut" type="button" hidden>Sign out</button>
-  </nav>
+<a class="skip" href="#main">Skip to content</a>
+<header class="top">
+  <div class="top-in">
+    <a class="brand" href="#files" id="brandLink"><img src="/static/logo.png" alt="" width="34" height="34"><span><h1>ResFork</h1><span class="by">CraZyP Productions</span></span></a>
+    <nav class="topnav places" aria-label="Main">
+      <button type="button" data-place="files">Files</button>
+      <button type="button" data-place="fix">Fix problems</button>
+      <button type="button" data-place="add">Add files</button>
+      <button type="button" data-place="more">More</button>
+    </nav>
+    <div class="top-right">
+      <span id="roBadge" class="ro-chip" hidden>View only</span>
+      <button id="authOut" type="button" class="signout" hidden>Sign out</button>
+    </div>
+  </div>
 </header>
-<main>
-  <div id="msg" class="msg"></div>
-  <div id="authCard" class="card" hidden>
-    <h2>Authentication required</h2>
-    <p class="muted">This ResFork server requires an auth token to access the API.</p>
-    <form class="row" id="authForm" autocomplete="off">
-      <label>Token <input type="password" id="authInput" style="width:20em;font:inherit;padding:6px 8px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)" placeholder="Enter auth token"></label>
+<main id="main">
+  <div id="msg" class="msg" role="status" aria-live="polite"></div>
+
+  <div id="authCard" class="card signin" hidden>
+    <img src="/static/logo.png" alt="" width="72" height="72">
+    <h2>Sign in to ResFork</h2>
+    <p class="muted">This server asks for an access code before it shows your files.</p>
+    <form id="authForm" autocomplete="off">
+      <label for="authInput">Access code</label>
+      <input type="password" id="authInput" autocomplete="current-password" placeholder="Enter the access code">
       <button class="act" type="submit">Sign in</button>
     </form>
+    <p id="authErr" class="err-line" role="alert"></p>
+    <p class="muted small">The person who set up this server can tell you the access code.</p>
   </div>
 
-  <section id="tab-dash">
-    <div class="grid" id="status"></div>
-    <div class="cols" style="margin-top:14px">
-      <div class="card"><h2>Recent activity</h2><div class="scroll"><table id="activity"><thead><tr><th>Time</th><th>Action</th><th>Path</th><th>Detail</th></tr></thead><tbody></tbody></table></div></div>
-      <div class="card"><h2>Quick audit summary</h2><div id="quickaudit" class="muted">Loading…</div></div>
-    </div>
-  </section>
+  <div id="roBanner" class="banner ro ro-banner" role="note" hidden>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
+    <p><strong>View only</strong> You can look at your files and preview changes, but this server won't change anything. Ask whoever runs it to turn on changes if you need to fix or unpack files.</p>
+  </div>
 
-  <section id="tab-browse" hidden>
-    <div class="cols">
-      <div class="card">
-        <div class="row" style="justify-content:space-between;align-items:center">
-          <div class="row crumb" id="crumbs" style="margin:0"></div>
-          <div class="row" style="margin:0">
-            <input type="file" id="uploadInput" hidden>
-            <label class="muted" style="font-size:12px"><input type="checkbox" id="uploadUnpack"> Auto-unpack</label>
-            <button class="act" type="button" id="btnUpload">Upload File</button>
-          </div>
+  <section id="tab-browse" data-tab="browse" aria-labelledby="filesTitle">
+    <div class="page-head"><h2 id="filesTitle">Files</h2><p class="lead">Your Classic Mac files and folders. Choose a file to see what it is and what you can do with it.</p></div>
+    <div class="files-layout" id="filesLayout">
+      <div class="list-pane" id="listPane">
+        <div class="folder-bar">
+          <button type="button" class="sec up-btn" id="upBtn" hidden>&#8593; Up</button>
+          <nav class="crumb" id="crumbs" aria-label="Current folder"></nav>
         </div>
-        <form id="fetchForm" class="row" style="margin-top:8px;align-items:center" autocomplete="off">
-          <input type="url" id="fetchUrl" placeholder="Paste archive URL (.sit, .bin, .hqx, .dmg, .dsk)" style="flex:1;min-width:16em" class="mono">
-          <label class="muted" style="font-size:12px"><input type="checkbox" id="fetchUnpack" checked> Auto-unpack</label>
-          <label class="muted" style="font-size:12px"><input type="checkbox" id="fetchFix" checked> Auto-fix</label>
-          <button class="act" type="submit" id="btnFetch">Fetch URL</button>
-        </form>
-        <div class="scroll"><table id="files"><thead><tr><th>Name</th><th>Data</th><th>Resource</th><th>Type</th><th>Creator</th><th>Backend</th></tr></thead><tbody></tbody></table></div>
+        <ul class="list" id="fileList" aria-label="Files and folders"><li class="list-loading">Loading files…</li></ul>
+        <div class="list-foot"><span id="listCount"></span><label class="small" id="sidecarToggleWrap" hidden><input type="checkbox" id="showSidecars"> Show hidden metadata files</label></div>
+        <!-- Kept for older links and tests: the same entries as a table. -->
+        <table id="files" hidden aria-hidden="true"><thead><tr><th>Name</th><th>Data</th><th>Resource</th><th>Type</th><th>Creator</th><th>Backend</th></tr></thead><tbody></tbody></table>
       </div>
-      <div class="card" id="inspector"><h2>File Inspector</h2><p class="muted">Select a file to inspect it.</p></div>
+      <div class="detail" id="inspector" aria-live="polite"><h2>File details</h2><div class="detail-empty"><p>Choose a file from the list to see what it is and what you can do with it.</p></div></div>
     </div>
   </section>
 
-  <section id="tab-audit" hidden>
-    <div class="card">
+  <section id="tab-fix" data-tab="fix" hidden aria-labelledby="fixTitle">
+    <div class="page-head"><h2 id="fixTitle">Fix problems</h2><p class="lead">Check your files for problems, such as files a Mac won't recognise, then preview a fix before anything changes.</p></div>
+    <div class="card" id="fixSummaryCard">
+      <div id="fixSummary" class="muted">Checking your files…</div>
+      <div class="issue-groups" id="fixGroups"></div>
+    </div>
+    <div class="card" id="fixTCCard">
+      <h2>Fix files a Mac won't recognise</h2>
+      <p class="muted">Classic Macs use two short codes, the Type and Creator, to know what a file is and which app opens it. Files copied from a PC or downloaded often lose them. This finds those files and fills in the codes it can work out. Files that already have codes are left alone.</p>
+      <div class="row"><label>Folder <input type="text" id="fixFolderPath" placeholder="All files" style="width:16em"></label>
+      <label><input type="checkbox" id="fixFolderForce"> Also redo files that already have codes</label></div>
+      <div class="row"><button type="button" class="sec" id="fixFolderPrev">Preview fixes</button><button type="button" class="act" id="fixFolderApply" disabled>Apply fixes</button></div>
+      <p class="muted small ro-reason" data-ro-reason hidden>Changes are turned off on this view-only server, so you can preview but not apply.</p>
+      <div id="fixFolderOut" class="fix-panel"></div>
+    </div>
+    <details class="tool" id="auditDetails">
+      <summary>Detailed check (Audit share)</summary>
+      <div id="tab-audit" data-tab="audit">
       <h2>Audit share</h2>
+      <p class="muted">Lists every problem found, with technical details.</p>
       <div class="row"><label>Path <input type="text" id="auditPath" value="" placeholder="(root)" style="width:18em"></label>
       <label><input type="checkbox" id="auditRec" checked> Recursive</label>
       <button class="act" id="auditRun">Run audit</button></div>
       <div id="auditOut"></div>
+      </div>
+    </details>
+  </section>
+
+  <section id="tab-add" data-tab="add" hidden aria-labelledby="addTitle">
+    <div class="page-head"><h2 id="addTitle">Add files</h2><p class="lead">Upload files from this device or download them from a link.</p></div>
+    <p class="note ro" id="addRoNote" hidden>This server is view only, so files can't be added. You can still search archive.org if it is turned on.</p>
+    <div class="card dest"><div class="row" style="margin:0"><span class="muted">Save new files in:</span> <b id="addDest">All files</b> <button type="button" class="mini" id="addChangeDest" aria-expanded="false" aria-controls="destPicker">Choose folder</button></div>
+      <div id="destPicker" class="dest-picker" hidden><div class="row" id="destCrumbs" style="margin:0 0 6px"></div><ul class="list" id="destList" aria-label="Folders"></ul><div class="row"><button type="button" class="act" id="destUse">Save in this folder</button></div></div></div>
+    <div class="add-grid">
+      <div class="card" id="uploadCard">
+        <h2>Upload from this device</h2>
+        <p class="muted">Choose a file on this phone or computer, such as a StuffIt archive or a MacBinary <code>.bin</code> file.</p>
+        <input type="file" id="uploadInput" hidden>
+        <div class="row"><button class="act" type="button" id="btnUpload">Upload File</button></div>
+        <div class="row"><label><input type="checkbox" id="uploadUnpack"> Auto-unpack</label></div>
+        <p class="muted small ro-reason" data-ro-reason hidden>Uploading is turned off on this view-only server.</p>
+        <div id="uploadOut" role="status"></div>
+      </div>
+      <div class="card" id="fetchCard">
+        <h2>Download from a link</h2>
+        <p class="muted">Paste the address of a file, such as a <code>.sit</code>, <code>.bin</code>, <code>.hqx</code>, <code>.dmg</code> or <code>.dsk</code> file.</p>
+        <form id="fetchForm" autocomplete="off">
+          <div class="row"><input type="url" id="fetchUrl" aria-label="Archive URL" placeholder="Paste archive URL (.sit, .bin, .hqx, .dmg, .dsk)" style="flex:1;min-width:0;width:100%"></div>
+          <div class="row">
+            <label><input type="checkbox" id="fetchUnpack" checked> Auto-unpack</label>
+            <label><input type="checkbox" id="fetchFix" checked> Auto-fix</label>
+          </div>
+          <div class="row"><button class="act" type="submit" id="btnFetch">Fetch URL</button></div>
+        </form>
+        <p class="muted small ro-reason" data-ro-reason hidden>Downloading is turned off on this view-only server.</p>
+        <div id="fetchOut" role="status"></div>
+      </div>
+    </div>
+    <div class="card" id="archiveEntry" style="margin-top:14px">
+      <h2>Find files on archive.org</h2>
+      <p class="muted" id="archiveEntryText">Search the Internet Archive for Classic Mac software and download it to this server.</p>
+      <div class="row"><button type="button" class="sec" id="openArchive" data-tab="archive">Search archive.org</button></div>
     </div>
   </section>
 
-  <section id="tab-migrate" hidden>
+  <div id="moreMenu" class="moremenu" hidden aria-label="More tools"></div>
+  <div class="subnav" id="subnav" hidden><button type="button" class="sec" id="backToMore">&#8592; More tools</button></div>
+
+  <section id="tab-dash" data-tab="dash" hidden>
+    <div class="page-head"><h2>Activity and server status</h2><p class="lead">What this server has done recently, and how it is set up.</p></div>
+    <div class="cols">
+      <div class="card"><h2>Recent activity</h2><div class="scroll"><table id="activity"><thead><tr><th>Time</th><th>Action</th><th>Path</th><th>Detail</th></tr></thead><tbody></tbody></table></div></div>
+      <div class="card"><h2>Quick audit summary</h2><div id="quickaudit" class="muted">Loading…</div></div>
+    </div>
+    <details class="tool"><summary>Server settings</summary><div class="grid" id="status" style="margin-top:8px"></div></details>
+  </section>
+
+  <section id="tab-migrate" data-tab="migrate" hidden>
+    <div class="page-head"><h2>Move old metadata files</h2></div>
     <div class="card">
       <h2>Migrate sidecars</h2>
-      <p class="muted">Move legacy <code>.AppleDouble/</code> or <code>._*</code> metadata into the configured backend.</p>
+      <p class="muted">Some older copies keep a Mac file's hidden information (its resource fork and Finder details) in a separate companion file, named <code>._filename</code> or stored in an <code>.AppleDouble</code> folder. This moves that information into the storage this server uses, so the file and its Mac information stay together.</p>
       <div class="row"><label>Path <input type="text" id="migPath" value="" placeholder="(root)" style="width:18em"></label>
       <label><input type="checkbox" id="migRec" checked> Recursive</label>
       <label><input type="checkbox" id="migClean"> Remove sidecars after migration</label></div>
       <div class="row"><button class="sec" id="migPreview">Preview (dry run)</button><button class="act" id="migApply" disabled>Apply migration</button></div>
+      <p class="muted small ro-reason" data-ro-reason hidden>Changes are turned off on this view-only server, so you can preview but not apply.</p>
       <div id="migOut"></div>
     </div>
   </section>
-  <section id="tab-lookup" hidden>
+  <section id="tab-lookup" data-tab="lookup" hidden>
+    <div class="page-head"><h2>Look up Type/Creator codes</h2></div>
     <div class="card">
       <h2>Type/Creator Lookup</h2>
-      <p class="muted">Search the built-in catalog of 18,984 Classic Mac OS Type/Creator entries. Filters combine: every one you fill in must match.</p>
+      <p class="muted">Find out what a Type or Creator code means, or which codes an app uses. Searches a built-in list of 18,984 Classic Mac OS entries stored on this server. If you fill in more than one box, every one must match.</p>
       <form class="row" id="lookupForm" autocomplete="off">
         <label>Search <input type="text" id="lkQ" placeholder="app, description, publisher…" style="width:16em"></label>
         <label>Type <input type="text" id="lkType" maxlength="4" placeholder="SIT!" style="width:5em" class="mono"></label>
@@ -271,9 +196,10 @@ button.info-close { display:inline-flex; align-items:center; justify-content:cen
       <div class="scroll" id="lkOut"></div>
     </div>
   </section>
-  <section id="tab-hfs" hidden>
+  <section id="tab-hfs" data-tab="hfs" hidden>
+    <div class="page-head"><h2>Disk images</h2><p class="lead">Look inside Mac disk images, copy their files out, or make new images.</p></div>
     <div class="card">
-      <h2>HFS Disk Images</h2>
+      <h2>HFS Disk Images</h2><!-- formerly the HFS Images tab -->
       <p class="muted">Browse Classic Mac OS HFS and Mac OS Extended (HFS+/HFSX) disk images stored under the share root (raw, Disk Copy 4.2 <code>.dc42</code>/<code>.img</code>, Apple Partition Map / <code>.toast</code>, and wrapped HFS+), or pack a folder into a Classic HFS image.</p>
       <form class="row" id="hfsForm" autocomplete="off">
         <label>Image path <input type="text" id="hfsPath" placeholder="images/disk.dsk" style="width:22em" class="mono" list="hfsImages"></label>
@@ -295,7 +221,7 @@ button.info-close { display:inline-flex; align-items:center; justify-content:cen
       <div class="row"><button class="sec" id="hfsPreview">Preview Extract (Dry Run)</button><button class="act" id="hfsExtract" disabled>Extract Image</button><button class="act" id="hfsFixIconsBtn" type="button">Fix Icons in Image</button></div>
       <div id="hfsExtractOut"></div>
     </div>
-    <div class="card" id="hfsCreateCard">
+    <details class="tool" id="hfsCreateDetails"><summary>Make a disk image from a folder</summary><div class="card" id="hfsCreateCard" style="box-shadow:none;border:0;padding:0">
       <h2>Pack Folder to HFS Image</h2>
       <p class="muted">Create a Classic Mac OS Standard (HFS) disk image (<code>.dsk</code>/<code>.img</code> or Disk Copy 4.2 <code>.dc42</code>) from a folder under the share root, preserving data forks, resource forks, Type/Creator codes, and Finder flags.</p>
       <form id="hfsCreateForm" autocomplete="off">
@@ -314,7 +240,8 @@ button.info-close { display:inline-flex; align-items:center; justify-content:cen
       <div id="hfsCreateMsg" class="msg"></div>
       <div id="hfsCreateOutBox"></div>
     </div>
-    <div class="card" id="hfsBlueSCSICard">
+    </div></details>
+    <details class="tool" id="bsDetails"><summary>Prepare an image for BlueSCSI or ZuluSCSI</summary><div class="card" id="hfsBlueSCSICard" style="box-shadow:none;border:0;padding:0">
       <h2>BlueSCSI / ZuluSCSI Image Prep</h2>
       <p class="muted">Convert a folder or existing disk image (<code>.dsk</code>, <code>.img</code>, <code>.dc42</code>, <code>.dmg</code>, <code>.toast</code>, <code>.iso</code>) into a canonically named SD-card image (<code>HD&lt;id&gt;0_512_&lt;Label&gt;.hda</code> or <code>CD&lt;id&gt;0_2048_&lt;Label&gt;.iso</code>).</p>
       <form id="bsForm" autocomplete="off">
@@ -335,8 +262,11 @@ button.info-close { display:inline-flex; align-items:center; justify-content:cen
       <div id="bsMsg" class="msg"></div>
       <div id="bsOutBox"></div>
     </div>
+      </div></details>
   </section>
-  <section id="tab-archive" hidden>
+
+  <section id="tab-archive" data-tab="archive" hidden>
+    <div class="subnav"><button type="button" class="sec" id="backToAdd">&#8592; Add files</button></div>
     <div class="card">
       <h2 id="iaHeading">Search archive.org</h2>
       <div id="iaStateMsg" class="ia-note" role="status" hidden></div>
@@ -408,7 +338,7 @@ button.info-close { display:inline-flex; align-items:center; justify-content:cen
           </div>
           <div id="iaDownloadMsg" role="status"></div>
           <div id="iaDownloadActions" class="row" hidden>
-            <button type="button" class="sec" id="iaOpenSaved">Open in Share Browser</button>
+            <button type="button" class="sec" id="iaOpenSaved">Show in Files</button>
           </div>
         </div>
 
@@ -439,9 +369,11 @@ button.info-close { display:inline-flex; align-items:center; justify-content:cen
     </div>
   </section>
 
-  <section id="tab-rules" hidden>
+  <section id="tab-rules" data-tab="rules" hidden>
+    <div class="page-head"><h2>File recognition rules</h2></div>
     <div class="card">
       <h2>Custom Type/Creator Rules</h2>
+      <p class="muted">Rules tell ResFork how to recognise a kind of file, by its name ending or by bytes inside it, and which Type and Creator codes to give it. Add your own rules for file types ResFork doesn't know yet.</p>
       <p id="rulesMeta" class="muted">Loading rules…</p>
       <div id="rulesMsg" class="msg"></div>
       <div class="scroll" id="rulesTableWrap"></div>
@@ -472,795 +404,14 @@ button.info-close { display:inline-flex; align-items:center; justify-content:cen
     </div>
   </section>
 </main>
-<script>
-const $ = (s) => document.querySelector(s);
-const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
-let curDir = "";
-let selected = null;
-let isReadOnly = false;
-let authToken = sessionStorage.getItem("resfork_token") || "";
-if (authToken) $("#authOut").hidden = false;
-
-function showMsg(text, ok) { const m = $("#msg"); m.textContent = text; m.className = "msg show " + (ok ? "ok" : "err"); if (ok) setTimeout(() => m.className = "msg", 4000); }
-async function api(url, opts) {
-  const o = Object.assign({}, opts || {});
-  const hdrs = new Headers(o.headers || {});
-  if (authToken) hdrs.set("Authorization", "Bearer " + authToken);
-  o.headers = hdrs;
-  const r = await fetch(url, o);
-  if (r.status === 401) {
-    $("#authCard").hidden = false;
-    $("#authInput").focus();
-    throw new Error("Authentication required");
-  }
-  const ct = r.headers.get("content-type") || "";
-  const body = ct.includes("json") ? await r.json() : await r.text();
-  if (!r.ok) {
-    const err = new Error((body && body.error) || ("HTTP " + r.status));
-    err.status = r.status;
-    err.body = body;
-    throw err;
-  }
-  $("#authCard").hidden = true;
-  return body;
-}
-const put = (url, data) => api(url, { method: "PUT", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data || {}) });
-const post = (url, data) => api(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data || {}) });
-const fmtSize = (n) => n >= 1048576 ? (n/1048576).toFixed(1) + " MB" : n >= 1024 ? (n/1024).toFixed(1) + " KB" : n + " B";
-const tc = (e) => e.has_finder_info ? esc(e.type || "") : '<span class="muted">—</span>';
-
-function showTab(name) {
-  document.querySelectorAll("nav button[data-tab]").forEach(x => x.classList.toggle("active", x.dataset.tab === name));
-  ["dash","browse","audit","migrate","lookup","hfs","rules","archive"].forEach(t => $("#tab-" + t).hidden = t !== name);
-  if (name === "browse") browse(curDir);
-  if (name === "lookup") runLookup();
-  if (name === "rules") loadRules();
-  if (name === "archive" && window.loadArchiveUI) loadArchiveUI();
-}
-document.querySelectorAll("nav button[data-tab]").forEach(b => b.onclick = () => showTab(b.dataset.tab));
-$("#authForm").onsubmit = async (ev) => {
-  ev.preventDefault();
-  authToken = $("#authInput").value.trim();
-  if (authToken) { sessionStorage.setItem("resfork_token", authToken); $("#authOut").hidden = false; }
-  $("#authInput").value = "";
-  await loadStatus(); loadActivity(); loadQuickAudit();
-  if (!$("#tab-archive").hidden && window.loadArchiveUI) await loadArchiveUI();
-};
-
-// ---------- File Upload ----------
-async function uploadFile(file) {
-  if (!file || isReadOnly) return;
-  const btn = $("#btnUpload");
-  btn.disabled = true;
-  btn.textContent = "Uploading…";
-  try {
-    const fd = new FormData();
-    fd.append("dir", curDir);
-    fd.append("unpack", $("#uploadUnpack").checked ? "true" : "false");
-    fd.append("file", file, file.name);
-    const x = await api("/api/upload", { method: "POST", body: fd });
-    const msg = x.unpack ? ("Uploaded " + x.uploaded + " & unpacked -> " + x.unpack.output) : ("Uploaded " + x.uploaded + " (" + fmtSize(x.size) + ")");
-    showMsg(msg, true);
-    browse(curDir);
-    loadActivity();
-  } catch (e) {
-    showMsg("Upload failed: " + e.message);
-  } finally {
-    btn.textContent = "Upload File";
-    btn.disabled = isReadOnly;
-    $("#uploadInput").value = "";
-  }
-}
-$("#btnUpload").onclick = () => { if (!isReadOnly) $("#uploadInput").click(); };
-$("#uploadInput").onchange = (ev) => { const f = ev.target.files && ev.target.files[0]; if (f) uploadFile(f); };
-
-// ---------- Direct URL Fetch ----------
-async function runFetchURL(ev) {
-  ev.preventDefault();
-  if (isReadOnly) return;
-  const url = $("#fetchUrl").value.trim();
-  if (!url) { showMsg("Enter a URL to fetch."); return; }
-  const btn = $("#btnFetch");
-  btn.disabled = true;
-  btn.textContent = "Fetching…";
-  try {
-    const x = await post("/api/fetch", {
-      url,
-      dir: curDir,
-      unpack: $("#fetchUnpack").checked,
-      auto_fix: $("#fetchFix").checked,
-    });
-    let msg = x.unpack
-      ? ("Fetched " + x.fetched + " & unpacked -> " + x.unpack.output)
-      : ("Fetched " + x.fetched + " (" + fmtSize(x.size) + ")");
-    if (x.fix && x.fix.fixed > 0) {
-      msg += " · fixed " + x.fix.fixed + " file(s)";
-    }
-    showMsg(msg, true);
-    $("#fetchUrl").value = "";
-    browse(curDir);
-    loadActivity();
-  } catch (e) {
-    showMsg("Fetch failed: " + e.message);
-  } finally {
-    btn.textContent = "Fetch URL";
-    btn.disabled = isReadOnly;
-  }
-}
-$("#fetchForm").onsubmit = runFetchURL;
-$("#authOut").onclick = () => {
-  authToken = "";
-  sessionStorage.removeItem("resfork_token");
-  $("#authOut").hidden = true;
-  loadStatus();
-};
-function applyReadOnlyUI() {
-  $("#roBadge").hidden = !isReadOnly;
-  ["#btnSet", "#btnSaveFlags", "#btnFix", "#btnFixIcons", "#btnUnpack", "#btnPack", "#btnUpload", "#uploadUnpack", "#fetchUrl", "#fetchUnpack", "#fetchFix", "#btnFetch", "#migApply", "#hfsExtract", "#hfsFixIconsBtn", "#hfsCreateBtn", "#bsBtn", "#ruleAddBtn"].forEach(sel => {
-    const el = $(sel);
-    if (el && isReadOnly) el.disabled = true;
-  });
-  if ($("#rulesSave") && (isReadOnly || !rulesWritable)) $("#rulesSave").disabled = true;
-  if (window.refreshArchiveUI) refreshArchiveUI();
-}
-
-// ---------- Resource Fork & Icons ----------
-async function loadRsrc(path) {
-  const box = $("#rsrcBox");
-  if (!box) return;
-  box.innerHTML = '<h2 style="margin-top:14px">Resources &amp; Icons</h2><p class="muted">Loading resource fork…</p>';
-  try {
-    const x = await api("/api/rsrc?path=" + encodeURIComponent(path));
-    if (!x.has_resource_fork) { box.innerHTML = ""; return; }
-    let h = '<h2 style="margin-top:14px">Resources &amp; Icons</h2>';
-    const pills = (x.types || []).map(t => '<span class="pill mono">' + esc(t.type) + ': ' + t.count + '</span>').join(" ");
-    h += '<p class="muted"><b>' + x.count + '</b> resource' + (x.count === 1 ? '' : 's') + ' (' + fmtSize(x.size) + ')</p><div class="row">' + pills + '</div>';
-    if (x.icons && x.icons.length) {
-      h += '<div class="icon-grid">' + x.icons.map(ic =>
-        '<div class="icon-tile"><img class="mac-icon" src="' + esc(ic.data_url) + '" width="' + (ic.width * 2) + '" height="' + (ic.height * 2) + '" alt="' + esc(ic.type + ' #' + ic.id) + '">' +
-        '<span class="mono" style="font-size:11px">' + esc(ic.type) + ' #' + ic.id + '</span>' +
-        (ic.name ? '<span class="muted" style="font-size:11px">' + esc(ic.name) + '</span>' : '') + '</div>'
-      ).join("") + '</div>';
-    }
-    const meta = [];
-    (x.versions || []).forEach(v => meta.push('<div><b>vers #' + v.id + ':</b> ' + esc(v.long || v.short || (v.major + "." + v.minor + "." + v.bugfix)) + ' <span class="muted">(' + esc(v.stage) + ')</span></div>'));
-    (x.bundles || []).forEach(b => meta.push('<div><b>BNDL #' + b.id + ':</b> owner <span class="mono">' + esc(b.owner) + '</span>' + (b.file_types && b.file_types.length ? ' — types: <span class="mono">' + esc(b.file_types.join(", ")) + '</span>' : '') + '</div>'));
-    if (meta.length) h += '<div class="rsrc-meta">' + meta.join("") + '</div>';
-    if (x.sounds && x.sounds.length) {
-      h += '<div class="sound-list">' + x.sounds.map(s => {
-        const ch = s.channels === 2 ? 'stereo' : (s.channels === 1 ? 'mono' : '');
-        const specs = [s.sample_rate ? (s.sample_rate + ' Hz') : '', s.bits_per_sample ? (s.bits_per_sample + '-bit') : '', ch, s.duration_ms ? (s.duration_ms + ' ms') : ''].filter(Boolean).join(' · ');
-        const player = s.wav_data_url
-          ? '<audio controls preload="none" src="' + esc(s.wav_data_url) + '"></audio>'
-          : '<span class="muted">' + esc(s.note || 'Unavailable') + '</span>';
-        return '<div class="sound-row"><div><span class="mono"><b>snd #' + s.id + '</b></span>' +
-          (s.name ? ' ' + esc(s.name) : '') +
-          (specs ? ' <span class="muted">(' + esc(specs) + ')</span>' : '') +
-          '</div>' + player + '</div>';
-      }).join("") + '</div>';
-    }
-    if (x.texts && x.texts.length) {
-      h += '<div class="text-list">' + x.texts.map(t => {
-        const badges = [fmtSize(t.length)];
-        if (t.has_styl) badges.push('styled');
-        if (t.truncated) badges.push('truncated preview');
-        return '<details class="text-card"><summary><span class="mono">TEXT #' + t.id + '</span>' +
-          (t.name ? ' ' + esc(t.name) : '') +
-          ' <span class="muted">(' + esc(badges.join(', ')) + ')</span></summary>' +
-          '<pre class="text-pre">' + esc(t.text || "") + '</pre></details>';
-      }).join("") + '</div>';
-    }
-    if (x.resources && x.resources.length) {
-      h += '<div class="scroll" style="max-height:260px;overflow-y:auto"><table><thead><tr><th>Type</th><th>ID</th><th>Name</th><th>Size</th><th>Preview</th></tr></thead><tbody>' +
-        x.resources.map(r => '<tr><td class="mono code">' + esc(r.type) + '</td><td class="mono">' + r.id + '</td><td>' + esc(r.name || "") + '</td><td>' + fmtSize(r.size) + '</td><td>' + esc(r.preview || "") + '</td></tr>').join("") +
-        '</tbody></table></div>';
-    }
-    box.innerHTML = h;
-  } catch (e) {
-    box.innerHTML = '<h2 style="margin-top:14px">Resources &amp; Icons</h2><p class="muted">Could not parse resource fork: ' + esc(e.message) + '</p>';
-  }
-}
-
-// ---------- Custom Rules Editor ----------
-let customRules = [];
-let rulesWritable = false;
-let editingRuleIdx = -1;
-function rulesMsg(text, ok) { const m = $("#rulesMsg"); m.textContent = text; m.className = text ? ("msg show " + (ok ? "ok" : "err")) : "msg"; }
-function renderRulesTable() {
-  const wrap = $("#rulesTableWrap");
-  if (!customRules.length) {
-    wrap.innerHTML = '<p class="muted">No custom rules yet. Add one below and press Save Rules.</p>';
-  } else {
-    wrap.innerHTML = '<table><thead><tr><th>Name</th><th>Type</th><th>Creator</th><th>Extensions</th><th>Magic / Hex</th><th>Offset</th><th>Actions</th></tr></thead><tbody>' +
-      customRules.map((r, i) => '<tr><td>' + esc(r.name || "") + '</td><td class="mono code">' + esc(r.type) + '</td><td class="mono code">' + esc(r.creator) + '</td>' +
-        '<td class="mono">' + esc((r.extensions || []).join(", ")) + '</td><td class="mono">' + esc(r.magic || (r.magic_hex ? "0x" + r.magic_hex : "")) + '</td>' +
-        '<td class="mono">' + (r.offset || 0) + '</td><td style="white-space:nowrap">' +
-        '<button type="button" class="mini" data-redit="' + i + '">Edit</button>' +
-        '<button type="button" class="mini" data-rdel="' + i + '"' + (isReadOnly ? ' disabled' : '') + '>Delete</button></td></tr>').join("") +
-      '</tbody></table>';
-    wrap.querySelectorAll("[data-redit]").forEach(b => b.onclick = () => startEditRule(+b.dataset.redit));
-    wrap.querySelectorAll("[data-rdel]").forEach(b => b.onclick = () => {
-      customRules.splice(+b.dataset.rdel, 1);
-      if (editingRuleIdx >= 0) cancelEditRule();
-      renderRulesTable();
-      $("#rulesSave").disabled = isReadOnly || !rulesWritable;
-    });
-  }
-  applyReadOnlyUI();
-}
-function startEditRule(i) {
-  const r = customRules[i];
-  if (!r) return;
-  editingRuleIdx = i;
-  $("#ruleFormTitle").textContent = "Edit rule #" + (i + 1);
-  $("#ruleAddBtn").textContent = "Update rule";
-  $("#ruleCancelBtn").hidden = false;
-  $("#rlName").value = r.name || "";
-  $("#rlType").value = r.type || "";
-  $("#rlCreator").value = r.creator || "";
-  $("#rlExt").value = (r.extensions || []).join(", ");
-  $("#rlMagic").value = r.magic || "";
-  $("#rlHex").value = r.magic_hex || "";
-  $("#rlOffset").value = String(r.offset || 0);
-}
-function cancelEditRule() {
-  editingRuleIdx = -1;
-  $("#ruleFormTitle").textContent = "Add custom rule";
-  $("#ruleAddBtn").textContent = "Add rule";
-  $("#ruleCancelBtn").hidden = true;
-  ["#rlName", "#rlType", "#rlCreator", "#rlExt", "#rlMagic", "#rlHex"].forEach(s => $(s).value = "");
-  $("#rlOffset").value = "0";
-}
-async function loadRules() {
-  rulesMsg("");
-  try {
-    const x = await api("/api/rules");
-    customRules = x.rules || [];
-    rulesWritable = !!x.writable;
-    $("#rulesMeta").innerHTML = 'Built-in rules: <b>' + x.builtin_count + '</b> &nbsp;|&nbsp; Custom rules file: <span class="mono">' +
-      esc(x.rules_file || "(not configured — start with --rules /etc/retronas/resfork/rules.json)") + '</span>';
-    $("#rulesSave").disabled = isReadOnly || !rulesWritable;
-    renderRulesTable();
-  } catch (e) { rulesMsg("Failed to load rules: " + e.message); }
-}
-$("#ruleCancelBtn").onclick = cancelEditRule;
-$("#rulesReload").onclick = loadRules;
-$("#ruleForm").onsubmit = (ev) => {
-  ev.preventDefault();
-  rulesMsg("");
-  const typ = $("#rlType").value;
-  const cre = $("#rlCreator").value;
-  if (typ.length !== 4 || cre.length !== 4) { rulesMsg("Type and Creator must be exactly 4 characters."); return; }
-  const exts = $("#rlExt").value.split(",").map(s => s.trim()).filter(Boolean).map(s => s.startsWith(".") ? s : "." + s);
-  const magic = $("#rlMagic").value;
-  const magicHex = $("#rlHex").value.trim();
-  const offset = parseInt($("#rlOffset").value || "0", 10) || 0;
-  if (!exts.length && !magic && !magicHex) { rulesMsg("Provide at least one extension, magic string, or magic hex."); return; }
-  const rule = { type: typ, creator: cre };
-  if ($("#rlName").value.trim()) rule.name = $("#rlName").value.trim();
-  if (exts.length) rule.extensions = exts;
-  if (magic) rule.magic = magic;
-  if (magicHex) rule.magic_hex = magicHex;
-  if (offset) rule.offset = offset;
-  if (editingRuleIdx >= 0) { customRules[editingRuleIdx] = rule; cancelEditRule(); }
-  else { customRules.push(rule); cancelEditRule(); }
-  renderRulesTable();
-  if (rulesWritable && !isReadOnly) $("#rulesSave").disabled = false;
-  rulesMsg("Rule staged. Press Save Rules to write to disk and reload.", true);
-};
-$("#rulesSave").onclick = async () => {
-  rulesMsg("");
-  try {
-    const x = await put("/api/rules", { rules: customRules });
-    customRules = x.rules || [];
-    renderRulesTable();
-    rulesMsg("Saved " + x.count + " custom rule(s) and reloaded matcher.", true);
-  } catch (e) { rulesMsg("Save failed: " + e.message); }
-};
-
-// ---------- Type/Creator Lookup ----------
-let lkRows = [];
-const showCode = (c) => c ? '<span class="mono code">' + esc(c) + '</span>' : '<span class="muted">—</span>';
-async function runLookup() {
-  const p = new URLSearchParams();
-  const add = (k, v) => { if (v !== "") p.set(k, v); };
-  add("q", $("#lkQ").value.trim());
-  add("type", $("#lkType").value);
-  add("creator", $("#lkCreator").value);
-  add("ext", $("#lkExt").value.trim());
-  add("group", $("#lkGroup").value);
-  if ($("#lkIC").checked) p.set("ignore_case", "1");
-  p.set("limit", $("#lkLimit").value);
-  const sum = $("#lkSummary");
-  sum.textContent = "Searching…";
-  try {
-    const x = await api("/api/lookup?" + p.toString());
-    lkRows = x.entries || [];
-    if (!x.total_matches) { sum.textContent = "No matches."; $("#lkOut").innerHTML = ""; return; }
-    sum.textContent = "Showing " + x.returned + " of " + x.total_matches + " match" + (x.total_matches === 1 ? "" : "es") +
-      (x.total_matches > x.returned ? " (narrow the search or raise the limit to see more)" : "");
-    $("#lkOut").innerHTML = '<table id="lkTable"><thead><tr><th>Type</th><th>Creator</th><th>Extensions</th><th>App</th><th>Description</th><th>Group</th><th>Actions</th></tr></thead><tbody>' +
-      lkRows.map((e, i) => '<tr><td>' + showCode(e.type) + '</td><td>' + showCode(e.creator) + '</td><td class="mono">' + esc((e.extensions || []).join(", ")) + '</td><td>' +
-        esc(e.app || "") + (e.publisher && e.publisher !== e.app ? ' <span class="muted">(' + esc(e.publisher) + ')</span>' : '') + '</td><td>' + esc(e.description || e.name || "") +
-        (e.category ? ' <span class="pill">' + esc(e.category) + '</span>' : '') + '</td><td>' + esc(e.group || "") + '</td><td style="white-space:nowrap">' +
-        '<button type="button" class="mini" data-use="' + i + '" title="' + (selected ? 'Fill the Set Type/Creator form for ' + esc(selected) : 'Copies TYPE/CREA (no file selected in the inspector yet)') + '">Use in Inspector</button>' +
-        '<button type="button" class="mini" data-copy="' + i + '">Copy</button></td></tr>').join("") + '</tbody></table>';
-    $("#lkOut").querySelectorAll("[data-use]").forEach(b => b.onclick = () => useInInspector(lkRows[+b.dataset.use]));
-    $("#lkOut").querySelectorAll("[data-copy]").forEach(b => b.onclick = () => copyTC(lkRows[+b.dataset.copy]));
-  } catch (e) { sum.textContent = ""; $("#lkOut").innerHTML = ""; showMsg("Lookup failed: " + e.message); }
-}
-$("#lookupForm").onsubmit = (ev) => { ev.preventDefault(); runLookup(); };
-$("#lkGroup").onchange = runLookup;
-$("#lkLimit").onchange = runLookup;
-$("#lkIC").onchange = runLookup;
-$("#lkClear").onclick = () => { ["#lkQ", "#lkType", "#lkCreator", "#lkExt"].forEach(s => $(s).value = ""); $("#lkGroup").value = ""; $("#lkIC").checked = false; $("#lkLimit").value = "50"; runLookup(); };
-const tcText = (e) => (e.type || "") + "/" + (e.creator || "");
-async function copyTC(e) {
-  const text = tcText(e);
-  try {
-    if (navigator.clipboard && window.isSecureContext) await navigator.clipboard.writeText(text);
-    else {
-      const ta = document.createElement("textarea"); ta.value = text; ta.style.position = "fixed"; ta.style.opacity = "0";
-      document.body.appendChild(ta); ta.select(); document.execCommand("copy"); ta.remove();
-    }
-    showMsg("Copied " + text, true);
-  } catch (err) { showMsg("Copy failed; the codes are " + text); }
-}
-async function useInInspector(e) {
-  if (!selected) { await copyTC(e); showMsg("No file is selected in the Share Browser inspector, so " + tcText(e) + " was copied instead.", true); return; }
-  const path = selected;
-  showTab("browse");
-  await inspect(path);
-  const t = $("#tcType"), c = $("#tcCreator");
-  if (!t || !c) { showMsg("Could not open " + path + " in the inspector"); return; }
-  t.value = e.type || ""; c.value = e.creator || "";
-  t.focus();
-  showMsg("Filled " + tcText(e) + " for " + path + ". Press Set Type/Creator to save.", true);
-}
-
-async function loadStatus() {
-  try {
-    const s = await api("/api/status");
-    if ($("#msg").textContent.startsWith("Status failed: ")) { $("#msg").textContent = ""; $("#msg").className = "msg"; }
-    const items = [["Status", s.status], ["Version", s.version], ["Backend", s.backend], ["Watched dir", s.watch_enabled ? s.watch_dir : "(disabled)"],
-      ["Share root", s.root], ["Auto fix-tc", s.auto_fix_tc ? "on" : "off"], ["Poll interval", s.poll_interval], ["Uptime", s.uptime], ["Listen", s.listen],
-      ["Mode", s.read_only ? "Read-Only" : "Read/Write"], ["Auth", s.auth_enabled ? "Enabled" : "Off"]];
-    isReadOnly = !!s.read_only;
-    applyReadOnlyUI();
-    $("#status").innerHTML = items.map(([k,v]) => '<div class="card"><div class="k">' + esc(k) + '</div><div class="v mono">' + esc(v) + '</div></div>').join("");
-  } catch (e) { showMsg("Status failed: " + e.message); }
-}
-async function loadActivity() {
-  try {
-    const a = await api("/api/activity");
-    const rows = a.events.slice(0, 50).map(e => '<tr><td class="mono">' + esc(new Date(e.time).toLocaleTimeString()) + '</td><td>' + esc(e.action) + '</td><td class="mono">' + esc(e.path) + '</td><td class="lvl-' + esc(e.level) + '">' + esc(e.detail) + '</td></tr>');
-    $("#activity tbody").innerHTML = rows.join("") || '<tr><td colspan="4" class="muted">No activity yet.</td></tr>';
-  } catch (e) { /* ignore */ }
-}
-function auditHTML(rep) {
-  const counts = Object.entries(rep.counts || {}).sort((a,b) => b[1]-a[1]).map(([k,v]) => '<span class="pill">' + esc(k) + ': ' + v + '</span>').join(" ");
-  let h = '<p><b>' + rep.files_scanned + '</b> files, <b>' + rep.dirs_scanned + '</b> directories, <b>' + rep.issue_count + '</b> issues</p><div class="row">' + counts + '</div>';
-  if (rep.issues && rep.issues.length) {
-    h += '<div class="scroll"><table><thead><tr><th>Kind</th><th>Path</th><th>Detail</th></tr></thead><tbody>' +
-      rep.issues.slice(0, 500).map(i => '<tr><td>' + esc(i.kind) + '</td><td class="mono">' + esc(i.path || "/") + '</td><td>' + esc(i.detail) + '</td></tr>').join("") + '</tbody></table></div>';
-  }
-  return h;
-}
-async function loadQuickAudit() {
-  try { $("#quickaudit").innerHTML = auditHTML(await api("/api/audit?path=")); }
-  catch (e) { $("#quickaudit").textContent = "Audit failed: " + e.message; }
-}
-
-async function browse(dir) {
-  try {
-    const b = await api("/api/browse?path=" + encodeURIComponent(dir));
-    curDir = b.path;
-    const parts = b.path ? b.path.split("/") : [];
-    let crumbs = '<a data-p="">share root</a>';
-    parts.forEach((p, i) => { crumbs += ' / <a data-p="' + esc(parts.slice(0, i+1).join("/")) + '">' + esc(p) + '</a>'; });
-    if (!b.at_root) crumbs = '<a data-p="' + esc(b.parent) + '">⬆ up</a> &nbsp; ' + crumbs;
-    $("#crumbs").innerHTML = crumbs;
-    $("#crumbs").querySelectorAll("a").forEach(a => a.onclick = () => browse(a.dataset.p));
-    const tb = $("#files tbody");
-    tb.innerHTML = b.entries.map((e, i) => '<tr class="clickable" data-i="' + i + '"><td>' + (e.is_dir ? "📁 " : (e.sidecar ? "🏷 " : "📄 ")) + esc(e.name) +
-      (e.container ? ' <span class="pill">' + esc(e.container) + '</span>' : '') + '</td><td>' + (e.is_dir ? "" : fmtSize(e.data_fork_size)) + '</td><td>' +
-      (e.resource_fork_size ? fmtSize(e.resource_fork_size) : "") + '</td><td class="mono">' + (e.is_dir ? "" : tc(e)) + '</td><td class="mono">' +
-      (e.is_dir || !e.has_finder_info ? "" : esc(e.creator)) + '</td><td>' + esc(e.backend || "") + '</td></tr>').join("") || '<tr><td colspan="6" class="muted">Empty folder.</td></tr>';
-    tb.querySelectorAll("tr.clickable").forEach(tr => tr.onclick = () => {
-      const e = b.entries[+tr.dataset.i];
-      if (e.is_dir) browse(e.path); else inspect(e.path);
-    });
-  } catch (e) { showMsg("Browse failed: " + e.message); }
-}
-
-async function inspect(path) {
-  selected = path;
-  const box = $("#inspector");
-  try {
-    const r = await api("/api/inspect?path=" + encodeURIComponent(path));
-    const f = r.file;
-    const sug = r.suggested ? '<p>Suggested: <span class="mono">' + esc(r.suggested.type) + ' / ' + esc(r.suggested.creator) + '</span> <span class="muted">(' + esc(r.suggested.rule) + ' by ' + esc(r.suggested.by) + ')</span></p>' : "";
-    box.innerHTML = '<h2>' + esc(f.name) + '</h2><p class="mono muted">' + esc(f.path || "/") + '</p>' +
-      '<table><tbody>' +
-      '<tr><th>Data fork</th><td>' + f.data_fork_size + ' bytes</td></tr>' +
-      '<tr><th>Resource fork</th><td>' + f.resource_fork_size + ' bytes</td></tr>' +
-      '<tr><th>Type</th><td class="mono">' + (f.has_finder_info ? esc(f.type) : '<span class="muted">(no Finder info)</span>') + '</td></tr>' +
-      '<tr><th>Creator</th><td class="mono">' + (f.has_finder_info ? esc(f.creator) : "") + '</td></tr>' +
-      '<tr><th>Finder flags</th><td class="mono">' + esc(f.finder_flags) + '</td></tr>' +
-      '<tr><th>Label</th><td>' + esc(f.label_name || "None") + ' <span class="muted">(' + (f.label || 0) + ')</span></td></tr>' +
-      '<tr><th>Backend</th><td>' + esc(f.backend) + (f.format ? " / " + esc(f.format) : "") + '</td></tr>' +
-      (f.sidecar ? '<tr><th>Sidecar</th><td class="mono">' + esc(f.sidecar) + '</td></tr>' : '') +
-      '</tbody></table>' + sug + '<div id="rsrcBox"></div>' +
-      '<h2 style="margin-top:14px">Actions</h2>' +
-      '<div class="row"><label>Type <input type="text" id="tcType" maxlength="4" value="' + esc(f.has_finder_info ? f.type : (r.suggested ? r.suggested.type : "")) + '"></label>' +
-      '<label>Creator <input type="text" id="tcCreator" maxlength="4" value="' + esc(f.has_finder_info ? f.creator : (r.suggested ? r.suggested.creator : "")) + '"></label>' +
-      '<label>Flags <input type="text" id="tcFlags" value="' + esc(f.finder_flags) + '"></label><button class="act" id="btnSet">Set Type/Creator</button></div>' +
-      '<div class="row"><button class="sec" id="btnFixPrev">Preview fix-tc</button><button class="act" id="btnFix" disabled>Apply fix-tc</button>' +
-      '<label><input type="checkbox" id="fixForce"> force</label></div>' +
-      '<div class="row"><label>Label <select id="flgLabel">' +
-      '<option value="0"' + ((f.label||0)===0?' selected':'') + '>0 - None</option>' +
-      '<option value="1"' + (f.label===1?' selected':'') + '>1 - Gray (Project 2)</option>' +
-      '<option value="2"' + (f.label===2?' selected':'') + '>2 - Green (Project 1)</option>' +
-      '<option value="3"' + (f.label===3?' selected':'') + '>3 - Purple (Personal)</option>' +
-      '<option value="4"' + (f.label===4?' selected':'') + '>4 - Blue (Cool)</option>' +
-      '<option value="5"' + (f.label===5?' selected':'') + '>5 - Yellow (In Progress)</option>' +
-      '<option value="6"' + (f.label===6?' selected':'') + '>6 - Red (Hot)</option>' +
-      '<option value="7"' + (f.label===7?' selected':'') + '>7 - Orange (Essential)</option>' +
-      '</select></label>' +
-      '<label><input type="checkbox" id="flgBundle"' + (f.has_bundle?' checked':'') + '> HasBundle</label>' +
-      '<label><input type="checkbox" id="flgCustom"' + (f.has_custom_icon?' checked':'') + '> HasCustomIcon</label>' +
-      '<label><input type="checkbox" id="flgInvis"' + (f.invisible?' checked':'') + '> Invisible</label>' +
-      '<label><input type="checkbox" id="flgStat"' + (f.stationery?' checked':'') + '> Stationery</label>' +
-      '<label><input type="checkbox" id="flgInit"' + (f.inited?' checked':'') + '> Inited</label>' +
-      '<button class="act" id="btnSaveFlags">Save Flags</button></div>' +
-      '<div class="row"><button class="sec" id="btnFixIconsPrev">Fix Icons (Dry Run)</button><button class="act" id="btnFixIcons">Fix Icons (Apply)</button>' +
-      '<label><input type="checkbox" id="fixIconsStripDB"> strip Desktop DB</label></div>' +
-      '<div class="row"><button class="sec" id="btnUnpackPrev">Preview unpack</button><button class="act" id="btnUnpack">Unpack</button>' +
-      '<a id="btnDownload" class="mono" href="/api/pack?download=1&path=' + encodeURIComponent(path) + '">Download MacBinary .bin</a>' +
-      '<button class="sec" id="btnPack">Pack .bin next to file</button></div>' +
-      '<div class="row"><button class="sec" id="btnHFS">Inspect HFS Image</button>' + (isHFSImageName(f.name || path) ? ' <span class="pill">disk image</span>' : '') + '</div>' +
-      '<div id="actOut"></div>';
-    $("#btnHFS").onclick = () => openHFSImage(path);
-    $("#btnSet").onclick = async () => {
-      try { const x = await post("/api/set-tc", { path, type: $("#tcType").value, creator: $("#tcCreator").value, flags: $("#tcFlags").value }); showMsg("Set " + x.type + "/" + x.creator, true); inspect(path); browse(curDir); }
-      catch (e) { showMsg("set-tc failed: " + e.message); }
-    };
-    $("#btnFixPrev").onclick = async () => {
-      try { const x = await post("/api/fix-tc", { path, dry_run: true, force: $("#fixForce").checked }); $("#actOut").innerHTML = fixHTML(x); $("#btnFix").disabled = x.changed === 0; }
-      catch (e) { showMsg("fix-tc preview failed: " + e.message); }
-    };
-    $("#btnFix").onclick = async () => {
-      try { const x = await post("/api/fix-tc", { path, dry_run: false, force: $("#fixForce").checked }); $("#actOut").innerHTML = fixHTML(x); showMsg("fix-tc applied", true); inspect(path); browse(curDir); }
-      catch (e) { showMsg("fix-tc failed: " + e.message); }
-    };
-    $("#btnSaveFlags").onclick = async () => {
-      try {
-        const x = await post("/api/set-flags", {
-          path,
-          label: Number($("#flgLabel").value),
-          has_bundle: $("#flgBundle").checked,
-          has_custom_icon: $("#flgCustom").checked,
-          invisible: $("#flgInvis").checked,
-          stationery: $("#flgStat").checked,
-          inited: $("#flgInit").checked,
-        });
-        showMsg("Saved flags " + x.finder_flags + " (Label: " + x.label_name + ")", true);
-        inspect(path); browse(curDir);
-      } catch (e) { showMsg("Save flags failed: " + e.message); }
-    };
-    $("#btnFixIconsPrev").onclick = async () => {
-      try {
-        const x = await post("/api/fix-icons", { path, dry_run: true, recursive: !!f.is_dir, strip_desktop_db: $("#fixIconsStripDB").checked });
-        $("#actOut").innerHTML = fixIconsHTML(x);
-      } catch (e) { showMsg("Fix icons dry run failed: " + e.message); }
-    };
-    $("#btnFixIcons").onclick = async () => {
-      try {
-        const x = await post("/api/fix-icons", { path, dry_run: false, recursive: !!f.is_dir, strip_desktop_db: $("#fixIconsStripDB").checked });
-        $("#actOut").innerHTML = fixIconsHTML(x);
-        showMsg("Fix icons applied (" + x.changed + " fixed, " + x.deleted + " deleted)", true);
-        inspect(path); browse(curDir);
-      } catch (e) { showMsg("Fix icons failed: " + e.message); }
-    };
-    $("#btnUnpackPrev").onclick = async () => {
-      try { const x = await post("/api/unpack", { path, dry_run: true }); $("#actOut").innerHTML = '<pre>' + esc(JSON.stringify(x.result, null, 2)) + '</pre>'; }
-      catch (e) { showMsg("unpack preview failed: " + e.message); }
-    };
-    $("#btnUnpack").onclick = async () => {
-      try { const x = await post("/api/unpack", { path }); showMsg("Unpacked to " + x.result.output, true); browse(curDir); }
-      catch (e) { showMsg("unpack failed: " + e.message); }
-    };
-    $("#btnPack").onclick = async () => {
-      try { const x = await post("/api/pack", { path }); showMsg("Packed to " + x.output, true); browse(curDir); }
-      catch (e) { showMsg("pack failed: " + e.message); }
-    };
-    $("#btnDownload").onclick = async (ev) => {
-      if (!authToken) return;
-      ev.preventDefault();
-      try {
-        const r = await fetch($("#btnDownload").href, { headers: { "Authorization": "Bearer " + authToken } });
-        if (!r.ok) throw new Error("HTTP " + r.status);
-        const blob = await r.blob();
-        const a = document.createElement("a");
-        a.href = URL.createObjectURL(blob);
-        a.download = (f.name || "file") + ".bin";
-        a.click();
-        setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-      } catch (e) { showMsg("Download failed: " + e.message); }
-    };
-    applyReadOnlyUI();
-    if (f.resource_fork_size > 0) loadRsrc(path);
-  } catch (e) { box.innerHTML = '<h2>File Inspector</h2><p class="msg show err">' + esc(e.message) + '</p>'; }
-}
-function fixIconsHTML(x) {
-  if (!x.results || !x.results.length) return '<p class="muted">No icon issues found (' + (x.scanned || 0) + ' scanned).</p>';
-  return '<p>' + (x.dry_run ? "Preview: " : "") + (x.changed || 0) + ' fixed, ' + (x.deleted || 0) + ' deleted</p><table><thead><tr><th>Path</th><th>Action</th><th>Flags</th><th>Changes</th></tr></thead><tbody>' +
-    x.results.map(r => '<tr><td class="mono">' + esc(r.path) + '</td><td>' + esc(r.action) + '</td><td class="mono">' + (r.old_flags ? esc(r.old_flags) + ' → ' + esc(r.new_flags || "") : "") + '</td><td>' + esc((r.changes || []).join("; ") || r.reason || "") + '</td></tr>').join("") + '</tbody></table>';
-}
-function fixHTML(x) {
-  if (!x.results.length) return '<p class="muted">Nothing to fix.</p>';
-  return '<p>' + (x.dry_run ? "Preview: " : "") + x.changed + ' change(s)</p><table><thead><tr><th>Path</th><th>Action</th><th>Before</th><th>After</th><th>Rule</th></tr></thead><tbody>' +
-    x.results.map(r => '<tr><td class="mono">' + esc(r.path) + '</td><td>' + esc(r.action) + '</td><td class="mono">' + esc(r.old_type) + '/' + esc(r.old_creator) + '</td><td class="mono">' +
-    esc(r.new_type || "") + (r.new_type ? "/" : "") + esc(r.new_creator || "") + '</td><td>' + esc(r.rule || r.reason || "") + '</td></tr>').join("") + '</tbody></table>';
-}
-
-$("#auditRun").onclick = async () => {
-  try { $("#auditOut").innerHTML = auditHTML(await api("/api/audit?path=" + encodeURIComponent($("#auditPath").value) + "&recursive=" + $("#auditRec").checked)); }
-  catch (e) { showMsg("Audit failed: " + e.message); }
-};
-function migHTML(x) {
-  if (!x.results.length) return '<p class="muted">No sidecars found.</p>';
-  return '<div class="scroll"><table><thead><tr><th>Sidecar</th><th>Target</th><th>Action</th><th>Backend</th><th>Type/Creator</th></tr></thead><tbody>' +
-    x.results.map(r => '<tr><td class="mono">' + esc(r.sidecar) + '</td><td class="mono">' + esc(r.target) + '</td><td>' + esc(r.action) + (r.reason ? ' <span class="muted">(' + esc(r.reason) + ')</span>' : '') +
-    '</td><td>' + esc(r.backend || "") + '</td><td class="mono">' + esc(r.type || "") + (r.type ? "/" : "") + esc(r.creator || "") + '</td></tr>').join("") + '</tbody></table></div>';
-}
-$("#migPreview").onclick = async () => {
-  try { const x = await post("/api/migrate", { path: $("#migPath").value, dry_run: true, recursive: $("#migRec").checked, cleanup: $("#migClean").checked }); $("#migOut").innerHTML = migHTML(x); $("#migApply").disabled = !x.results.some(r => r.action === "would_migrate"); }
-  catch (e) { showMsg("Migrate preview failed: " + e.message); }
-};
-$("#migApply").onclick = async () => {
-  if (!confirm("Apply migration now?")) return;
-  try { const x = await post("/api/migrate", { path: $("#migPath").value, dry_run: false, recursive: $("#migRec").checked, cleanup: $("#migClean").checked }); $("#migOut").innerHTML = migHTML(x); $("#migApply").disabled = true; showMsg("Migration done", true); }
-  catch (e) { showMsg("Migrate failed: " + e.message); }
-};
-
-// ---------- HFS disk images ----------
-let hfsCurrent = "";
-const hfsExts = [".dsk", ".img", ".dc42", ".toast", ".hfs"];
-function isHFSImageName(name) { const n = String(name || "").toLowerCase(); return hfsExts.some(x => n.endsWith(x)); }
-function hfsMsg(text, ok) { const m = $("#hfsMsg"); if (!text) { m.className = "msg"; m.textContent = ""; return; } m.textContent = text; m.className = "msg show " + (ok ? "ok" : "err"); }
-function defaultHFSOut(p) {
-  const i = p.lastIndexOf("/");
-  const dir = i >= 0 ? p.slice(0, i + 1) : "";
-  let base = i >= 0 ? p.slice(i + 1) : p;
-  const dot = base.lastIndexOf(".");
-  if (dot > 0) base = base.slice(0, dot);
-  return dir + base + "-extracted";
-}
-function openHFSImage(path) {
-  showTab("hfs");
-  $("#hfsPath").value = path;
-  inspectHFS();
-}
-async function inspectHFS() {
-  const path = $("#hfsPath").value.trim();
-  hfsMsg("");
-  $("#hfsExtractOut").innerHTML = "";
-  $("#hfsExtract").disabled = true;
-  if (!path) { hfsMsg("Enter the path of an HFS disk image under the share root."); return; }
-  $("#hfsVol").innerHTML = '<p class="muted">Opening ' + esc(path) + '…</p>';
-  $("#hfsList").innerHTML = "";
-  $("#hfsExtractCard").hidden = true;
-  try {
-    const x = await api("/api/hfs/ls?path=" + encodeURIComponent(path));
-    hfsCurrent = x.path;
-    const v = x.volume || {};
-    const items = [["Volume", v.volume_name], ["Filesystem", v.filesystem || "hfs"], ["Container", v.container], ["Image", x.path], ["Created", v.created || "—"], ["Modified", v.modified || "—"],
-      ["Block size", (v.allocation_block_size || 0) + " bytes"], ["Blocks", (v.allocation_blocks || 0) + " (" + (v.free_blocks || 0) + " free)"],
-      ["Files", v.file_count], ["Folders", v.folder_count]];
-    $("#hfsVol").innerHTML = '<div class="grid" style="margin:10px 0">' + items.map(([k, val]) => '<div><div class="k">' + esc(k) + '</div><div class="v mono">' + esc(val ?? "") + '</div></div>').join("") + '</div>';
-    const rows = (x.entries || []).map(e => {
-      const depth = e.path.split("/").length - 1;
-      const pad = 'style="padding-left:' + (8 + depth * 18) + 'px"';
-      return '<tr><td class="mono" ' + pad + '>' + (e.is_dir ? "📁 " : "📄 ") + esc(e.name || e.path) + (e.is_dir ? "/" : "") + '</td>' +
-        '<td class="mono code">' + (e.is_dir ? "" : esc(e.type || "")) + '</td><td class="mono code">' + (e.is_dir ? "" : esc(e.creator || "")) + '</td>' +
-        '<td class="mono">' + (e.is_dir ? "" : esc(e.finder_flags || "")) + '</td>' +
-        '<td>' + (e.is_dir ? "" : fmtSize(e.data_size)) + '</td><td>' + (e.is_dir ? "" : (e.rsrc_size ? fmtSize(e.rsrc_size) : "0 B")) + '</td></tr>';
-    }).join("");
-    $("#hfsList").innerHTML = '<table id="hfsTable"><thead><tr><th>Path</th><th>Type</th><th>Creator</th><th>Flags</th><th>Data Fork</th><th>Resource Fork</th></tr></thead><tbody>' +
-      (rows || '<tr><td colspan="6" class="muted">The volume is empty.</td></tr>') + '</tbody></table>';
-    $("#hfsExtractCard").hidden = false;
-    $("#hfsOut").value = "";
-    $("#hfsOut").placeholder = defaultHFSOut(x.path) + " (default)";
-  } catch (e) {
-    hfsCurrent = "";
-    $("#hfsVol").innerHTML = "";
-    hfsMsg("Could not open " + path + " as an HFS image: " + e.message);
-  }
-}
-function hfsExtractHTML(x) {
-  let h = '<p>' + (x.dry_run ? '<b>Dry run:</b> would extract ' : '<b>Extracted</b> ') + '<b>' + x.files + '</b> file' + (x.files === 1 ? '' : 's') + ' and <b>' + x.dirs + '</b> folder' + (x.dirs === 1 ? '' : 's') +
-    (x.dry_run ? ' to ' : ' to ') + '<span class="mono">' + esc(x.out || x.output || "") + '</span> <span class="pill">backend: ' + esc(x.backend) + '</span></p>';
-  if (x.entries && x.entries.length) {
-    h += '<div class="scroll"><table><thead><tr><th>Path in image</th><th>Output</th><th>Action</th><th>Type</th><th>Creator</th><th>Data</th><th>Resource</th></tr></thead><tbody>' +
-      x.entries.map(r => '<tr><td class="mono">' + esc(r.path) + (r.is_dir ? "/" : "") + '</td><td class="mono">' + esc(r.output) + '</td><td>' + esc(r.action) + '</td>' +
-        '<td class="mono code">' + (r.is_dir ? "" : esc(r.type || "")) + '</td><td class="mono code">' + (r.is_dir ? "" : esc(r.creator || "")) + '</td>' +
-        '<td>' + (r.is_dir ? "" : fmtSize(r.data_size)) + '</td><td>' + (r.is_dir ? "" : fmtSize(r.rsrc_size)) + '</td></tr>').join("") + '</tbody></table></div>';
-  }
-  return h;
-}
-function hfsExtractBody(dry) {
-  const body = { path: hfsCurrent, dry_run: dry };
-  const out = $("#hfsOut").value.trim();
-  if (out) body.out = out;
-  const be = $("#hfsBackend").value;
-  if (be) body.backend = be;
-  return body;
-}
-async function runHFSExtract(dry) {
-  if (!hfsCurrent) { hfsMsg("Inspect an HFS image first."); return; }
-  try {
-    const x = await post("/api/hfs/extract", hfsExtractBody(dry));
-    $("#hfsExtractOut").innerHTML = hfsExtractHTML(x);
-    if (dry) { $("#hfsExtract").disabled = false; hfsMsg("Dry run finished. Nothing was written.", true); }
-    else { $("#hfsExtract").disabled = true; hfsMsg("Extracted " + x.files + " file(s) to " + (x.out || x.output), true); }
-  } catch (e) {
-    $("#hfsExtractOut").innerHTML = "";
-    hfsMsg((dry ? "Preview" : "Extract") + " failed: " + e.message);
-  }
-}
-async function findHFSImages() {
-  const box = $("#hfsPicker");
-  box.innerHTML = '<span class="muted">Scanning…</span>';
-  const found = [];
-  const queue = [""];
-  let seen = 0;
-  try {
-    while (queue.length && seen < 500 && found.length < 200) {
-      const dir = queue.shift(); seen++;
-      const b = await api("/api/browse?path=" + encodeURIComponent(dir));
-      for (const e of b.entries || []) {
-        if (e.is_dir) { if (!e.name.startsWith(".")) queue.push(e.path); }
-        else if (isHFSImageName(e.name)) found.push(e.path);
-      }
-    }
-  } catch (e) { box.innerHTML = ""; hfsMsg("Scan failed: " + e.message); return; }
-  $("#hfsImages").innerHTML = found.map(p => '<option value="' + esc(p) + '"></option>').join("");
-  box.innerHTML = found.length ? '<span class="muted">Images found:</span>' + found.map(p => '<button type="button" class="mini mono" data-img="' + esc(p) + '">' + esc(p) + '</button>').join("")
-    : '<span class="muted">No .dsk, .img, .dc42, .toast, or .hfs files found. You can still type any path.</span>';
-  box.querySelectorAll("[data-img]").forEach(b => b.onclick = () => { $("#hfsPath").value = b.dataset.img; inspectHFS(); });
-}
-$("#hfsForm").onsubmit = (ev) => { ev.preventDefault(); inspectHFS(); };
-$("#hfsFind").onclick = findHFSImages;
-$("#hfsPreview").onclick = () => runHFSExtract(true);
-$("#hfsExtract").onclick = () => { if (confirm("Extract " + hfsCurrent + " now?")) runHFSExtract(false); };
-async function runHFSFixIcons() {
-  if (!hfsCurrent) { hfsMsg("Inspect an HFS image first."); return; }
-  if (!confirm("Create a repaired copy of " + hfsCurrent + " with fixed icon flags and stripped Desktop DB?")) return;
-  $("#hfsFixIconsBtn").disabled = true;
-  try {
-    const x = await post("/api/hfs/fix-icons", { path: hfsCurrent });
-    const outPath = x.out || x.output || "";
-    hfsMsg("Created fixed image " + outPath + " (" + (x.changed || 0) + " fixed, " + (x.deleted || 0) + " deleted).", true);
-    $("#hfsExtractOut").innerHTML = '<div class="row" style="margin-top:8px"><span class="mono">' + esc(outPath) + '</span>' +
-      '<span class="pill">' + esc(x.volume_name || "") + '</span>' +
-      '<button type="button" class="sec mini" id="hfsInspectFixed">Inspect Fixed Image</button></div>' + fixIconsHTML(x);
-    $("#hfsInspectFixed").onclick = () => { $("#hfsPath").value = outPath; inspectHFS(); };
-  } catch (e) {
-    hfsMsg("Fix icons in image failed: " + e.message);
-  } finally {
-    $("#hfsFixIconsBtn").disabled = isReadOnly;
-  }
-}
-$("#hfsFixIconsBtn").onclick = runHFSFixIcons;
-$("#hfsOut").oninput = () => { $("#hfsExtract").disabled = true; };
-$("#hfsBackend").onchange = () => { $("#hfsExtract").disabled = true; };
-function hfsCreateMsg(text, ok) { const m = $("#hfsCreateMsg"); m.textContent = text; m.className = "msg show " + (ok ? "ok" : "err"); }
-async function runHFSCreate(ev) {
-  ev.preventDefault();
-  const src = $("#hfsCreateSrc").value.trim();
-  if (!src) { hfsCreateMsg("Enter a source folder under the share root."); return; }
-  const body = {
-    src,
-    size: $("#hfsCreateSize").value,
-    format: $("#hfsCreateFmt").value,
-    backend: $("#hfsCreateBackend").value,
-  };
-  const out = $("#hfsCreateOut").value.trim();
-  if (out) body.out = out;
-  const name = $("#hfsCreateName").value.trim();
-  if (name) body.name = name;
-  $("#hfsCreateBtn").disabled = true;
-  $("#hfsCreateOutBox").innerHTML = "";
-  try {
-    const x = await post("/api/hfs/create", body);
-    const createdPath = x.out || x.output || "";
-    hfsCreateMsg("Created " + createdPath + " (" + fmtSize(x.image_size) + ", " + x.files + " file(s), " + x.folders + " folder(s)).", true);
-    $("#hfsCreateOutBox").innerHTML = '<div class="row" style="margin-top:8px"><span class="mono">' + esc(createdPath) + '</span>' +
-      '<span class="pill">' + esc(x.volume_name) + '</span><span class="pill">' + esc(x.format) + '</span>' +
-      '<button type="button" class="sec mini" id="hfsInspectCreated">Inspect Created Image</button></div>';
-    $("#hfsInspectCreated").onclick = () => { $("#hfsPath").value = createdPath; inspectHFS(); };
-  } catch (e) {
-    hfsCreateMsg("Create failed: " + e.message);
-  } finally {
-    $("#hfsCreateBtn").disabled = isReadOnly;
-  }
-}
-$("#hfsCreateForm").onsubmit = runHFSCreate;
-
-// ---------- BlueSCSI / ZuluSCSI Prep ----------
-function bsMsg(text, ok) { const m = $("#bsMsg"); m.textContent = text; m.className = "msg show " + (ok ? "ok" : "err"); }
-function updateBSPreview() {
-  const kind = $("#bsKind").value;
-  const id = $("#bsID").value;
-  let raw = $("#bsLabel").value.trim();
-  if (!raw) {
-    const src = $("#bsSrc").value.trim().replace(/[\\/]+$/, "");
-    if (src) {
-      let base = src.split(/[\\/]/).pop() || "";
-      if (kind === "cd" || /\.[a-z0-9]{1,5}$/i.test(base)) base = base.replace(/\.[^.]+$/, "");
-      raw = base;
-    }
-  }
-  const safe = raw.replace(/[^A-Za-z0-9_-]+/g, "_").replace(/^[_-]+|[_-]+$/g, "").slice(0, 32) || (kind === "cd" ? "MacCD" : "MacHD");
-  $("#bsPreview").textContent = kind === "cd" ? ("CD" + id + "0_2048_" + safe + ".iso") : ("HD" + id + "0_512_" + safe + ".hda");
-  const isCD = kind === "cd";
-  $("#bsSizeWrap").hidden = isCD;
-  $("#bsStripWrap").hidden = isCD;
-}
-$("#bsKind").onchange = () => {
-  $("#bsID").value = $("#bsKind").value === "cd" ? "3" : "1";
-  updateBSPreview();
-};
-["#bsID", "#bsLabel", "#bsSrc"].forEach(sel => { $(sel).oninput = updateBSPreview; });
-updateBSPreview();
-
-async function runBlueSCSI(ev) {
-  ev.preventDefault();
-  if (isReadOnly) return;
-  const src = $("#bsSrc").value.trim();
-  if (!src) { bsMsg("Enter a source folder or disk image under the share root."); return; }
-  const kind = $("#bsKind").value;
-  const body = {
-    src,
-    kind,
-    id: parseInt($("#bsID").value, 10),
-  };
-  const outDir = $("#bsOutDir").value.trim();
-  if (outDir) body.out_dir = outDir;
-  const label = $("#bsLabel").value.trim();
-  if (label) body.label = label;
-  if (kind === "hd") {
-    body.size = $("#bsSize").value;
-    body.strip_desktop = $("#bsStripDesktop").checked;
-  }
-  $("#bsBtn").disabled = true;
-  $("#bsOutBox").innerHTML = "";
-  try {
-    const x = await post("/api/hfs/bluescsi", body);
-    const outPath = x.out || x.output || "";
-    bsMsg("Prepared " + outPath + " (" + fmtSize(x.image_size) + ", SCSI ID " + x.scsi_id + ", " + x.sector_size + "B sectors).", true);
-    let h = '<div class="row" style="margin-top:8px"><span class="mono">' + esc(outPath) + '</span>' +
-      '<span class="pill">' + esc(x.kind.toUpperCase()) + ' ID ' + esc(x.scsi_id) + '</span>';
-    if (x.volume_name) h += '<span class="pill">' + esc(x.volume_name) + '</span>';
-    if (x.kind === "hd") h += '<button type="button" class="sec mini" id="bsInspectOut">Inspect Prepared Image</button>';
-    h += '</div>';
-    $("#bsOutBox").innerHTML = h;
-    if ($("#bsInspectOut")) {
-      $("#bsInspectOut").onclick = () => { $("#hfsPath").value = outPath; inspectHFS(); };
-    }
-    loadActivity();
-  } catch (e) {
-    bsMsg("BlueSCSI prep failed: " + e.message);
-  } finally {
-    $("#bsBtn").disabled = isReadOnly;
-  }
-}
-$("#bsForm").onsubmit = runBlueSCSI;
-
-loadStatus(); loadActivity(); loadQuickAudit();
-setInterval(() => { loadStatus(); loadActivity(); }, 5000);
-</script>
+<nav class="bottomnav places" aria-label="Main">
+  <button type="button" data-place="files"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg><span>Files</span></button>
+  <button type="button" data-place="fix"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.6-2.6z"/></svg><span>Fix problems</span></button>
+  <button type="button" data-place="add"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span>Add files</span></button>
+  <button type="button" data-place="more"><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg><span>More</span></button>
+</nav>
+<footer class="foot">ResFork · CraZyP Productions</footer>
+<script src="/static/app.js"></script>
 <script src="/static/archive.js"></script>
 <script src="/static/info.js"></script>
 </body>
