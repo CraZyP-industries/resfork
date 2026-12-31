@@ -149,3 +149,24 @@ The daemon writes structured logs to stdout. It keeps the last 200 activity even
 ## Security
 
 Without a token, the API has no authentication. Set `RESFORK_AUTH_TOKEN` or bind to `127.0.0.1` on networks you don't fully trust. The server itself speaks HTTP; use a reverse proxy if you need HTTPS. Use `--read-only` to let people browse without changing files.
+
+
+## Apple II Documentation Project connector
+
+The Apple II Documentation Project connector is off by default:
+
+```yaml
+archive_apple2_docs_enabled: false
+archive_apple2_docs_mirror: https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/
+```
+
+### Apple II Documentation Project
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `archive_apple2_docs_enabled` | `false` | Turns on the Apple II Documentation Project connector and matching manuals. |
+| `archive_apple2_docs_mirror` | `https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/` | HTTPS mirror URL; also `--archive-apple2-docs-mirror` on the server. |
+
+On the server, use `--archive-apple2-docs-enabled` to turn it on. For one command, use `resfork archive ... --connector apple2-docs --enable`. Requests are spaced at least 2 seconds apart, and listings and the recursive index are cached for 24 hours. See [Apple II Documentation Project](archive-integration.md#apple-ii-documentation-project).
+
+When this connector is enabled, each matching manual is returned with a BookletVault version 1 record in the `record` field, with `source: apple2_docs`. Its `record.source_url` uses `archive_apple2_docs_mirror` when that setting is changed.

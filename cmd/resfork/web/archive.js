@@ -2,11 +2,14 @@
 (() => {
   const ia = {
     enabled: false, configured: null, readOnly: true, limit: 0,
+    connectors: [], active: null,
     searchSeq: 0, itemSeq: 0, statusSeq: 0, pickerSeq: 0,
     query: null, results: null, item: null, file: null,
     filePage: 1, busy: false, conflict: null, picker: null, savedDir: "", dirChosen: false
   };
-  const baseAPI = "/api/archive/internet-archive/";
+  const currentID = () => (ia.active && ia.active.id) ? ia.active.id : "internet-archive";
+  const baseAPI = () => "/api/archive/" + encodeURIComponent(currentID()) + "/";
+  const isIA = () => currentID() === "internet-archive";
   const el = (tag, text, cls) => {
     const e = document.createElement(tag);
     if (text !== undefined && text !== null) e.textContent = String(text);
@@ -25,7 +28,9 @@
     node.className = text ? ("ia-note" + (kind ? " " + kind : "")) : "";
   }
   function validID(id) {
-    return typeof id === "string" && /^[A-Za-z0-9._@-]+$/.test(id) && id !== "." && id !== "..";
+    if (typeof id !== "string") return false;
+    if (isIA()) return /^[A-Za-z0-9._@-]+$/.test(id) && id !== "." && id !== "..";
+    return !id.includes("\\") && !id.split("/").includes("..");
   }
   function external(text, href) {
     const a = el("a", text);
@@ -34,8 +39,14 @@
     a.rel = "noopener noreferrer";
     return a;
   }
-  function itemLink(id) {
-    return validID(id) ? external("View on archive.org", "https://archive.org/details/" + encodeURIComponent(id)) : el("span");
+  function itemLink(id, url) {
+    if (isIA()) {
+      return validID(id) ? external("View on archive.org", "https://archive.org/details/" + encodeURIComponent(id)) : el("span");
+    }
+    if (url && (url.startsWith("https://") || url.startsWith("http://"))) {
+      return external("View on " + ((ia.active && ia.active.name) || "source"), url);
+    }
+    return el("span");
   }
   function bytes(n) {
     n = Number(n);
@@ -138,7 +149,12 @@
       isReadOnly = ia.readOnly;
       applyReadOnlyUI();
       ia.limit = Number(status.max_upload_mb || 512) * 1048576;
-      const c = (connectors.connectors || []).find(x => x.id === "internet-archive");
+      const all = Array.isArray(connectors.connectors) ? connectors.connectors : [];
+      const enabledList = all.filter(x => x && x.enabled);
+      ia.connectors = enabledList;
+      let c = enabledList.find(x => ia.active && x.id === ia.active.id) ||
+        enabledList.find(x => x.id === "internet-archive") ||
+        enabledList[0];
       if (!c || !c.enabled) {
         resetPage();
         const box = $("#iaStateMsg");
@@ -156,6 +172,21 @@
         return;
       }
       ia.enabled = true;
+      ia.active = c;
+      const sel = $("#iaConnector");
+      if (sel) {
+        clear(sel);
+        enabledList.forEach(x => {
+          const opt = el("option", x.name || x.id);
+          opt.value = x.id;
+          if (x.id === c.id) opt.selected = true;
+          sel.append(opt);
+        });
+        if ($("#iaConnectorRow")) $("#iaConnectorRow").hidden = enabledList.length <= 1 && !(c.caps && c.caps.browse);
+        if ($("#iaBrowseBtn")) $("#iaBrowseBtn").hidden = !(c.caps && c.caps.browse);
+      }
+      if ($("#iaAccountRow")) $("#iaAccountRow").hidden = !isIA();
+      if ($("#iaScope") && $("#iaScope").parentElement) $("#iaScope").parentElement.hidden = !isIA();
       $("#iaStateMsg").hidden = true;
       $("#iaEnabled").hidden = false;
       await loadAccount();
@@ -192,7 +223,7 @@
     note($("#iaResultsMsg"), "Searching Internet Archive…");
     refreshControls();
     try {
-      const r = await api(baseAPI + "search?" + p.toString());
+      const r = await api(baseAPI() + "search?" + p.toString());
       if (seq !== ia.searchSeq) return;
       r.results = Array.isArray(r.results) ? r.results : [];
       ia.results = r;
@@ -208,7 +239,7 @@
           hit.year ? String(hit.year) : "",
           hit.mediatype ? String(hit.mediatype) : "",
           count > 0 ? count.toLocaleString() + " downloads" : "",
-          itemLink(hit.identifier)
+          itemLink(hit.identifier, hit.item_url)
         ]));
         const open = button("View files", "sec", () => openItem(hit.identifier, false));
         open.dataset.iaOpen = "1";
@@ -308,7 +339,7 @@
     try {
       const p = new URLSearchParams({id: id});
       if (derived) p.set("show_derived", "true");
-      const item = await api(baseAPI + "item?" + p.toString());
+      const item = await api(baseAPI() + "item?" + p.toString());
       if (seq !== ia.itemSeq) return;
       item.files = Array.isArray(item.files) ? item.files : [];
       ia.item = item;
@@ -336,7 +367,7 @@
         } catch (_) { /* Show non-URL license text as plain text. */ }
         add("License", license);
       }
-      add("Original item", itemLink(id));
+      add("Original item", itemLink(id, item.item_url));
       details.append(dl);
       if (item.note) details.append(el("div", item.note, "ia-note"));
       $("#iaItemBody").hidden = false;
@@ -398,10 +429,16 @@
         f.derived ? "Derived or metadata file" : "",
         state ? el("span", state, "pill pill-warn") : ""
       ]));
-      const pick = button("Choose", "sec", () => chooseFile(f));
-      pick.dataset.iaPick = "1";
-      pick.dataset.iaBlocked = !f.available || tooBig ? "1" : "0";
-      li.append(text, pick);
+      if (f.is_dir) {
+        const openDir = button("Open", "sec", () => openItem(f.name, false));
+        openDir.dataset.iaOpen = "1";
+        li.append(text, openDir);
+      } else {
+        const pick = button("Choose", "sec", () => chooseFile(f));
+        pick.dataset.iaPick = "1";
+        pick.dataset.iaBlocked = !f.available || tooBig ? "1" : "0";
+        li.append(text, pick);
+      }
       list.append(li);
     });
     box.append(list);
@@ -533,9 +570,12 @@
         }
       }
       sent = true;
-      const x = await post(baseAPI + "download", request);
+      const x = await post(baseAPI() + "download", request);
       let msg = "Saved " + x.fetched + " (" + bytes(x.size) + ").";
-      msg += x.checksum_verified ? " Checksum matches Internet Archive." : " Internet Archive didn't list a checksum for this file.";
+      if (isIA()) {
+        msg += x.checksum_verified ? " Checksum matches Internet Archive." : " Internet Archive didn't list a checksum for this file.";
+      }
+      if (x.unpack_note) msg += " " + x.unpack_note + ".";
       if (x.unpack) msg += " Unpacked" + (x.unpack.output ? " to " + x.unpack.output : "") + ".";
       if (x.fixed) msg += " Fixed metadata for " + x.fixed + (x.fixed === 1 ? " file." : " files.");
       note($("#iaDownloadMsg"), msg, "ok");
@@ -636,6 +676,33 @@
   };
   $("#iaReplace").onclick = () => download(true);
   $("#iaOpenSaved").onclick = () => { curDir = ia.savedDir; showTab("browse"); };
+
+  if ($("#iaConnector")) {
+    $("#iaConnector").onchange = async () => {
+      const sel = $("#iaConnector");
+      if (ia.busy) { sel.value = currentID(); return; }
+      const next = ia.connectors.find(x => x.id === sel.value && x.enabled);
+      if (!next || next.id === currentID()) return;
+      closeItem(false);
+      ia.searchSeq++;
+      ia.results = null; ia.query = null; ia.searching = false;
+      ["#iaResults", "#iaSearchLink", "#iaResultsMsg", "#iaDownloadMsg"].forEach(s => {
+        if ($(s)) clear($(s));
+      });
+      $("#iaResultsCard").hidden = true;
+      $("#iaDownloadActions").hidden = true;
+      ia.active = next;
+      await loadArchive();
+    };
+  }
+  if ($("#iaBrowseBtn")) {
+    $("#iaBrowseBtn").onclick = () => {
+      if (!ia.enabled || ia.busy || !ia.active || !ia.active.caps || !ia.active.caps.browse) return;
+      ia.searchSeq++;
+      ia.searching = false;
+      openItem("", false);
+    };
+  }
 
   window.loadArchiveUI = loadArchive;
   window.refreshArchiveUI = refreshControls;

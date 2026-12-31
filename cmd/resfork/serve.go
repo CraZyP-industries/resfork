@@ -45,6 +45,8 @@ func cmdServe(name string, args []string, stdout, stderr io.Writer) error {
 	archiveStore := fs.String("archive-credentials-store", "", "writable file outside the share where the API may save Internet Archive credentials")
 	allowPrivateFetch := fs.Bool("allow-private-fetch", false, "allow /api/fetch to download from loopback/private/link-local IP addresses")
 	iaSearch := fs.Bool("archive-internet-archive-enabled", false, "turn on Internet Archive search, file listing and downloads (off by default)")
+	a2docsEnabled := fs.Bool("archive-apple2-docs-enabled", false, "turn on Apple II Documentation Project connector (off by default)")
+	a2docsMirror := fs.String("archive-apple2-docs-mirror", "", "HTTPS mirror URL for the Apple II Documentation Project")
 	archiveCache := fs.String("archive-cache-dir", "", "directory outside the share for the archive connector cache (default: user cache directory)")
 	if _, err := parseFlags(fs, args); err != nil {
 		return err
@@ -122,6 +124,12 @@ func cmdServe(name string, args []string, stdout, stderr io.Writer) error {
 	if set["archive-internet-archive-enabled"] {
 		cfg.ArchiveInternetArchiveEnabled = *iaSearch
 	}
+	if set["archive-apple2-docs-enabled"] {
+		cfg.ArchiveApple2DocsEnabled = *a2docsEnabled
+	}
+	if set["archive-apple2-docs-mirror"] {
+		cfg.ArchiveApple2DocsMirror = *a2docsMirror
+	}
 	if set["archive-cache-dir"] {
 		cfg.ArchiveCacheDir = *archiveCache
 	}
@@ -184,7 +192,7 @@ type daemon struct {
 	archiveMu         sync.Mutex
 	archiveConfigPath string
 	connectorMu       sync.Mutex
-	connectors        *archiveRuntime
+	connectors        map[string]*archiveRuntime
 	logger  *slog.Logger
 	events  *eventLog
 	watcher *watcher

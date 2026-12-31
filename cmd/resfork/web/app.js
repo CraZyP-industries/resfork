@@ -790,6 +790,7 @@ async function inspect(path, opts) {
       ? '<a id="btnDownload" class="abtn sec" href="/api/pack?download=1&path=' + encodeURIComponent(path) + '"><span class="t">' + esc(a.t) + '</span><span class="d">' + esc(a.d) + '</span></a>'
       : '<button type="button" class="abtn ' + a.cls + '" id="' + a.id + '"><span class="t">' + esc(a.t) + '</span><span class="d">' + esc(a.d) + '</span></button>').join("") + '</div>';
     h += '<div id="quickOut"></div>';
+    if (!f.is_dir && isApple2DiskName(name)) h += '<div id="a2Manuals"></div>';
 
     // Advanced details: everything technical, plus every other action.
     const has = (id) => acts.slice(0, 3).some(a => a.id === id);
@@ -855,6 +856,7 @@ async function inspect(path, opts) {
     h += '</details>';
     box.innerHTML = h;
     box.dataset.path = path;
+    if ($("#a2Manuals")) loadApple2Manuals(path);
 
     const back = $("#detailBack");
     if (back) back.onclick = () => { showDetailPane(false); const btn = [...document.querySelectorAll("#fileList .item")].find(b => { const e = lastBrowse && lastBrowse.entries[+b.dataset.i]; return e && e.path === path; }); if (btn) btn.focus(); };
@@ -1548,4 +1550,60 @@ function updateFolderDownload() {
     try { const n = await downloadAPI("/api/bundle?format=hfs&path=" + encodeURIComponent(curDir), base + ".dsk"); showMsg("Downloaded " + n, true); }
     catch (e) { showMsg("Download failed: " + e.message); }
   };
+}
+
+// Apple II Documentation Project: matching manuals on the file details page.
+const APPLE2_DISK_EXTS = [".dsk", ".po", ".do", ".2mg", ".nib", ".woz", ".shk"];
+let apple2DocsEnabled = null;
+function isApple2DiskName(name) { return APPLE2_DISK_EXTS.includes(extOf(String(name || ""))); }
+async function loadApple2Manuals(path) {
+  const box = $("#a2Manuals");
+  if (!box) return;
+  try {
+    if (apple2DocsEnabled === null) {
+      const c = await api("/api/archive/connectors");
+      const found = (c.connectors || []).find(x => x.id === "apple2-docs");
+      apple2DocsEnabled = !!(found && found.enabled);
+    }
+    // Turned off: don't ask for suggestions at all.
+    if (!apple2DocsEnabled || !$("#a2Manuals")) return;
+    const r = await api("/api/archive/apple2-docs/suggest?path=" + encodeURIComponent(path));
+    const target = $("#a2Manuals");
+    if (!target || selected !== path || !r.apple2) return;
+    const list = Array.isArray(r.suggestions) ? r.suggestions : [];
+    let h = '<div class="tool-group" id="a2ManualsBox"><h3>Matching Apple II manuals</h3>';
+    if (r.volume_name) h += '<p class="muted small">Volume name: <span class="mono">' + esc(r.volume_name) + '</span></p>';
+    if (!list.length) h += '<p class="muted small">No matching manuals found in the Apple II Documentation Project.</p>';
+    h += '<ul class="plain">';
+    list.forEach((m, i) => {
+      const rec = m.record || {};
+      h += '<li><a href="' + esc(rec.source_url || "") + '" target="_blank" rel="noopener noreferrer">' + esc(rec.title || "") + '</a>' +
+        (rec.rights_status === "unclear" ? ' <span class="muted small" title="' + esc(rec.license_note || "") + '">Rights unclear</span>' : '') +
+        (m.folder ? ' <span class="muted small">' + esc(m.folder) + '</span>' : '') +
+        (isReadOnly ? '' : ' <button type="button" class="sec mini" data-a2dl="' + i + '">Download to share</button>') +
+        ' <span class="small" data-a2msg="' + i + '"></span></li>';
+    });
+    h += '</ul></div>';
+    target.innerHTML = h;
+    const dir = parentOf(path);
+    target.querySelectorAll("[data-a2dl]").forEach(btn => {
+      btn.onclick = async () => {
+        const i = +btn.dataset.a2dl;
+        const m = list[i];
+        const msg = target.querySelector('[data-a2msg="' + i + '"]');
+        btn.disabled = true;
+        if (msg) msg.textContent = "Downloading…";
+        try {
+          const x = await post("/api/archive/apple2-docs/download", { id: m.folder || "", file: m.path, dir: dir || "" });
+          if (msg) msg.textContent = "Saved " + (x.fetched || (m.record && m.record.title) || "") + ".";
+          browse(curDir);
+        } catch (e) {
+          btn.disabled = false;
+          if (msg) msg.textContent = "Couldn't download: " + e.message;
+        }
+      };
+    });
+  } catch (e) {
+    // Suggestions are optional; leave the details page as it is.
+  }
 }

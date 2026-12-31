@@ -119,6 +119,8 @@ const INFO = {
   tabArchive: {"name":"archive.org","text":"Search Internet Archive, see the files in an item, and download a file to this share. An administrator must turn this on.","at":["#openArchive"]},
   iaAccount: {"name":"Refresh Internet Archive account","text":"Checks whether this server has Internet Archive credentials. Your keys stay on the server.","at":["#iaRefresh"]},
   iaQuery: {"name":"Search archive.org","text":"Searches for the exact words you enter as a phrase. Internet Archive receives a search only when you press Search or change the results page.","at":["#iaQuery"]},
+  iaConnector: {"name":"Archive source","text":"Choose which enabled archive connector to search or browse.","at":["#iaConnector"]},
+  iaBrowseBtn: {"name":"Browse folders","text":"Browse folders starting at the top level of the selected archive connector.","at":["#iaBrowseBtn"]},
   iaScope: {"name":"Search in","text":"Software finds programs and games. All media also finds books, pictures, audio, video, and other items.","at":["#iaScope"]},
   iaSearch: {"name":"Search","text":"Shows the first page of results from Internet Archive. Recent searches may use saved results.","at":["#iaSearchBtn"]},
   iaPrev: {"name":"Previous results","text":"Shows the previous page of the search you started.","at":["#iaPrev"]},

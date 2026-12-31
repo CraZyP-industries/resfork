@@ -1,0 +1,424 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "CraZyP Manuals Hub public index shard",
+  "description": "Approved by Paul. Root validates one public, platform-specific index shard. Use #/$defs/manifest for the manifest and #/$defs/nas_shard for NAS-only data. Publishers must also check unique IDs and that each record's platform matches its shard.",
+  "$defs": {
+    "platform": {
+      "type": "string",
+      "enum": [
+        "apple1",
+        "apple2",
+        "apple3",
+        "lisa",
+        "mac",
+        "dos",
+        "windows",
+        "c64",
+        "c128",
+        "vic20",
+        "amiga",
+        "atari8bit",
+        "atari_st",
+        "atari2600",
+        "atari7800",
+        "lynx",
+        "jaguar",
+        "zx_spectrum",
+        "amstrad_cpc",
+        "msx",
+        "trs80",
+        "coco",
+        "pdp",
+        "vax",
+        "nes",
+        "snes",
+        "n64",
+        "gameboy",
+        "gba",
+        "gamecube",
+        "sega_sms",
+        "genesis",
+        "game_gear",
+        "sega_cd",
+        "saturn",
+        "dreamcast",
+        "ps1",
+        "ps2",
+        "psvita",
+        "tg16",
+        "intellivision",
+        "colecovision",
+        "linux",
+        "other",
+        "unknown"
+      ]
+    },
+    "region": {
+      "type": "string",
+      "enum": [
+        "us",
+        "ca",
+        "eu",
+        "uk",
+        "jp",
+        "kr",
+        "au",
+        "br",
+        "asia",
+        "world",
+        "unknown"
+      ]
+    },
+    "doc_type": {
+      "type": "string",
+      "enum": [
+        "manual",
+        "text_docs",
+        "technical_reference",
+        "magazine",
+        "box_art",
+        "insert",
+        "poster",
+        "registration_card",
+        "map",
+        "other"
+      ]
+    },
+    "nas_record": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "id",
+        "source",
+        "source_url",
+        "license_note",
+        "rights_status",
+        "platform",
+        "region",
+        "title",
+        "doc_type"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^[a-z0-9][a-z0-9_-]{0,127}$",
+          "description": "Stable identifier. Never change or reuse it after removal."
+        },
+        "source": {
+          "enum": [
+            "archive_org",
+            "bitsavers",
+            "apple2_docs",
+            "asimov",
+            "mocagh",
+            "replacementdocs",
+            "publisher",
+            "pcemanuals",
+            "vintage_apple",
+            "computer_history_museum",
+            "world_of_spectrum",
+            "x68000_manuals",
+            "99er",
+            "ohfm7",
+            "engineers_at_work",
+            "colecovisionadam",
+            "adamarchive",
+            "atariage",
+            "blue_sky_rangers",
+            "odyssey2_homepage",
+            "planet_virtualboy",
+            "local"
+          ]
+        },
+        "source_url": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "uri",
+              "pattern": "^(https?|ftp)://[^/@\\s]+(/[^\\s]*)?$",
+              "description": "Direct URL to the original file on an approved source. No embedded credentials."
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "license_note": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "rights_status": {
+          "$ref": "#/$defs/rights_status"
+        },
+        "platform": {
+          "$ref": "#/$defs/platform"
+        },
+        "region": {
+          "$ref": "#/$defs/region"
+        },
+        "serial": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[^\\sa-z]+$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "\\S"
+        },
+        "doc_type": {
+          "$ref": "#/$defs/doc_type"
+        },
+        "sha256": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "nas_path": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[^/\\\\:]+(?:/[^/\\\\:]+)*$",
+          "not": {
+            "pattern": "(?:^|/)\\.{1,2}(?:/|$)"
+          },
+          "description": "NAS-only relative path from the configured NAS library root."
+        },
+        "page_count": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "complete": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "dpi": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "const": "local"
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "required": [
+              "nas_path"
+            ],
+            "properties": {
+              "source_url": {
+                "type": "null"
+              }
+            }
+          },
+          "else": {
+            "required": [
+              "source_url"
+            ],
+            "properties": {
+              "source_url": {
+                "not": {
+                  "type": "null"
+                }
+              }
+            }
+          }
+        },
+        {
+          "if": {
+            "properties": {
+              "source": {
+                "const": "replacementdocs"
+              }
+            },
+            "required": [
+              "source"
+            ]
+          },
+          "then": {
+            "properties": {
+              "rights_status": {
+                "const": "link_only"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "record": {
+      "allOf": [
+        {
+          "$ref": "#/$defs/nas_record"
+        },
+        {
+          "properties": {
+            "source": {
+              "enum": [
+                "archive_org",
+                "bitsavers",
+                "apple2_docs",
+                "asimov",
+                "mocagh",
+                "replacementdocs",
+                "publisher",
+                "pcemanuals",
+                "vintage_apple",
+                "computer_history_museum",
+                "world_of_spectrum",
+                "x68000_manuals",
+                "99er",
+                "ohfm7",
+                "engineers_at_work",
+                "colecovisionadam",
+                "adamarchive",
+                "atariage",
+                "blue_sky_rangers",
+                "odyssey2_homepage",
+                "planet_virtualboy"
+              ]
+            },
+            "source_url": {
+              "type": "string"
+            }
+          },
+          "not": {
+            "required": [
+              "nas_path"
+            ]
+          }
+        }
+      ]
+    },
+    "manifest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "shards"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "shards": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "platform",
+              "path"
+            ],
+            "properties": {
+              "platform": {
+                "$ref": "#/$defs/platform"
+              },
+              "path": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[^/\\\\:]+\\.json$"
+              }
+            }
+          }
+        }
+      }
+    },
+    "public_shard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "platform",
+        "records"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "platform": {
+          "$ref": "#/$defs/platform"
+        },
+        "records": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/record"
+          }
+        }
+      }
+    },
+    "nas_shard": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "schema_version",
+        "platform",
+        "records"
+      ],
+      "properties": {
+        "schema_version": {
+          "const": 1
+        },
+        "platform": {
+          "$ref": "#/$defs/platform"
+        },
+        "records": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/nas_record"
+          }
+        }
+      }
+    },
+    "rights_status": {
+      "type": "string",
+      "enum": [
+        "clear",
+        "unclear",
+        "link_only"
+      ],
+      "description": "clear: rights confirmed. unclear: rights unknown or unconfirmed; allowed in the hosted index and shown with a badge. link_only: open the original page only; never download or cache."
+    }
+  },
+  "$ref": "#/$defs/public_shard"
+}

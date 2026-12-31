@@ -77,3 +77,24 @@ The following behavior is planned for a future release:
 - **Backing off.** ResFork will back off when a site asks it to.
 
 The local [Type/Creator catalog](catalog.md) remains available for offline searches.
+
+
+## Apple II Documentation Project
+
+The Apple II Documentation Project connector (`apple2-docs`) is **off by default**. It reads the public manuals, service guides, tech notes, and brochures in the `Apple II Documentation Project` folder on `https://mirrors.apple2.org.za/`.
+
+- **robots.txt.** Before its first request to the mirror, ResFork reads `/robots.txt` (cached for a day) and refuses any path that robots.txt disallows for `ResFork` or for `*`.
+- **Browsing.** `GET /api/archive/apple2-docs/item?id=` lists a folder from the mirror's directory listing. Folder listings are cached for 24 hours.
+- **Searching.** Search runs locally over a recursive file list. ResFork fetches the project's own `index.txt` once and caches it for 24 hours. If `index.txt` is missing, it walks the folders one request at a time and caches the result. Every word in the query must appear in the path.
+- **Politeness.** Requests go one at a time, at least 2 seconds apart, with the `ResFork/<version>` User-Agent, and ResFork backs off if the mirror answers 429, 503, or 403.
+- **Downloads.** Files are saved exactly as the mirror serves them. PDFs and other documentation are never unpacked, even if `unpack` is true.
+
+### Matching manuals
+
+When the connector is on, `GET /api/archive/apple2-docs/suggest?path=<file on the share>` suggests up to 5 documentation files for an Apple II disk image. ResFork treats `.po`, `.do`, `.2mg`, `.nib`, and `.woz` files as Apple II disks, and `.dsk` or `.shk` files as Apple II disks when they don't contain a Mac file system. It reads the volume name and the file names from ProDOS volumes, in ProDOS or DOS sector order, including 2IMG (`.2mg`) wrappers. It then compares those names, plus the file's own name, with the documentation paths.
+
+Names are compared after lowercasing, splitting on punctuation, and dropping common words such as "the", "disk", "manual", and "apple". Words also match when one is a prefix of the other or they differ by a small typo. Only PDFs and text documents (`.txt`, `.html`, `.htm`, `.rtf`) are suggested. In any `Software` folder, including nested ones, only PDF and TXT manuals are suggested; disk images, archives, program files and other formats are skipped. DOS 3.3 disks have no volume name, so they are matched by file name. Nibble (`.nib`), WOZ, and ShrinkIt (`.shk`) files are matched by file name only.
+
+Each suggestion contains a strict BookletVault version 1 record in `record`, with `source` set to `apple2_docs`, alongside ResFork's `score`, `matched_on`, `path` and `folder` fields. See [API](api.md#get-apiarchiveapple2-docssuggest). The file details page marks these manuals as **Rights unclear**.
+
+The web UI file details page shows **Matching Apple II manuals** for these files, with a **Download to share** button that saves the manual next to the disk image. When the connector is off, the endpoint returns 403, the page shows nothing, and ResFork makes no request to the mirror.

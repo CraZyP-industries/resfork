@@ -6,33 +6,39 @@ import (
 	"io"
 	"net/http"
 	"net/url"
+	"path/filepath"
 	"strconv"
 	"strings"
 )
 
-// archiveRuntimeFor returns the daemon's shared connector runtime, refreshed
-// with the current credentials. The caller must not hold d.archiveMu.
-func (d *daemon) archiveRuntimeFor(anonymous bool) (*archiveRuntime, error) {
+func (d *daemon) archiveRuntimeForConnector(c sourceConnector, anonymous bool) (*archiveRuntime, error) {
 	var creds *archiveCredentials
-	if !anonymous {
-		c, _, err := d.loadArchiveCredentials()
+	if c.connectorID() == connectorInternetArchive && !anonymous {
+		cr, _, err := d.loadArchiveCredentials()
 		if err != nil {
 			return nil, err
 		}
-		creds = c
+		creds = cr
 	}
 	cacheDir := d.cfg.ArchiveCacheDir
 	if cacheDir == "" {
 		cacheDir = defaultArchiveCacheDir()
 	}
+	id := c.connectorID()
 	d.connectorMu.Lock()
 	defer d.connectorMu.Unlock()
 	if d.connectors == nil {
-		d.connectors = newArchiveRuntime(archiveSettings{})
+		d.connectors = map[string]*archiveRuntime{}
 	}
-	rt := d.connectors
+	rt := d.connectors[id]
+	if rt == nil {
+		rt = newArchiveRuntime(archiveSettings{ConnectorID: id})
+		d.connectors[id] = rt
+	}
 	rt.mu.Lock()
-	rt.settings.Enabled = d.cfg.ArchiveInternetArchiveEnabled
+	rt.settings.ConnectorID = id
+	rt.settings.Enabled = c.enabledIn(d.cfg)
+	rt.settings.MinSpacing = c.minSpacing()
 	if rt.settings.CacheDir != cacheDir && !rt.loaded {
 		rt.settings.CacheDir = cacheDir
 	}
@@ -79,32 +85,47 @@ func intParam(p params, k string, def int) (int, error) {
 	return n, nil
 }
 
-// handleArchiveConnectors serves GET /api/archive/connectors.
 func (d *daemon) handleArchiveConnectors(w http.ResponseWriter, r *http.Request) {
 	type info struct {
-		ID      string `json:"id"`
-		Name    string `json:"name"`
-		SiteURL string `json:"site_url"`
-		Enabled bool   `json:"enabled"`
+		ID      string        `json:"id"`
+		Name    string        `json:"name"`
+		SiteURL string        `json:"site_url"`
+		Enabled bool          `json:"enabled"`
+		Caps    connectorCaps `json:"caps"`
 	}
 	list := []info{}
-	for _, c := range archiveConnectors {
-		list = append(list, info{c.connectorID(), c.connectorName(), c.siteURL(), c.enabledIn(d.cfg)})
+	for _, c := range listConnectors() {
+		list = append(list, info{
+			ID:      c.connectorID(),
+			Name:    c.connectorName(),
+			SiteURL: c.siteURL(),
+			Enabled: c.enabledIn(d.cfg),
+			Caps:    c.caps(),
+		})
 	}
 	writeAPIJSON(w, http.StatusOK, map[string]any{"ok": true, "connectors": list})
 }
 
-func (d *daemon) requireConnector(w http.ResponseWriter) bool {
-	if !d.cfg.ArchiveInternetArchiveEnabled {
-		apiError(w, http.StatusForbidden, errConnectorDisabled)
-		return false
+func (d *daemon) resolveConnector(w http.ResponseWriter, r *http.Request) (sourceConnector, bool) {
+	id := strings.TrimSpace(r.PathValue("connector"))
+	if id == "" {
+		id = connectorInternetArchive
 	}
-	return true
+	c, ok := findConnector(id)
+	if !ok {
+		apiError(w, http.StatusNotFound, fmt.Errorf("unknown archive connector %q", id))
+		return nil, false
+	}
+	if !c.enabledIn(d.cfg) {
+		apiError(w, http.StatusForbidden, connectorDisabledError(c))
+		return nil, false
+	}
+	return c, true
 }
 
-// handleArchiveSearch serves GET /api/archive/internet-archive/search.
 func (d *daemon) handleArchiveSearch(w http.ResponseWriter, r *http.Request) {
-	if !d.requireConnector(w) {
+	c, ok := d.resolveConnector(w, r)
+	if !ok {
 		return
 	}
 	p, err := readParams(r)
@@ -122,12 +143,17 @@ func (d *daemon) handleArchiveSearch(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusBadRequest, err)
 		return
 	}
-	rt, err := d.archiveRuntimeFor(p.boolean("anonymous"))
+	rt, err := d.archiveRuntimeForConnector(c, p.boolean("anonymous"))
 	if err != nil {
 		apiError(w, http.StatusInternalServerError, err)
 		return
 	}
-	res, err := archiveSearch(r.Context(), rt, archiveSearchOptions{Query: p.str("q"), Page: page, Rows: rows, AllMedia: p.boolean("all_media")})
+	res, err := c.search(r.Context(), rt, d.cfg, archiveSearchOptions{
+		Query:    p.str("q"),
+		Page:     page,
+		Rows:     rows,
+		AllMedia: p.boolean("all_media"),
+	})
 	if err != nil {
 		apiError(w, archiveAPIStatus(err), err)
 		return
@@ -135,9 +161,9 @@ func (d *daemon) handleArchiveSearch(w http.ResponseWriter, r *http.Request) {
 	writeAPIJSON(w, http.StatusOK, res)
 }
 
-// handleArchiveItem serves GET /api/archive/internet-archive/item.
 func (d *daemon) handleArchiveItem(w http.ResponseWriter, r *http.Request) {
-	if !d.requireConnector(w) {
+	c, ok := d.resolveConnector(w, r)
+	if !ok {
 		return
 	}
 	p, err := readParams(r)
@@ -146,16 +172,16 @@ func (d *daemon) handleArchiveItem(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := strings.TrimSpace(p.str("id"))
-	if id == "" {
+	if id == "" && !c.caps().Browse {
 		apiError(w, http.StatusBadRequest, fmt.Errorf("%w: id is required", errArchiveBadInput))
 		return
 	}
-	rt, err := d.archiveRuntimeFor(p.boolean("anonymous"))
+	rt, err := d.archiveRuntimeForConnector(c, p.boolean("anonymous"))
 	if err != nil {
 		apiError(w, http.StatusInternalServerError, err)
 		return
 	}
-	res, err := archiveItem(r.Context(), rt, id, p.boolean("show_derived"))
+	res, err := c.item(r.Context(), rt, d.cfg, id, p.boolean("show_derived"))
 	if err != nil {
 		apiError(w, archiveAPIStatus(err), err)
 		return
@@ -163,7 +189,6 @@ func (d *daemon) handleArchiveItem(w http.ResponseWriter, r *http.Request) {
 	writeAPIJSON(w, http.StatusOK, res)
 }
 
-// checkArchiveSameOrigin rejects browser requests from other sites.
 func checkArchiveSameOrigin(w http.ResponseWriter, r *http.Request) bool {
 	if origin := r.Header.Get("Origin"); origin != "" {
 		if origin == "null" {
@@ -183,18 +208,17 @@ func checkArchiveSameOrigin(w http.ResponseWriter, r *http.Request) bool {
 	return true
 }
 
-// handleArchiveDownload serves POST /api/archive/internet-archive/download.
-// Body: {"id": "...", "file": "...", "dir": "<optional>", "filename": "<optional>",
-// "unpack": bool, "auto_fix": bool, "force": bool, "backend": "<optional>", "anonymous": bool}
+func isKeepAsIsArchiveExt(p string) bool {
+	ext := strings.ToLower(filepath.Ext(p))
+	return ext == ".shk" || ext == ".sdk" || ext == ".bxy"
+}
+
 func (d *daemon) handleArchiveDownload(w http.ResponseWriter, r *http.Request) {
 	if !checkArchiveSameOrigin(w, r) {
 		return
 	}
-	if d.cfg.ReadOnly {
-		apiError(w, http.StatusForbidden, errors.New("server is in read-only mode"))
-		return
-	}
-	if !d.requireConnector(w) {
+	c, ok := d.resolveConnector(w, r)
+	if !ok {
 		return
 	}
 	p, err := readParams(r)
@@ -203,8 +227,8 @@ func (d *daemon) handleArchiveDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := strings.TrimSpace(p.str("id"))
-	file := p.str("file")
-	if id == "" || strings.TrimSpace(file) == "" {
+	file := strings.TrimSpace(p.str("file"))
+	if (id == "" && !c.caps().Browse) || (file == "" && !c.caps().SupportsFolderDownload) {
 		apiError(w, http.StatusBadRequest, fmt.Errorf("%w: id and file are required", errArchiveBadInput))
 		return
 	}
@@ -231,14 +255,14 @@ func (d *daemon) handleArchiveDownload(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	anonymous := p.boolean("anonymous")
-	rt, err := d.archiveRuntimeFor(anonymous)
+	rt, err := d.archiveRuntimeForConnector(c, anonymous)
 	if err != nil {
 		apiError(w, http.StatusInternalServerError, err)
 		return
 	}
 	force := p.boolean("force")
-	res, err := archiveDownload(r.Context(), rt, archiveDownloadOptions{
-		Identifier: id, File: file, Dir: destDir, Filename: filename,
+	res, err := c.download(r.Context(), rt, d.cfg, archiveDownloadOptions{
+		Identifier: id, File: file, Dir: destDir, Filename: filename, Backend: backend,
 		MaxBytes: d.maxUploadBytes(), Force: force, Anonymous: anonymous,
 	})
 	if err != nil {
@@ -251,28 +275,34 @@ func (d *daemon) handleArchiveDownload(w http.ResponseWriter, r *http.Request) {
 	}
 	rel := d.relPath(res.Path)
 	if d.events != nil {
-		d.events.add("info", "archive-download", rel, fmt.Sprintf("downloaded %d bytes from Internet Archive item %s", res.Size, res.ItemURL))
+		d.events.add("info", "archive-download", rel, fmt.Sprintf("downloaded %d bytes from %s (%s)", res.Size, res.Site, res.ItemURL))
 	}
 	out := archiveDownloadJSON(res)
 	out["fetched"] = rel
 	var uresPtr *unpackResult
-	if p.boolean("unpack") {
-		d.opMu.Lock()
-		ures, uerr := unpackOne(res.Path, "", backend, sidecarStyleFor(backend), false, force, io.Discard, true)
-		d.opMu.Unlock()
-		if uerr != nil {
-			out["ok"] = false
-			out["error"] = "unpack failed: " + uerr.Error()
-			writeAPIJSON(w, http.StatusUnprocessableEntity, out)
-			return
+	if p.boolean("unpack") && !res.IsFolder && c.connectorID() == connectorApple2Docs {
+		out["unpack_note"] = "Apple II Documentation Project files are saved as-is"
+	} else if p.boolean("unpack") && !res.IsFolder {
+		if isKeepAsIsArchiveExt(res.Path) {
+			out["unpack_note"] = "ShrinkIt (.shk/.sdk/.bxy) archives are kept as-is"
+		} else {
+			d.opMu.Lock()
+			ures, uerr := unpackOne(res.Path, "", backend, sidecarStyleFor(backend), false, force, io.Discard, true)
+			d.opMu.Unlock()
+			if uerr != nil {
+				out["ok"] = false
+				out["error"] = "unpack failed: " + uerr.Error()
+				writeAPIJSON(w, http.StatusUnprocessableEntity, out)
+				return
+			}
+			abs := ures
+			uresPtr = &abs
+			ures.Path = d.relPath(res.Path)
+			ures.Output = d.relPath(ures.Output)
+			out["unpack"] = ures
 		}
-		abs := ures
-		uresPtr = &abs
-		ures.Path = d.relPath(res.Path)
-		ures.Output = d.relPath(ures.Output)
-		out["unpack"] = ures
 	}
-	if p.boolean("auto_fix") || p.boolean("fix") {
+	if (p.boolean("auto_fix") || p.boolean("fix")) && !res.IsFolder {
 		d.opMu.Lock()
 		summary := runAutoFixAfterFetch(res.Path, uresPtr, backend, d.detector(), d.relPath)
 		d.opMu.Unlock()

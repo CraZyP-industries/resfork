@@ -44,7 +44,9 @@ type archiveCLIOptions struct {
 	fs           *flag.FlagSet
 	asJSON       *bool
 	configPath   *string
+	connector    *string
 	enable       *bool
+	enableAny    *bool
 	cacheDir     *string
 	archiveFile  *string
 	anonymous    *bool
@@ -81,7 +83,9 @@ func cmdArchive(args []string, stdout, stderr io.Writer) error {
 	o := archiveCLIOptions{fs: fs}
 	o.asJSON = fs.Bool("json", false, "output JSON")
 	o.configPath = fs.String("config", "", "config file with the archive settings")
+	o.connector = fs.String("connector", connectorInternetArchive, "archive connector id (default: internet-archive)")
 	o.enable = fs.Bool("enable-internet-archive", false, "turn on Internet Archive search for this command")
+	o.enableAny = fs.Bool("enable", false, "turn on the selected archive connector for this command")
 	o.cacheDir = fs.String("archive-cache-dir", "", "cache directory (default: user cache directory)")
 	o.archiveFile = fs.String("archive-credentials-file", "", "JSON file with your Internet Archive access and secret keys")
 	o.anonymous = fs.Bool("anonymous", false, "don't use configured Internet Archive credentials")
@@ -125,16 +129,25 @@ func cmdArchive(args []string, stdout, stderr io.Writer) error {
 			return err
 		}
 	}
-	enabled := cfg.ArchiveInternetArchiveEnabled || *o.enable
-
+	if *o.enable {
+		cfg.ArchiveInternetArchiveEnabled = true
+	}
 	if sub == "status" {
 		if len(pos) != 0 {
 			return errors.New("archive status takes no arguments")
 		}
-		return printArchiveStatus(stdout, enabled, *o.asJSON)
+		return printArchiveStatusConfig(stdout, cfg, *o.asJSON)
 	}
+	conn, ok := findConnector(strings.TrimSpace(*o.connector))
+	if !ok {
+		return fmt.Errorf("unknown archive connector %q", *o.connector)
+	}
+	enabled := conn.enabledIn(cfg) || *o.enableAny || (*o.enable && conn.connectorID() == connectorInternetArchive)
 	if !enabled {
-		return fmt.Errorf("%w, or pass --enable-internet-archive", errConnectorDisabled)
+		if conn.connectorID() == connectorInternetArchive {
+			return fmt.Errorf("%w, or pass --enable-internet-archive", errConnectorDisabled)
+		}
+		return fmt.Errorf("%w, or pass --enable", connectorDisabledError(conn))
 	}
 
 	var creds *archiveCredentials
@@ -153,7 +166,9 @@ func cmdArchive(args []string, stdout, stderr io.Writer) error {
 		cacheDir = defaultArchiveCacheDir()
 	}
 	rt := newArchiveRuntime(archiveSettings{
+		ConnectorID:  conn.connectorID(),
 		Enabled:      true,
+		MinSpacing:   conn.minSpacing(),
 		CacheDir:     cacheDir,
 		AllowPrivate: *o.allowPrivate,
 		MaxBytes:     int64(*o.maxMB) << 20,
@@ -164,17 +179,17 @@ func cmdArchive(args []string, stdout, stderr io.Writer) error {
 
 	switch sub {
 	case "search":
-		if len(pos) == 0 {
+		if len(pos) == 0 && !conn.caps().Browse {
 			return errors.New("archive search needs search text")
 		}
-		res, err := archiveSearch(ctx, rt, archiveSearchOptions{Query: strings.Join(pos, " "), Page: *o.page, Rows: *o.rows, AllMedia: *o.allMedia})
+		res, err := conn.search(ctx, rt, cfg, archiveSearchOptions{Query: strings.Join(pos, " "), Page: *o.page, Rows: *o.rows, AllMedia: *o.allMedia})
 		if err != nil {
 			return err
 		}
 		if *o.asJSON {
 			return writeJSON(stdout, res)
 		}
-		fmt.Fprintf(stdout, "Internet Archive: %d result(s) for %q, page %d (%s)\n", res.Total, res.Query, res.Page, res.SearchURL)
+		fmt.Fprintf(stdout, "%s: %d result(s) for %q, page %d (%s)\n", res.Site, res.Total, res.Query, res.Page, res.SearchURL)
 		for _, h := range res.Results {
 			title := h.Title
 			if title == "" {
@@ -184,10 +199,14 @@ func cmdArchive(args []string, stdout, stderr io.Writer) error {
 		}
 		return nil
 	case "files":
-		if len(pos) != 1 {
-			return errors.New("archive files needs exactly one Internet Archive identifier")
+		if len(pos) > 1 || (len(pos) == 0 && !conn.caps().Browse) {
+			return errors.New("archive files needs one identifier")
 		}
-		res, err := archiveItem(ctx, rt, pos[0], *o.showDerived)
+		id := ""
+		if len(pos) == 1 {
+			id = pos[0]
+		}
+		res, err := conn.item(ctx, rt, cfg, id, *o.showDerived)
 		if err != nil {
 			return err
 		}
@@ -206,17 +225,46 @@ func cmdArchive(args []string, stdout, stderr io.Writer) error {
 		}
 		return nil
 	case "download":
-		if len(pos) != 2 {
-			return errors.New("archive download needs an Internet Archive identifier and a file name")
+		if len(pos) < 1 || len(pos) > 2 || (len(pos) == 1 && !conn.caps().SupportsFolderDownload) {
+			return errors.New("archive download needs an identifier and a file name")
 		}
-		res, err := archiveDownload(ctx, rt, archiveDownloadOptions{
-			Identifier: pos[0], File: pos[1], Dir: *o.dir, Filename: *o.filename,
+		dlID, dlFile := pos[0], ""
+		if len(pos) == 2 {
+			dlFile = pos[1]
+		}
+		res, err := conn.download(ctx, rt, cfg, archiveDownloadOptions{
+			Identifier: dlID, File: dlFile, Dir: *o.dir, Filename: *o.filename, Backend: *o.backend,
 			MaxBytes: int64(*o.maxMB) << 20, Force: *o.force, Anonymous: *o.anonymous,
 		})
 		if err != nil {
 			return err
 		}
 		return finishArchiveDownload(stdout, res, *o.doUnpack, *o.doFix, *o.force, *o.backend, *o.asJSON)
+	}
+	return nil
+}
+
+func printArchiveStatusConfig(stdout io.Writer, cfg serverConfig, asJSON bool) error {
+	type info struct {
+		ID      string        `json:"id"`
+		Name    string        `json:"name"`
+		SiteURL string        `json:"site_url"`
+		Enabled bool          `json:"enabled"`
+		Caps    connectorCaps `json:"caps"`
+	}
+	list := make([]info, 0, len(listConnectors()))
+	for _, c := range listConnectors() {
+		list = append(list, info{c.connectorID(), c.connectorName(), c.siteURL(), c.enabledIn(cfg), c.caps()})
+	}
+	if asJSON {
+		return writeJSON(stdout, map[string]any{"ok": true, "connectors": list})
+	}
+	for _, c := range list {
+		state := "off"
+		if c.Enabled {
+			state = "on"
+		}
+		fmt.Fprintf(stdout, "%s (%s): %s — %s\n", c.Name, c.ID, state, c.SiteURL)
 	}
 	return nil
 }
@@ -248,7 +296,7 @@ func printArchiveStatus(stdout io.Writer, enabled, asJSON bool) error {
 
 func finishArchiveDownload(stdout io.Writer, res archiveDownloadResult, doUnpack, doFix, force bool, backend string, asJSON bool) error {
 	var ures *unpackResult
-	if doUnpack {
+	if doUnpack && !res.IsFolder && !isKeepAsIsArchiveExt(res.Path) && res.Connector != connectorApple2Docs {
 		u, uerr := unpackOne(res.Path, "", backend, sidecarStyleFor(backend), false, force, io.Discard, true)
 		if uerr != nil {
 			if asJSON {
@@ -259,7 +307,7 @@ func finishArchiveDownload(stdout io.Writer, res archiveDownloadResult, doUnpack
 		ures = &u
 	}
 	var fixSummary *fetchFixSummary
-	if doFix {
+	if doFix && !res.IsFolder {
 		s := runAutoFixAfterFetch(res.Path, ures, backend, typecreator.New(), nil)
 		fixSummary = &s
 	}
@@ -279,7 +327,9 @@ func finishArchiveDownload(stdout io.Writer, res archiveDownloadResult, doUnpack
 	if res.Verified {
 		fmt.Fprintln(stdout, "checksum: verified")
 	} else {
+		if res.Connector == "" || res.Connector == connectorInternetArchive {
 		fmt.Fprintln(stdout, "checksum: none listed by Internet Archive")
+	}
 	}
 	if ures != nil {
 		fmt.Fprintf(stdout, "unpacked %s -> %s [%s]\n", ures.Path, ures.Output, ures.Backend)
@@ -291,7 +341,7 @@ func finishArchiveDownload(stdout io.Writer, res archiveDownloadResult, doUnpack
 }
 
 func archiveDownloadJSON(res archiveDownloadResult) map[string]any {
-	return map[string]any{
+	m := map[string]any{
 		"ok":                true,
 		"site":              res.Site,
 		"identifier":        res.Identifier,
@@ -308,4 +358,13 @@ func archiveDownloadJSON(res archiveDownloadResult) map[string]any {
 		"checksum_verified": res.Verified,
 		"access":            res.Access,
 	}
+	if res.Connector != "" {
+		m["connector"] = res.Connector
+	}
+	if res.IsFolder {
+		m["is_folder"] = true
+		m["folder_files"] = res.FolderFiles
+		m["folder_dirs"] = res.FolderDirs
+	}
+	return m
 }
