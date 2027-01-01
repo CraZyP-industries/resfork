@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CraZyP-industries/resfork/internal/apple2"
 	"github.com/CraZyP-industries/resfork/internal/fork"
 )
 
@@ -102,7 +103,10 @@ type item struct {
 func Unpack(archive string, opts Options) (*Result, error) {
 	format, ok := Detect(archive)
 	if !ok {
-		return nil, fmt.Errorf("%s: not a StuffIt, Compact Pro, DiskDoubler, PackIt, or ZIP archive", archive)
+		return nil, fmt.Errorf("%s: not a StuffIt, Compact Pro, DiskDoubler, PackIt, ZIP, ShrinkIt, or Binary II archive", archive)
+	}
+	if format == FormatShrinkIt || format == FormatBinaryII {
+		return unpackApple2Archive(archive, format, opts)
 	}
 	var unar string
 	var err error
@@ -540,4 +544,64 @@ func checkNoSymlinkParents(root, dst string) error {
 		}
 	}
 	return nil
+}
+
+
+// unpackApple2Archive extracts ShrinkIt/NuFX (.shk, .sdk, .bxy) and Binary II
+// (.bny, .bqy) archives directly in Go, preserving ProDOS metadata, both forks,
+// and dates.
+func unpackApple2Archive(archivePath, format string, opts Options) (*Result, error) {
+	if opts.OutDir == "" {
+		return nil, errors.New("archive unpack needs an output directory")
+	}
+	b, err := os.ReadFile(archivePath)
+	if err != nil {
+		return nil, err
+	}
+	var entries []apple2.ArchiveEntry
+	if format == FormatShrinkIt {
+		entries, err = apple2.UnpackNuFX(b)
+	} else {
+		var kind string
+		entries, kind, err = apple2.UnpackBinaryII(b)
+		if kind == "bxy" {
+			format = "bxy"
+		}
+	}
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", archivePath, err)
+	}
+	ex, err := apple2.ExtractArchiveEntries(entries, apple2.ExtractOptions{
+		DestDir:      opts.OutDir,
+		Backend:      opts.Backend,
+		SidecarStyle: opts.SidecarStyle,
+		Overwrite:    opts.Force,
+		DryRun:       opts.DryRun,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("%s: %w", archivePath, err)
+	}
+	res := &Result{
+		Archive: archivePath,
+		Format:  format,
+		OutDir:  opts.OutDir,
+	}
+	action := "unpacked"
+	if opts.DryRun {
+		action = "would_unpack"
+	}
+	for _, f := range ex.Files {
+		res.Entries = append(res.Entries, Entry{
+			Path:             f.EntryPath,
+			Output:           f.OutputPath,
+			Action:           action,
+			DataForkSize:     int64(f.DataSize),
+			ResourceForkSize: int64(f.ResourceSize),
+			Type:             f.FileType,
+			Creator:          fork.ProDOSCreator,
+			Backend:          f.Backend,
+		})
+		res.Files++
+	}
+	return res, nil
 }
