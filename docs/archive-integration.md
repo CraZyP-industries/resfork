@@ -12,7 +12,7 @@ resfork fetch --dir /srv/mac/incoming --unpack https://example.com/game.sit
 ```
 
 - The download happens only when a user sends a fetch request. ResFork doesn't search or crawl websites.
-- The request identifies itself with the User-Agent `ResFork/<version>`, for example `ResFork/0.8.1`.
+- The request identifies itself with the User-Agent `ResFork/<version>`, for example `ResFork/0.9.0`.
 - Without configured credentials, the server sends no site account credentials.
 - ResFork doesn't store cookies received from a site for later requests.
 - The file is saved through a temporary file and then renamed into place. An existing file is kept unless the user chooses to overwrite it.
@@ -80,13 +80,14 @@ The local [Type/Creator catalog](catalog.md) remains available for offline searc
 
 ## Additional public archive connectors
 
-Starting with the next release after v0.8.1, ResFork also includes five optional connectors that are **off by default**:
+Starting with v0.9.0, ResFork also includes six optional connectors that are **off by default**:
 
 - **Info-Mac Archive** (`info-mac`): turns on with `archive_info_mac_enabled: true` (or `--archive-info-mac-enabled`). Uses an HTTPS mirror (default `https://ftp.nluug.nl/pub/pub/infomac/`, override with `archive_info_mac_mirror`). Searches locally against the cached `help/all-files.txt` index (or `category:query` against `00<category>-abstracts.txt`), browses folders, and downloads files (mostly BinHex `.hqx`) spaced at least 2 seconds apart.
 - **Asimov Apple II Archive** (`asimov`): turns on with `archive_asimov_enabled: true` (or `--archive-asimov-enabled`). Uses an HTTPS mirror (default `https://mirrors.apple2.org.za/ftp.apple.asimov.net/`, override with `archive_asimov_mirror`). Searches locally against the cached `site_index.txt` index, browses folders, and downloads disk images spaced at least 2 seconds apart. ShrinkIt (`.shk`, `.sdk`, `.bxy`) files are kept as-is.
 - **Hotline** (`hotline`): turns on with `archive_hotline_enabled: true` (or `--archive-hotline-enabled`). Clean-room MIT Go client for Hotline v1 servers and trackers. Configure servers with `archive_hotline_servers` (`[name=]host[:port]`), optional trackers with `archive_hotline_trackers`, and optional per-server credentials in `archive_site_credentials_file` (outside the share). Supports folder browsing, single-file downloads, and whole-folder downloads while preserving Classic Mac data forks, resource forks, Type/Creator codes, and Finder flags.
 - **Macintosh Garden** (`macintosh-garden`): turns on with `archive_macintosh_garden_enabled: true` (or `--archive-macintosh-garden-enabled`). See [Macintosh Garden FTP mirror](#macintosh-garden-ftp-mirror).
 - **Apple II Documentation Project** (`apple2-docs`): turns on with `archive_apple2_docs_enabled: true` (or `--archive-apple2-docs-enabled`). Uses the same HTTPS mirror as Asimov (default `https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/`, override with `archive_apple2_docs_mirror`). See [Apple II Documentation Project](#apple-ii-documentation-project).
+- **Apple II Diskware** (`apple2-diskware`): turns on with `archive_apple2_diskware_enabled: true` (or `--archive-apple2-diskware-enabled`). Uses the same HTTPS mirror as Asimov. See [Apple II Diskware](#apple-ii-diskware).
 
 ## Macintosh Garden FTP mirror
 

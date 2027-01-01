@@ -8,11 +8,11 @@
 </div>
 </div>
 
-**Coming next: Apple II, Amiga, RISC OS and more. See the [ResFork Roadmap](roadmap.md).**
+**Coming next: Amiga, RISC OS and more. See the [ResFork Roadmap](roadmap.md).**
 
 ResFork manages Classic Mac OS files, resource forks, and Type/Creator codes on Linux NAS shares served by Netatalk 4 and Samba `vfs_fruit`.
 
-**Current version: [v0.8.1](https://github.com/CraZyP-industries/resfork/releases/tag/v0.8.1).** The Docker image is `ghcr.io/crazyp-industries/resfork`, with tags `0.8.1`, `0.8`, and `latest`. See the [changelog](changelog.md) for what changed in each release.
+**Current version: [v0.9.0](https://github.com/CraZyP-industries/resfork/releases/tag/v0.9.0).** The Docker image is `ghcr.io/crazyp-industries/resfork`, with tags `0.9.0`, `0.9`, and `latest`. See the [changelog](changelog.md) for what changed in each release.
 
 ## What ResFork does
 

@@ -8,6 +8,8 @@ The RetroNAS installer module lives in Paul Doyle's own RetroNAS fork. It is sti
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-31
+
 ### Added
 
 - **Apple II and IIgs disk images**: browse and extract ProDOS and DOS 3.3 disk images (`.po`, `.do`, `.dsk`, `.2mg`/`.2img`) covering 140K floppies, 800K disks, and ProDOS hard disk images under 32 MB, auto-detecting sector order and file system from contents. Preserves ProDOS file type, aux type, access, creation/modification dates, and GS/OS extended (`$05`) resource forks into Netatalk/Samba metadata; IIgs HFS volumes delegate to the existing HFS reader.
