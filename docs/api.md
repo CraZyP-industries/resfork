@@ -47,7 +47,14 @@ All other POST, PUT, and DELETE requests to `/api/` return 403.
 | POST | [`/api/set-comment`](#post-apiset-comment) | Set or clear a Finder comment |
 | POST | [`/api/fix-tc`](#post-apifix-tc) | Repair Type/Creator |
 | POST | [`/api/fix-icons`](#post-apifix-icons) | Repair icon flags |
-| POST | [`/api/unpack`](#post-apiunpack) | Unpack a file |
+| POST | [`/api/unpack`](#post-apiunpack) | Unpack a file (including ShrinkIt `.shk`/`.sdk`/`.bxy` and Binary II `.bny`/`.bqy`) |
+| GET | [`/api/apple2/ls`](#apple-ii-routes) | List a ProDOS, DOS 3.3, or 2IMG disk image |
+| POST | [`/api/apple2/extract`](#apple-ii-routes) | Extract files from an Apple II disk image |
+| POST | [`/api/apple2/convert`](#apple-ii-routes) | Losslessly convert between `.po`, `.do`/`.dsk`, and `.2mg` |
+| GET | [`/api/apple2/lookup`](#apple-ii-routes) | Search the Apple II file type catalog |
+| GET | [`/api/apple2/preview`](#apple-ii-routes) | Read-only Apple II text preview (high-bit ASCII, CR to LF) |
+| GET/PUT | [`/api/apple2/types`](#apple-ii-routes) | Read or save user Apple II file type overrides |
+| GET/POST | [`/api/prodos`](#apple-ii-routes) | Show or set ProDOS metadata, dates, and filename warnings |
 | GET | [`/api/bundle`](#get-apibundle) | Download a folder as a Mac ZIP or HFS image |
 | GET | [`/api/repack`](#get-apirepack) | Download an archive repacked as an HFS image or Mac ZIP |
 | GET, POST | [`/api/pack`](#get-post-apipack) | Pack or download a file |
@@ -449,3 +456,14 @@ def manual_id(source, relative_path):
     h = b.hex()
     return f"mh-{h[0:8]}-{h[8:12]}-{h[12:16]}-{h[16:20]}-{h[20:32]}"
 ```
+
+
+## Apple II routes
+
+- `GET /api/apple2/ls?path=<image>` — lists entries in a ProDOS, DOS 3.3, or 2IMG disk image (and delegates HFS-in-2IMG volumes to the HFS reader).
+- `POST /api/apple2/extract` — JSON body `{"path":"...","dest":"...","file":"...","naps":false,"overwrite":false,"dry_run":false,"backend":"auto"}`.
+- `POST /api/apple2/convert` — JSON body `{"path":"...","format":"po|do|dsk|2mg","dest":"...","overwrite":false}`.
+- `GET /api/apple2/lookup?q=<query>&platform=prodos|dos33` — searches built-in ProDOS/DOS 3.3 file types plus user overrides.
+- `GET /api/apple2/preview?path=<file-or-image>&entry=<optional>&max=65536` — decodes high-bit ASCII and CR line endings for preview without modifying the stored file.
+- `GET /api/apple2/types` and `PUT /api/apple2/types` — reads or updates user Apple II file type overrides (`apple2-types.json`).
+- `GET /api/prodos?path=<file>` and `POST /api/prodos` — shows or sets ProDOS file type, aux type, access, creation/modification dates, and filename compatibility warnings.
