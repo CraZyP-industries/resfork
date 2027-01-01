@@ -376,6 +376,19 @@
     </div>
   </section>
 
+  <section id="tab-apple2-catalog" class="card" style="margin:16px auto;max-width:960px" hidden>
+    <h2>Apple II File Type Catalog</h2>
+    <p class="muted">Look up ProDOS and DOS 3.3 file types and auxiliary types.</p>
+    <form id="a2LookupForm" autocomplete="off">
+      <div class="row">
+        <label>Search <input type="search" id="a2LookupQ" placeholder="$06, BIN, S16, ShrinkIt…" style="width:16em"></label>
+        <label>Platform <select id="a2LookupPlat"><option value="">All</option><option value="prodos">ProDOS</option><option value="dos33">DOS 3.3</option></select></label>
+        <button class="act" type="submit">Search</button>
+      </div>
+    </form>
+    <div id="a2LookupOut"></div>
+  </section>
+
   <section id="tab-rules" data-tab="rules" hidden>
     <div class="page-head"><h2>File recognition rules</h2></div>
     <div class="card">
@@ -420,6 +433,7 @@
 <footer class="foot">ResFork · CraZyP Productions</footer>
 <script src="/static/app.js"></script>
 <script src="/static/archive.js"></script>
+<script src="/static/apple2.js"></script>
 <script src="/static/info.js"></script>
 </body>
 </html>

@@ -30,13 +30,14 @@ Commands:
   set-comment Show or set the Classic Mac Finder Get Info comment on live files/folders
   fix-tc    Auto-detect and repair missing or broken Type/Creator codes
   fix-icons Audit and repair Classic Mac Finder icon flags, Icon\r, and Desktop DB
-  unpack    Unpack .bin, .hqx, .as, ._*, .AppleDouble, .sit, .sitx, .sea, .cpt, .dd, .pit, or .zip files
+  unpack    Unpack .bin, .hqx, .as, ._*, .AppleDouble, .sit, .sitx, .sea, .cpt, .dd, .pit, .zip, .shk, .sdk, .bxy, .bny, or .bqy files
   bundle    Save a folder as one Mac ZIP (with __MACOSX forks) or Classic HFS disk image
   repack    Convert an archive (.sit, .sitx, .sea, .cpt, .dd, .pit, .zip) into an HFS image or Mac ZIP
   pack      Pack live forked files into MacBinary III .bin files
   migrate   Move legacy .AppleDouble/ or ._* metadata into xattrs (or sidecars)
   audit     Scan a share for orphaned sidecars, missing codes, and corrupt metadata
-  prodos    Show, set, or repair Apple II ProDOS file type, aux type, and access
+  prodos    Show, set, or repair Apple II ProDOS file type, aux type, access, and dates
+  apple2    Browse/extract ProDOS & DOS 3.3 disks, convert .po/.do/.2mg, lookup types, preview text, NAPS
   lookup    Search the built-in Classic Mac OS Type/Creator catalog
   fetch     Download a Classic Mac archive/image from a URL (with optional unpack & auto-fix)
   archive   Search Internet Archive, list an item's files, or download one file
@@ -85,6 +86,8 @@ func run(args []string, stdout, stderr io.Writer) int {
 		err = cmdAudit(args[1:], stdout, stderr)
 	case "prodos":
 		err = cmdProDOS(args[1:], stdout, stderr)
+	case "apple2":
+		err = cmdApple2(args[1:], stdout, stderr)
 	case "lookup":
 		err = cmdLookup(args[1:], stdout, stderr)
 	case "fetch":
