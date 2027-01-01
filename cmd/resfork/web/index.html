@@ -195,6 +195,18 @@
       <p id="lkSummary" class="muted">Enter a search or pick a filter, then press Search.</p>
       <div class="scroll" id="lkOut"></div>
     </div>
+    <div id="tab-apple2-catalog" class="card" style="margin-top:16px">
+      <h2>Apple II File Type Catalog</h2>
+      <p class="muted">Look up ProDOS and DOS 3.3 file types and auxiliary types.</p>
+      <form id="a2LookupForm" autocomplete="off">
+        <div class="row">
+          <label>Search <input type="search" id="a2LookupQ" placeholder="$06, BIN, S16, ShrinkIt…" style="width:16em"></label>
+          <label>Platform <select id="a2LookupPlat"><option value="">All</option><option value="prodos">ProDOS</option><option value="dos33">DOS 3.3</option></select></label>
+          <button class="act" type="submit">Search</button>
+        </div>
+      </form>
+      <div id="a2LookupOut"></div>
+    </div>
   </section>
   <section id="tab-hfs" data-tab="hfs" hidden>
     <div class="page-head"><h2>Disk images</h2><p class="lead">Look inside Mac disk images, copy their files out, or make new images.</p></div>
@@ -278,6 +290,7 @@
       <div id="iaStateMsg" class="ia-note" role="status" hidden></div>
       <div id="iaEnabled" hidden>
         <div class="row" id="iaConnectorRow" hidden><label for="iaConnector">Archive source <select id="iaConnector"></select></label><button type="button" class="sec" id="iaBrowseBtn" hidden>Browse folders</button></div>
+        <p id="iaConnectorNote" class="muted small" hidden></p>
         <div class="row" id="iaAccountRow"><span id="iaAccount"></span><button type="button" class="mini" id="iaRefresh">Refresh account</button></div>
         <div id="iaReadOnly" class="ia-note" hidden>This server is in read-only mode. You can search and view files, but you can't download them to the share.</div>
         <form id="iaSearchForm" autocomplete="off">
@@ -323,7 +336,7 @@
               <label class="ia-field" for="iaName">Save as <input type="text" id="iaName"></label>
             </div>
             <div class="row">
-              <label><input type="checkbox" id="iaUnpack"> Auto-unpack</label>
+              <label id="iaUnpackLabel"><input type="checkbox" id="iaUnpack"> Auto-unpack</label>
               <label><input type="checkbox" id="iaFix"> Auto-fix</label>
               <label id="iaAnonymousLabel" hidden><input type="checkbox" id="iaAnonymous"> Download without my account</label>
             </div>
@@ -374,19 +387,6 @@
       </div>
       <div id="iaSearchLink"></div>
     </div>
-  </section>
-
-  <section id="tab-apple2-catalog" class="card" style="margin:16px auto;max-width:960px" hidden>
-    <h2>Apple II File Type Catalog</h2>
-    <p class="muted">Look up ProDOS and DOS 3.3 file types and auxiliary types.</p>
-    <form id="a2LookupForm" autocomplete="off">
-      <div class="row">
-        <label>Search <input type="search" id="a2LookupQ" placeholder="$06, BIN, S16, ShrinkIt…" style="width:16em"></label>
-        <label>Platform <select id="a2LookupPlat"><option value="">All</option><option value="prodos">ProDOS</option><option value="dos33">DOS 3.3</option></select></label>
-        <button class="act" type="submit">Search</button>
-      </div>
-    </form>
-    <div id="a2LookupOut"></div>
   </section>
 
   <section id="tab-rules" data-tab="rules" hidden>

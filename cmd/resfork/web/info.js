@@ -121,7 +121,7 @@ const INFO = {
   a2LookupQ: {"name":"Apple II type search","text":"Search the built-in Apple II ProDOS and DOS 3.3 file type catalog by hex code, short mnemonic, or description.","at":["#a2LookupQ"]},
   a2LookupPlat: {"name":"Apple II platform filter","text":"Limit results to ProDOS or DOS 3.3 file types, or show both.","at":["#a2LookupPlat"]},
   iaQuery: {"name":"Search archive.org","text":"Searches for the exact words you enter as a phrase. Internet Archive receives a search only when you press Search or change the results page.","at":["#iaQuery"]},
-  iaConnector: {"name":"Archive source","text":"Choose which enabled archive connector to search or browse.","at":["#iaConnector"]},
+  iaConnector: {"name":"Archive source","text":"Choose which enabled archive connector to search or browse: Internet Archive, the Apple II Documentation Project, or Apple II Diskware.","at":["#iaConnector"]},
   iaBrowseBtn: {"name":"Browse folders","text":"Browse folders starting at the top level of the selected archive connector.","at":["#iaBrowseBtn"]},
   iaScope: {"name":"Search in","text":"Software finds programs and games. All media also finds books, pictures, audio, video, and other items.","at":["#iaScope"]},
   iaSearch: {"name":"Search","text":"Shows the first page of results from Internet Archive. Recent searches may use saved results.","at":["#iaSearchBtn"]},

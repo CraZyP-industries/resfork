@@ -122,3 +122,18 @@ Names are compared after lowercasing, splitting on punctuation, and dropping com
 Each suggestion contains a strict BookletVault version 1 record in `record`, with `source` set to `apple2_docs`, alongside ResFork's `score`, `matched_on`, `path` and `folder` fields. See [API](api.md#get-apiarchiveapple2-docssuggest). The file details page marks these manuals as **Rights unclear**.
 
 The web UI file details page shows **Matching Apple II manuals** for these files, with a **Download to share** button that saves the manual next to the disk image. When the connector is off, the endpoint returns 403, the page shows nothing, and ResFork makes no request to the mirror.
+
+## Apple II Diskware
+
+The Apple II Diskware connector (`apple2-diskware`) is **off by default**. It browses the disk images in the `Apple II Diskware` folder on `https://mirrors.apple2.org.za/`. The default collection has four folders: `DOS`, `Manzanita Software Systems`, `Pascal`, and `ProDOS`. It has its own switch, independent of the Apple II Documentation Project.
+
+- **robots.txt.** ResFork reads `/robots.txt` (cached for a day) before contacting the mirror and checks the collection root, each parent folder, and the requested folder or file. Search skips folders that robots.txt disallows. If robots.txt can't be read for a reason other than being missing, the request stops.
+- **Browsing.** `GET /api/archive/apple2-diskware/item?id=` lists a folder. Folder listings are cached for 24 hours, unless the mirror asks for a shorter cache time.
+- **Searching.** The default Diskware collection doesn't publish `index.txt`, so the first search reads its folder listings and caches the combined list for 24 hours. If a configured mirror provides a plain-text `index.txt`, ResFork uses that instead. Every word in the query must appear in the path. The search stops after 3,000 folders or 12 levels; a partial list is marked `partial` and cached for 5 minutes.
+- **Politeness.** Requests go one at a time, at least 2 seconds apart, including redirects. A download keeps its request slot until the whole transfer finishes. The Apple II Diskware and Apple II Documentation Project connectors share this limit when they use the same host. If the mirror answers 429, 503, or 403, ResFork backs off.
+- **Downloads.** DSK, PO, DO, 2MG, NIB, WOZ, ShrinkIt (SHK), and other files are saved exactly as the mirror serves them. Nothing is unpacked automatically, and this connector also saves the original file if `unpack` is requested. Once saved, the file is available to ResFork's normal disk image and file inspection features. Redirects must stay within the configured collection on the same HTTPS host and port.
+- **Matching manuals.** If the Apple II Documentation Project connector is also on, a disk download returns `manuals_url`. The web UI shows **Find matching manuals**, which opens the saved disk's details and its matching manuals.
+
+The mirror is public, but ResFork found no license notice for this collection. It contains Apple system software and commercial software such as Manzanita Software Systems' The Business Accountant. The public listing and robots.txt don't grant permission to redistribute that software. Credit the mirror and the original rights holders, and check the rights before downloading or sharing a disk. ResFork hosts none of these files and downloads only the files a user chooses.
+
+In the web UI, open **Add files**, then **Search archive.org**, and choose **Apple II Diskware** under **Archive source**.

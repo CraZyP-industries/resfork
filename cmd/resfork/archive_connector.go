@@ -275,7 +275,11 @@ func (rt *archiveRuntime) accountKey() string {
 
 func (rt *archiveRuntime) cachePath(key string) string {
 	sum := sha256.Sum256([]byte(key))
-	return filepath.Join(rt.settings.CacheDir, "cache", hex.EncodeToString(sum[:])+".json")
+	name := hex.EncodeToString(sum[:]) + ".json"
+	if strings.HasPrefix(key, connectorApple2Diskware+"|") {
+		name = "apple2-diskware-" + name
+	}
+	return filepath.Join(rt.settings.CacheDir, "cache", name)
 }
 
 func (rt *archiveRuntime) cacheGet(key string) ([]byte, bool) {
@@ -375,7 +379,11 @@ func (rt *archiveRuntime) pruneDiskLocked(cdir string) {
 			continue
 		}
 		p := filepath.Join(cdir, de.Name())
-		if strings.HasSuffix(de.Name(), ".json") && now.Sub(info.ModTime()) > archiveListingTTL {
+		retention := archiveListingTTL
+		if strings.HasPrefix(de.Name(), "apple2-diskware-") {
+			retention = apple2DiskwareTTL
+		}
+		if strings.HasSuffix(de.Name(), ".json") && now.Sub(info.ModTime()) > retention {
 			_ = os.Remove(p)
 			continue
 		}
@@ -665,6 +673,13 @@ func (rt *archiveRuntime) getBytes(ctx context.Context, rawURL, cacheKey string,
 	if err != nil || (allowURL != nil && !allowURL(parsed)) {
 		return archiveHTTPResult{}, fmt.Errorf("%w: URL not allowed for connector %s", errArchiveBadInput, rt.connID())
 	}
+	if isApple2MirrorConnector(rt.connID()) {
+		release, err := rt.acquireApple2Mirror(ctx, parsed)
+		if err != nil {
+			return archiveHTTPResult{}, err
+		}
+		defer release()
+	}
 	client := newFetchHTTPClient(rt.settings.AllowPrivate)
 	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 		if len(via) >= maxFetchRedirects {
@@ -672,6 +687,9 @@ func (rt *archiveRuntime) getBytes(ctx context.Context, rawURL, cacheKey string,
 		}
 		if allowURL != nil && !allowURL(req.URL) {
 			return fmt.Errorf("connector %s redirected to a host ResFork won't follow", rt.connID())
+		}
+		if hook, ok := ctx.Value(mirrorRedirectKey{}).(mirrorRedirectHook); ok {
+			return hook(req)
 		}
 		return nil
 	}
