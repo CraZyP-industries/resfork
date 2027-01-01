@@ -45,13 +45,25 @@ func cmdServe(name string, args []string, stdout, stderr io.Writer) error {
 	archiveStore := fs.String("archive-credentials-store", "", "writable file outside the share where the API may save Internet Archive credentials")
 	allowPrivateFetch := fs.Bool("allow-private-fetch", false, "allow /api/fetch to download from loopback/private/link-local IP addresses")
 	iaSearch := fs.Bool("archive-internet-archive-enabled", false, "turn on Internet Archive search, file listing and downloads (off by default)")
+	infoMacEnabled := fs.Bool("archive-info-mac-enabled", false, "turn on Info-Mac Archive connector (off by default)")
+	infoMacMirror := fs.String("archive-info-mac-mirror", "", "HTTPS mirror URL for Info-Mac Archive")
+	asimovEnabled := fs.Bool("archive-asimov-enabled", false, "turn on Asimov Apple II Archive connector (off by default)")
+	asimovMirror := fs.String("archive-asimov-mirror", "", "HTTPS mirror URL for Asimov Apple II Archive")
 	a2docsEnabled := fs.Bool("archive-apple2-docs-enabled", false, "turn on Apple II Documentation Project connector (off by default)")
 	a2docsMirror := fs.String("archive-apple2-docs-mirror", "", "HTTPS mirror URL for the Apple II Documentation Project")
+	hotlineEnabled := fs.Bool("archive-hotline-enabled", false, "turn on Hotline connector (off by default)")
+	hotlineServers := fs.String("archive-hotline-servers", "", "comma-separated Hotline servers ([name=]host[:port])")
+	hotlineTrackers := fs.String("archive-hotline-trackers", "", "comma-separated Hotline trackers (host[:port])")
+	siteCredsFile := fs.String("archive-site-credentials-file", "", "JSON file outside the share with per-site/per-server login credentials")
 	archiveCache := fs.String("archive-cache-dir", "", "directory outside the share for the archive connector cache (default: user cache directory)")
+	cfg := defaultServerConfig()
+	var applyExtraFlags []func(map[string]bool)
+	for _, hook := range extraServeFlagHooks {
+		applyExtraFlags = append(applyExtraFlags, hook(fs, &cfg))
+	}
 	if _, err := parseFlags(fs, args); err != nil {
 		return err
 	}
-	cfg := defaultServerConfig()
 	path := *configPath
 	if path == "" {
 		if _, err := os.Stat(defaultConfigPath); err == nil {
@@ -124,14 +136,41 @@ func cmdServe(name string, args []string, stdout, stderr io.Writer) error {
 	if set["archive-internet-archive-enabled"] {
 		cfg.ArchiveInternetArchiveEnabled = *iaSearch
 	}
+	if set["archive-info-mac-enabled"] {
+		cfg.ArchiveInfoMacEnabled = *infoMacEnabled
+	}
+	if set["archive-info-mac-mirror"] {
+		cfg.ArchiveInfoMacMirror = *infoMacMirror
+	}
+	if set["archive-asimov-enabled"] {
+		cfg.ArchiveAsimovEnabled = *asimovEnabled
+	}
+	if set["archive-asimov-mirror"] {
+		cfg.ArchiveAsimovMirror = *asimovMirror
+	}
 	if set["archive-apple2-docs-enabled"] {
 		cfg.ArchiveApple2DocsEnabled = *a2docsEnabled
 	}
 	if set["archive-apple2-docs-mirror"] {
 		cfg.ArchiveApple2DocsMirror = *a2docsMirror
 	}
+	if set["archive-hotline-enabled"] {
+		cfg.ArchiveHotlineEnabled = *hotlineEnabled
+	}
+	if set["archive-hotline-servers"] {
+		cfg.ArchiveHotlineServers = *hotlineServers
+	}
+	if set["archive-hotline-trackers"] {
+		cfg.ArchiveHotlineTrackers = *hotlineTrackers
+	}
+	if set["archive-site-credentials-file"] {
+		cfg.ArchiveSiteCredentialsFile = *siteCredsFile
+	}
 	if set["archive-cache-dir"] {
 		cfg.ArchiveCacheDir = *archiveCache
+	}
+	for _, apply := range applyExtraFlags {
+		apply(set)
 	}
 	archiveUnarDefault = cfg.Unar
 	if err := validateServerConfig(&cfg); err != nil {

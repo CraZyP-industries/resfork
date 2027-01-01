@@ -150,14 +150,63 @@ The daemon writes structured logs to stdout. It keeps the last 200 activity even
 
 Without a token, the API has no authentication. Set `RESFORK_AUTH_TOKEN` or bind to `127.0.0.1` on networks you don't fully trust. The server itself speaks HTTP; use a reverse proxy if you need HTTPS. Use `--read-only` to let people browse without changing files.
 
-## Apple II Documentation Project connector
+## Additional archive connectors
 
-The Apple II Documentation Project connector is off by default:
+All connectors are off by default:
 
 ```yaml
+archive_info_mac_enabled: false
+archive_info_mac_mirror: https://ftp.nluug.nl/pub/pub/infomac/
+
+archive_asimov_enabled: false
+archive_asimov_mirror: https://mirrors.apple2.org.za/ftp.apple.asimov.net/
+
 archive_apple2_docs_enabled: false
 archive_apple2_docs_mirror: https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/
+
+archive_hotline_enabled: false
+archive_hotline_servers: "Retro=hotline.example.com:5500"
+archive_hotline_trackers: ""
+archive_macintosh_garden_enabled: false
+archive_macintosh_garden_host: ftp.macintosh.garden:21
+
+archive_site_credentials_file: /etc/resfork/site-credentials.json
 ```
+
+`archive_site_credentials_file` must live outside the share root and watch directories and uses JSON format:
+
+```json
+{
+  "hotline": {
+    "servers": {
+      "hotline.example.com:5500": {"login": "user", "password": "secret"}
+    }
+  }
+}
+```
+
+### Macintosh Garden FTP mirror
+
+`archive_macintosh_garden_enabled` is `false` by default. On the server, use `--archive-macintosh-garden-enabled` to turn it on. For one command, use `resfork archive ... --connector macintosh-garden --enable`.
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `archive_macintosh_garden_enabled` | `false` | Turns on the Macintosh Garden FTP mirror connector. |
+| `archive_macintosh_garden_host` | `ftp.macintosh.garden:21` | FTP mirror `host` or `host:port`; also `--archive-macintosh-garden-host` on the server. |
+| `archive_macintosh_garden_user` | `mirror` | FTP mirror login. |
+| `archive_macintosh_garden_password` | `mirror` | FTP mirror password. |
+
+Alternatively, override the login and password in `archive_site_credentials_file`, which takes precedence over the config file:
+
+```json
+{
+  "sites": {
+    "macintosh-garden": {"login": "mirror", "password": "mirror"}
+  }
+}
+```
+
+Connections are made one at a time with at least 5 seconds between FTP sessions. Listings and the search index are cached for 6 hours. See [Macintosh Garden FTP mirror](archive-integration.md#macintosh-garden-ftp-mirror).
 
 ### Apple II Documentation Project
 
