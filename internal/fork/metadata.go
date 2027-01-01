@@ -165,6 +165,41 @@ func UpdateMetadataComment(existing []byte, comment string) ([]byte, error) {
 	return ad.Encode(), nil
 }
 
+// UpdateMetadataDates returns a copy of an existing metadata blob with its
+// file dates entry (ID 8) replaced by d, preserving Finder info, comment,
+// and private Netatalk fields.
+func UpdateMetadataDates(existing []byte, d Dates) ([]byte, error) {
+	if len(existing) == 0 {
+		existing = NewNetatalkMetadata(FinderInfo{})
+	}
+	if hasLegacyPrivateIDs(existing) {
+		existing = rebuildLegacyMetadata(existing)
+	}
+	if _, err := ParseMetadataEA(existing); err != nil {
+		return nil, err
+	}
+	nd := EncodeDates(d)
+	n := int(binary.BigEndian.Uint16(existing[24:26]))
+	for i := 0; i < n; i++ {
+		p := HeaderLen + i*EntryLen
+		if binary.BigEndian.Uint32(existing[p:p+4]) == IDFileDates {
+			off := int(binary.BigEndian.Uint32(existing[p+4 : p+8]))
+			ln := int(binary.BigEndian.Uint32(existing[p+8 : p+12]))
+			if ln >= 16 && off+16 <= len(existing) {
+				out := append([]byte(nil), existing...)
+				copy(out[off:off+16], nd)
+				return out, nil
+			}
+		}
+	}
+	ad, err := ParseMetadataEA(existing)
+	if err != nil {
+		return nil, err
+	}
+	ad.SetDates(d)
+	return ad.Encode(), nil
+}
+
 // hasLegacyPrivateIDs reports whether b is a metadata xattr written by an
 // older ResFork, which used entry IDs 16-19 for the private entries.
 func hasLegacyPrivateIDs(b []byte) bool {

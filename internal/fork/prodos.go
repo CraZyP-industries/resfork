@@ -7,6 +7,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 )
 
 // ProDOSInfoLen is the size of AppleDouble entry 11 (ProDOS file info),
@@ -257,4 +259,162 @@ func ReadProDOSXattr(path string) ([]byte, bool, error) {
 		return nil, false, nil
 	}
 	return b, ok, err
+}
+
+
+// AppleDoubleEpoch is the RFC 1740 / AppleDouble v2 / Netatalk date epoch:
+// 2000-01-01 00:00:00 UTC.
+var AppleDoubleEpoch = time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC)
+
+// NoAppleDoubleDate is the sentinel value (0x80000000) Netatalk uses in
+// AppleDouble entry 8 when a timestamp is unset.
+const NoAppleDoubleDate int32 = -0x80000000
+
+// DecodeProDOSDate decodes a 4-byte packed ProDOS 8 date/time field
+// (2-byte little-endian date, 2-byte little-endian time) per Apple II
+// Technical Note #28 (years 0-39 map to 2000-2039, 40-99 map to 1940-1999).
+// Returns the zero time if the date is unset or invalid.
+func DecodeProDOSDate(raw []byte) time.Time {
+	if len(raw) < 4 {
+		return time.Time{}
+	}
+	d := binary.LittleEndian.Uint16(raw[0:2])
+	t := binary.LittleEndian.Uint16(raw[2:4])
+	if d == 0 {
+		return time.Time{}
+	}
+	day := int(d & 0x1F)
+	month := int((d >> 5) & 0x0F)
+	year := int((d >> 9) & 0x7F)
+	if month < 1 || month > 12 || day < 1 || day > 31 || year > 99 {
+		return time.Time{}
+	}
+	if year < 40 {
+		year += 2000
+	} else {
+		year += 1900
+	}
+	min := int(t & 0x3F)
+	hour := int((t >> 8) & 0x1F)
+	if hour > 23 || min > 59 {
+		hour, min = 0, 0
+	}
+	return time.Date(year, time.Month(month), day, hour, min, 0, 0, time.UTC)
+}
+
+// EncodeProDOSDate encodes t into the 4-byte packed ProDOS 8 date/time
+// format. Returns four zero bytes if t is zero or outside 1940-2039.
+func EncodeProDOSDate(t time.Time) [4]byte {
+	var out [4]byte
+	if t.IsZero() {
+		return out
+	}
+	u := t.UTC()
+	y := u.Year()
+	if y < 1940 || y > 2039 {
+		return out
+	}
+	var py uint16
+	if y >= 2000 {
+		py = uint16(y - 2000)
+	} else {
+		py = uint16(y - 1900)
+	}
+	d := (py << 9) | (uint16(u.Month()) << 5) | uint16(u.Day())
+	tm := (uint16(u.Hour()) << 8) | uint16(u.Minute())
+	binary.LittleEndian.PutUint16(out[0:2], d)
+	binary.LittleEndian.PutUint16(out[2:4], tm)
+	return out
+}
+
+// ProDOSDatesToAD converts creation and modification timestamps to AppleDouble
+// entry 8 Dates using the RFC 1740 / Netatalk 2000-01-01 UTC epoch.
+func ProDOSDatesToAD(create, modify time.Time) Dates {
+	toAD := func(t time.Time) int32 {
+		if t.IsZero() {
+			return NoAppleDoubleDate
+		}
+		sec := t.UTC().Unix() - AppleDoubleEpoch.Unix()
+		if sec < -0x7FFFFFFF || sec > 0x7FFFFFFF {
+			return NoAppleDoubleDate
+		}
+		return int32(sec)
+	}
+	return Dates{
+		Create: toAD(create),
+		Modify: toAD(modify),
+		Backup: NoAppleDoubleDate,
+		Access: toAD(modify),
+	}
+}
+
+// ADDatesToTimes converts AppleDouble entry 8 Dates (RFC 1740 / Netatalk
+// 2000-01-01 UTC epoch) back to creation and modification timestamps.
+// Unset (NoAppleDoubleDate or zero) values return the zero time.
+func ADDatesToTimes(d Dates) (create, modify time.Time) {
+	fromAD := func(v int32) time.Time {
+		if v == NoAppleDoubleDate || v == 0 {
+			return time.Time{}
+		}
+		return time.Unix(AppleDoubleEpoch.Unix()+int64(v), 0).UTC()
+	}
+	return fromAD(d.Create), fromAD(d.Modify)
+}
+
+// ValidateProDOSName checks whether base is a valid ProDOS 8 file name
+// (1-15 characters, starts with an ASCII letter, contains only A-Z, 0-9, and
+// '.'). It returns human-readable warnings for anything old ProDOS clients
+// cannot use directly. Lowercase letters trigger a compatibility warning
+// because ProDOS 8 expects uppercase (GS/OS stores a separate case bitmask).
+func ValidateProDOSName(name string) []string {
+	base := filepath.Base(name)
+	if base == "" || base == "." || base == "/" {
+		return []string{"empty ProDOS file name"}
+	}
+	var warns []string
+	if len(base) > 15 {
+		warns = append(warns, fmt.Sprintf("ProDOS name %q is %d characters (ProDOS limit is 15)", base, len(base)))
+	}
+	first := base[0]
+	if !((first >= 'A' && first <= 'Z') || (first >= 'a' && first <= 'z')) {
+		warns = append(warns, fmt.Sprintf("ProDOS name %q must start with a letter A-Z", base))
+	}
+	hasLower := false
+	var bad []byte
+	seenBad := map[byte]bool{}
+	for i := 0; i < len(base); i++ {
+		c := base[i]
+		switch {
+		case c >= 'A' && c <= 'Z':
+		case c >= 'a' && c <= 'z':
+			hasLower = true
+		case c >= '0' && c <= '9', c == '.':
+		default:
+			if !seenBad[c] {
+				seenBad[c] = true
+				bad = append(bad, c)
+			}
+		}
+	}
+	if len(bad) > 0 {
+		var parts []string
+		for _, c := range bad {
+			if c >= 0x20 && c < 0x7F {
+				parts = append(parts, fmt.Sprintf("%q", c))
+			} else {
+				parts = append(parts, fmt.Sprintf("0x%02X", c))
+			}
+		}
+		warns = append(warns, fmt.Sprintf("ProDOS name %q contains characters ProDOS 8 rejects (%s)", base, strings.Join(parts, ", ")))
+	}
+	if hasLower {
+		warns = append(warns, fmt.Sprintf("ProDOS name %q uses lowercase letters (ProDOS 8 clients require uppercase)", base))
+	}
+	return warns
+}
+
+// IsValidProDOSName reports whether name is strictly valid for ProDOS 8
+// without any warnings.
+func IsValidProDOSName(name string) bool {
+	return len(ValidateProDOSName(name)) == 0
 }

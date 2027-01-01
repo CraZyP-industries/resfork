@@ -95,6 +95,14 @@ func EncodeAppleSingle(f *File) []byte {
 	ad.Set(fork.IDFinderInfo, append([]byte(nil), fi.Raw[:]...))
 	ad.Set(fork.IDDataFork, append([]byte(nil), f.DataFork...))
 	ad.Set(fork.IDResourceFork, append([]byte(nil), f.ResourceFork...))
+	if f.Created != 0 || f.Modified != 0 {
+		ad.SetDates(fork.Dates{
+			Create: int32(f.Created),
+			Modify: int32(f.Modified),
+			Backup: fork.NoAppleDoubleDate,
+			Access: int32(f.Modified),
+		})
+	}
 	if f.HasProDOS {
 		ad.Set(fork.IDProDOSInfo, append([]byte(nil), f.ProDOS...))
 	}

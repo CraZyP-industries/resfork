@@ -225,7 +225,7 @@ func RawMetadataXattr(path string) ([]byte, bool, error) {
 // m.HasFinder is true (merged into any existing metadata blob). The resource
 // fork xattr is written when m.HasResource is true and non-empty.
 func WriteXattrMeta(path string, m Meta) error {
-	if m.HasFinder || m.HasComment {
+	if m.HasFinder || m.HasComment || m.HasDates {
 		existing, _, err := getxattr(path, XattrMetadata)
 		if err != nil {
 			return err
@@ -246,6 +246,15 @@ func WriteXattrMeta(path string, m Meta) error {
 			if err != nil {
 				// Existing blob is corrupt: replace it.
 				blob, err = UpdateMetadataComment(nil, m.Comment)
+				if err != nil {
+					return err
+				}
+			}
+		}
+		if m.HasDates {
+			blob, err = UpdateMetadataDates(blob, m.Dates)
+			if err != nil {
+				blob, err = UpdateMetadataDates(nil, m.Dates)
 				if err != nil {
 					return err
 				}
@@ -304,6 +313,9 @@ func WriteSidecar(path, style string, m Meta) error {
 		if len(m.ResourceFork) > 0 {
 			ad.Set(IDResourceFork, m.ResourceFork)
 		}
+	}
+	if m.HasDates {
+		ad.SetDates(m.Dates)
 	}
 	if m.HasProDOS {
 		ad.Set(IDProDOSInfo, m.ProDOS.Encode())
