@@ -1,6 +1,6 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "title": "CraZyP Manuals Hub public index shard",
+  "title": "CraZyP BookletVault public index shard",
   "description": "Approved by Paul. Root validates one public, platform-specific index shard. Use #/$defs/manifest for the manifest and #/$defs/nas_shard for NAS-only data. Publishers must also check unique IDs and that each record's platform matches its shard.",
   "$defs": {
     "platform": {

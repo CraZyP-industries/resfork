@@ -4,7 +4,9 @@ import (
 	"bufio"
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"log/slog"
 	"mime"
 	"net/http"
 	"net/url"
@@ -26,6 +28,7 @@ const (
 	defaultApple2DocsMirror = "https://mirrors.apple2.org.za/Apple%20II%20Documentation%20Project/"
 	apple2DocsTTL           = 24 * time.Hour
 	apple2DocsRobotsTTL     = 24 * time.Hour
+	apple2DocsPartialTTL    = 5 * time.Minute
 	apple2DocsMinSpacing    = 2 * time.Second
 	apple2DocsMaxCrawlDirs  = 3000
 	apple2DocsMaxCrawlDepth = 12
@@ -60,6 +63,9 @@ func apple2DocsMirrorBase(cfg serverConfig) (*url.URL, error) {
 	if err != nil || u.Scheme != "https" || u.Hostname() == "" {
 		return nil, fmt.Errorf("%w: archive_apple2_docs_mirror must be an HTTPS URL", errArchiveBadInput)
 	}
+	if u.User != nil {
+		return nil, fmt.Errorf("%w: archive_apple2_docs_mirror must not contain a username or password", errArchiveBadInput)
+	}
 	return u, nil
 }
 
@@ -74,6 +80,7 @@ func robotsAllows(body []byte, targetPath string) bool {
 	groups := map[string][]rule{}
 	var agents []string
 	inAgents := false
+	body = bytes.TrimPrefix(body, []byte{0xEF, 0xBB, 0xBF})
 	sc := bufio.NewScanner(bytes.NewReader(body))
 	for sc.Scan() {
 		line := sc.Text()
@@ -92,9 +99,10 @@ func robotsAllows(body []byte, targetPath string) bool {
 				agents = nil
 				inAgents = true
 			}
-			agents = append(agents, strings.ToLower(v))
-			if _, ok := groups[strings.ToLower(v)]; !ok {
-				groups[strings.ToLower(v)] = []rule{}
+			agent := robotsAgent(v)
+			agents = append(agents, agent)
+			if _, ok := groups[agent]; !ok {
+				groups[agent] = []rule{}
 			}
 		case "allow", "disallow":
 			inAgents = false
@@ -113,13 +121,86 @@ func robotsAllows(body []byte, targetPath string) bool {
 		rules = groups["*"]
 	}
 	best, allowed := -1, true
+	normalizedPath := normalizeRobotsPath(targetPath, false)
 	for _, r := range rules {
-		if robotsMatch(r.pattern, targetPath) && (len(r.pattern) > best || (len(r.pattern) == best && r.allow)) {
-			best, allowed = len(r.pattern), r.allow
+		pattern := normalizeRobotsPath(r.pattern, true)
+		if robotsMatch(pattern, normalizedPath) && (len(pattern) > best || (len(pattern) == best && r.allow)) {
+			best, allowed = len(pattern), r.allow
 		}
 	}
 	return allowed
 }
+
+// robotsAgent recognizes ResFork's product token regardless of case or version.
+func robotsAgent(v string) string {
+	agent := strings.ToLower(strings.TrimSpace(v))
+	token := agent
+	if i := strings.IndexAny(token, "/ \t"); i >= 0 {
+		token = strings.TrimSpace(token[:i])
+	}
+	if token == "resfork" {
+		return token
+	}
+	return agent
+}
+
+// normalizeRobotsPath puts rules and target paths into the same percent-encoded
+// form while preserving wildcards and the end anchor in robots.txt rules.
+func normalizeRobotsPath(s string, pattern bool) string {
+	const hex = "0123456789ABCDEF"
+	encode := func(b *strings.Builder, c byte) {
+		b.WriteByte('%')
+		b.WriteByte(hex[c>>4])
+		b.WriteByte(hex[c&15])
+	}
+	unreserved := func(c byte) bool {
+		return c >= 'a' && c <= 'z' || c >= 'A' && c <= 'Z' || c >= '0' && c <= '9' ||
+			c == '-' || c == '.' || c == '_' || c == '~'
+	}
+	var b strings.Builder
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if c == '%' && i+2 < len(s) {
+			hi, lo := strings.IndexByte(hex, upperHex(s[i+1])), strings.IndexByte(hex, upperHex(s[i+2]))
+			if hi >= 0 && lo >= 0 {
+				decoded := byte(hi<<4 | lo)
+				if unreserved(decoded) {
+					b.WriteByte(decoded)
+				} else {
+					encode(&b, decoded)
+				}
+				i += 2
+				continue
+			}
+		}
+		switch {
+		case unreserved(c), c == '/':
+			b.WriteByte(c)
+		case pattern && (c == '*' || c == '$' && i == len(s)-1):
+			b.WriteByte(c)
+		default:
+			encode(&b, c)
+		}
+	}
+	return b.String()
+}
+
+func upperHex(c byte) byte {
+	if c >= 'a' && c <= 'f' {
+		return c - 'a' + 'A'
+	}
+	return c
+}
+
+type apple2RobotsError struct {
+	path string
+}
+
+func (e *apple2RobotsError) Error() string {
+	return errArchiveUnavailable.Error() + ": the mirror's robots.txt disallows " + e.path
+}
+
+func (e *apple2RobotsError) Unwrap() error { return errArchiveUnavailable }
 
 func robotsMatch(pattern, p string) bool {
 	anchored := strings.HasSuffix(pattern, "$")
@@ -164,7 +245,7 @@ func checkApple2DocsRobots(ctx context.Context, rt *archiveRuntime, base *url.UR
 	}
 	target, _ := url.Parse(joinMirrorURL(base, rel, isDir))
 	if !robotsAllows(res.Body, target.EscapedPath()) {
-		return fmt.Errorf("%w: the mirror's robots.txt disallows %s", errArchiveUnavailable, target.EscapedPath())
+		return &apple2RobotsError{path: target.EscapedPath()}
 	}
 	return nil
 }
@@ -213,12 +294,17 @@ func apple2DocsIndex(ctx context.Context, rt *archiveRuntime, base *url.URL) ([]
 	if cached, ok := rt.cachedBytes("crawl-index"); ok {
 		return parseApple2DocsIndex(cached), true, nil
 	}
-	files, err := crawlApple2Docs(ctx, rt, base)
+	files, partial, err := crawlApple2Docs(ctx, rt, base)
 	if err != nil {
 		return nil, false, err
 	}
+	ttl := apple2DocsTTL
+	if partial {
+		ttl = apple2DocsPartialTTL
+		slog.Warn("Apple II Documentation Project crawl stopped at its folder limit; returning a partial list", "max_folders", apple2DocsMaxCrawlDirs, "cache_ttl", ttl)
+	}
 	rt.mu.Lock()
-	rt.cachePut(rt.connID()+"|"+rt.accountKey()+"|crawl-index", []byte(strings.Join(files, "\n")), apple2DocsTTL)
+	rt.cachePut(rt.connID()+"|"+rt.accountKey()+"|crawl-index", []byte(strings.Join(files, "\n")), ttl)
 	rt.mu.Unlock()
 	return files, false, nil
 }
@@ -232,7 +318,7 @@ func (rt *archiveRuntime) cachedBytes(key string) ([]byte, bool) {
 	return rt.cacheGet(rt.connID() + "|" + rt.accountKey() + "|" + key)
 }
 
-func crawlApple2Docs(ctx context.Context, rt *archiveRuntime, base *url.URL) ([]string, error) {
+func crawlApple2Docs(ctx context.Context, rt *archiveRuntime, base *url.URL) ([]string, bool, error) {
 	type dir struct {
 		rel   string
 		depth int
@@ -240,19 +326,31 @@ func crawlApple2Docs(ctx context.Context, rt *archiveRuntime, base *url.URL) ([]
 	queue := []dir{{"", 0}}
 	var files []string
 	visited := 0
+	partial := false
 	for len(queue) > 0 {
 		d := queue[0]
 		queue = queue[1:]
 		if visited >= apple2DocsMaxCrawlDirs {
+			partial = true
 			break
 		}
 		visited++
+		if err := checkApple2DocsRobots(ctx, rt, base, d.rel, true); err != nil {
+			var disallowed *apple2RobotsError
+			if errors.As(err, &disallowed) {
+				if d.rel == "" {
+					return nil, false, err
+				}
+				continue // Skip this folder and everything below it.
+			}
+			return nil, false, err
+		}
 		res, err := rt.getBytes(ctx, joinMirrorURL(base, d.rel, true), "dir|"+d.rel, apple2DocsTTL, "text/html", sameHTTPSHost(base))
 		if err != nil {
 			if err == errArchiveNotFound && d.rel != "" {
 				continue
 			}
-			return nil, err
+			return nil, false, err
 		}
 		for _, e := range parseHTMLDirectoryListing(res.Body, d.rel) {
 			if e.IsDir {
@@ -264,7 +362,26 @@ func crawlApple2Docs(ctx context.Context, rt *archiveRuntime, base *url.URL) ([]
 			files = append(files, e.Name)
 		}
 	}
-	return files, nil
+	return files, partial, nil
+}
+
+// lockDownloadRuntime returns with rt.mu locked once no download is in flight.
+// The separate download gate leaves rt.mu available to status callbacks and
+// other runtime bookkeeping during a transfer.
+func (rt *archiveRuntime) lockDownloadRuntime(ctx context.Context) error {
+	for {
+		rt.mu.Lock()
+		done := rt.downloadDone
+		if done == nil {
+			return nil
+		}
+		rt.mu.Unlock()
+		select {
+		case <-done:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
 }
 
 func (apple2DocsConnector) search(ctx context.Context, rt *archiveRuntime, cfg serverConfig, opts archiveSearchOptions) (archiveSearchResult, error) {
@@ -413,13 +530,29 @@ func (apple2DocsConnector) download(ctx context.Context, rt *archiveRuntime, cfg
 	lower := strings.ToLower(fileRel)
 	isHTMLName := strings.HasSuffix(lower, ".html") || strings.HasSuffix(lower, ".htm")
 
-	rt.mu.Lock()
-	err = rt.waitSpacingLocked(ctx)
-	rt.last = rt.now()
-	rt.mu.Unlock()
-	if err != nil {
+	if err := rt.lockDownloadRuntime(ctx); err != nil {
 		return archiveDownloadResult{}, err
 	}
+	if err := rt.pausedErrorLocked(); err != nil {
+		rt.mu.Unlock()
+		return archiveDownloadResult{}, err
+	}
+	err = rt.waitSpacingLocked(ctx)
+	rt.last = rt.now()
+	if err != nil {
+		rt.mu.Unlock()
+		return archiveDownloadResult{}, err
+	}
+	done := make(chan struct{})
+	rt.downloadDone = done
+	rt.mu.Unlock()
+	defer func() {
+		rt.mu.Lock()
+		rt.last = rt.now()
+		rt.downloadDone = nil
+		close(done)
+		rt.mu.Unlock()
+	}()
 
 	res, err := downloadURL(ctx, fetchOptions{
 		URL:          joinMirrorURL(base, fileRel, false),

@@ -11,8 +11,14 @@ import (
 
 // Helpers for HTTPS mirror connectors.
 func sameHTTPSHost(base *url.URL) func(*url.URL) bool {
+	port := func(u *url.URL) string {
+		if p := u.Port(); p != "" {
+			return p
+		}
+		return "443"
+	}
 	return func(u *url.URL) bool {
-		return u != nil && u.Scheme == "https" && strings.EqualFold(u.Hostname(), base.Hostname())
+		return u != nil && u.Scheme == "https" && strings.EqualFold(u.Hostname(), base.Hostname()) && port(u) == port(base)
 	}
 }
 

@@ -160,15 +160,16 @@ func (rt *archiveRuntime) pauseFilename() string {
 
 // archiveRuntime holds the cache, rate limit and pause state for connectors.
 type archiveRuntime struct {
-	mu       sync.Mutex
-	settings archiveSettings
-	mem      map[string]archiveCacheEntry
-	memSize  int64
-	last     time.Time
-	pause    archivePause
-	loaded   bool
-	now      func() time.Time
-	sleep    func(context.Context, time.Duration) error
+	mu           sync.Mutex
+	settings     archiveSettings
+	mem          map[string]archiveCacheEntry
+	memSize      int64
+	last         time.Time
+	downloadDone chan struct{} // non-nil during an Apple II download; guarded by mu
+	pause        archivePause
+	loaded       bool
+	now          func() time.Time
+	sleep        func(context.Context, time.Duration) error
 }
 
 type archiveCacheEntry struct {
@@ -622,7 +623,27 @@ func (rt *archiveRuntime) noteBotBlockLocked() time.Time {
 // getBytes performs one user-started GET to rawURL using the connector's cache,
 // spacing, concurrency-1 lock, and pause state.
 func (rt *archiveRuntime) getBytes(ctx context.Context, rawURL, cacheKey string, ttl time.Duration, accept string, allowURL func(*url.URL) bool) (archiveHTTPResult, error) {
-	rt.mu.Lock()
+	for {
+		rt.mu.Lock()
+		done := rt.downloadDone
+		if done == nil {
+			break
+		}
+		// Cached data does not contact the mirror, so it can be served during a download.
+		if rt.settings.Enabled && rt.prepare() == nil {
+			fullKey := rt.connID() + "|" + rt.accountKey() + "|" + cacheKey
+			if body, ok := rt.cacheGet(fullKey); ok {
+				rt.mu.Unlock()
+				return archiveHTTPResult{Body: body, Cached: true}, nil
+			}
+		}
+		rt.mu.Unlock()
+		select {
+		case <-done:
+		case <-ctx.Done():
+			return archiveHTTPResult{}, ctx.Err()
+		}
+	}
 	defer rt.mu.Unlock()
 	if !rt.settings.Enabled {
 		return archiveHTTPResult{}, errConnectorDisabled
