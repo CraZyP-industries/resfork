@@ -47,6 +47,8 @@ func cmdServe(name string, args []string, stdout, stderr io.Writer) error {
 	iaSearch := fs.Bool("archive-internet-archive-enabled", false, "turn on Internet Archive search, file listing and downloads (off by default)")
 	a2docsEnabled := fs.Bool("archive-apple2-docs-enabled", false, "turn on Apple II Documentation Project connector (off by default)")
 	a2docsMirror := fs.String("archive-apple2-docs-mirror", "", "HTTPS mirror URL for the Apple II Documentation Project")
+	a2diskwareEnabled := fs.Bool("archive-apple2-diskware-enabled", false, "turn on Apple II Diskware connector (off by default)")
+	a2diskwareMirror := fs.String("archive-apple2-diskware-mirror", "", "HTTPS mirror URL for Apple II Diskware")
 	archiveCache := fs.String("archive-cache-dir", "", "directory outside the share for the archive connector cache (default: user cache directory)")
 	if _, err := parseFlags(fs, args); err != nil {
 		return err
@@ -129,6 +131,12 @@ func cmdServe(name string, args []string, stdout, stderr io.Writer) error {
 	}
 	if set["archive-apple2-docs-mirror"] {
 		cfg.ArchiveApple2DocsMirror = *a2docsMirror
+	}
+	if set["archive-apple2-diskware-enabled"] {
+		cfg.ArchiveApple2DiskwareEnabled = *a2diskwareEnabled
+	}
+	if set["archive-apple2-diskware-mirror"] {
+		cfg.ArchiveApple2DiskwareMirror = *a2diskwareMirror
 	}
 	if set["archive-cache-dir"] {
 		cfg.ArchiveCacheDir = *archiveCache

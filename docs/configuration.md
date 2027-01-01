@@ -169,3 +169,19 @@ archive_apple2_docs_mirror: https://mirrors.apple2.org.za/Apple%20II%20Documenta
 On the server, use `--archive-apple2-docs-enabled` to turn it on. For one command, use `resfork archive ... --connector apple2-docs --enable`. Requests are spaced at least 2 seconds apart, and listings and the recursive index are cached for 24 hours. See [Apple II Documentation Project](archive-integration.md#apple-ii-documentation-project).
 
 When this connector is enabled, each matching manual is returned with a BookletVault version 1 record in the `record` field, with `source: apple2_docs`. Its `record.source_url` uses `archive_apple2_docs_mirror` when that setting is changed.
+
+## Apple II Diskware connector
+
+The Apple II Diskware connector is off by default:
+
+```yaml
+archive_apple2_diskware_enabled: false
+archive_apple2_diskware_mirror: https://mirrors.apple2.org.za/Apple%20II%20Diskware/
+```
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `archive_apple2_diskware_enabled` | `false` | Turns on the Apple II Diskware connector. Also `--archive-apple2-diskware-enabled` on the server. |
+| `archive_apple2_diskware_mirror` | `https://mirrors.apple2.org.za/Apple%20II%20Diskware/` | HTTPS mirror URL, without a username or password. Also `--archive-apple2-diskware-mirror` on the server. |
+
+For one command, use `resfork archive ... --connector apple2-diskware --enable`. Enable `archive_apple2_docs_enabled` as well to find matching manuals for downloaded disks. See [Apple II Diskware](archive-integration.md#apple-ii-diskware).

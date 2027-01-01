@@ -437,3 +437,19 @@ def manual_id(source, relative_path):
     h = b.hex()
     return f"mh-{h[0:8]}-{h[8:12]}-{h[12:16]}-{h[16:20]}-{h[20:32]}"
 ```
+
+### Apple II Diskware routes
+
+These routes use connector ID `apple2-diskware` and return 403 while `archive_apple2_diskware_enabled` is off.
+
+- `GET /api/archive/apple2-diskware/search?q=prodos&page=1&rows=25` searches the cached recursive listing. Each result's `identifier` is the folder that holds the file, `mediatype` is `software`, and `item_url` links to the file on the mirror. `cached` is true when the saved list was used. `partial` is true if the folder walk reached its limit.
+- `GET /api/archive/apple2-diskware/item?id=Pascal` lists a folder. Leave `id` empty for the top level. Each file's `name` is relative to the collection root.
+- `POST /api/archive/apple2-diskware/download` with `{"id":"ProDOS","file":"ProDOS/ProDos Users Disk - 680-0224-C.dsk"}` saves one file into the share, as-is. `dir` selects an existing destination folder; the default is the share root. An existing file returns 409 unless `force` is true. Requesting `unpack` still saves the original file and returns `unpack_note`.
+
+If `archive_apple2_docs_enabled` is also on, downloading a disk image with extension `.dsk`, `.po`, `.do`, `.2mg`, `.nib`, `.woz`, or `.shk` returns `manuals_url`, for example:
+
+```json
+{"ok":true,"connector":"apple2-diskware","fetched":"ProDos Users Disk - 680-0224-C.dsk","manuals_url":"/api/archive/apple2-docs/suggest?path=ProDos+Users+Disk+-+680-0224-C.dsk"}
+```
+
+The example above shows only some of the response fields. The download itself doesn't request manuals; call `manuals_url` to look them up through [the Apple II Documentation Project](#get-apiarchiveapple2-docssuggest).

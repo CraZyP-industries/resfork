@@ -30,6 +30,8 @@ type serverConfig struct {
 	ArchiveInternetArchiveEnabled bool   // allow Internet Archive search, listing and connector downloads (off by default)
 	ArchiveApple2DocsEnabled      bool   // allow Apple II Documentation Project connector (off by default)
 	ArchiveApple2DocsMirror       string // HTTPS mirror URL for the Apple II Documentation Project
+	ArchiveApple2DiskwareEnabled  bool   // allow Apple II Diskware connector (off by default)
+	ArchiveApple2DiskwareMirror   string // HTTPS mirror URL for Apple II Diskware
 	ArchiveCacheDir               string // directory for archive connector cache and pause state, outside the share
 }
 
@@ -186,6 +188,14 @@ func setConfigValue(cfg *serverConfig, key, val string) error {
 			return err
 		}
 		cfg.ArchiveApple2DocsEnabled = b
+	case "archive_apple2_diskware_enabled":
+		b, err := parseBool(val)
+		if err != nil {
+			return err
+		}
+		cfg.ArchiveApple2DiskwareEnabled = b
+	case "archive_apple2_diskware_mirror":
+		cfg.ArchiveApple2DiskwareMirror = val
 	case "archive_apple2_docs_mirror":
 		cfg.ArchiveApple2DocsMirror = val
 	case "archive_cache_dir":

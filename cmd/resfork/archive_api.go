@@ -282,6 +282,8 @@ func (d *daemon) handleArchiveDownload(w http.ResponseWriter, r *http.Request) {
 	var uresPtr *unpackResult
 	if p.boolean("unpack") && !res.IsFolder && c.connectorID() == connectorApple2Docs {
 		out["unpack_note"] = "Apple II Documentation Project files are saved as-is"
+	} else if p.boolean("unpack") && !res.IsFolder && c.connectorID() == connectorApple2Diskware {
+		out["unpack_note"] = "Apple II Diskware files are saved as-is"
 	} else if p.boolean("unpack") && !res.IsFolder {
 		if isKeepAsIsArchiveExt(res.Path) {
 			out["unpack_note"] = "ShrinkIt (.shk/.sdk/.bxy) archives are kept as-is"
@@ -308,6 +310,9 @@ func (d *daemon) handleArchiveDownload(w http.ResponseWriter, r *http.Request) {
 		d.opMu.Unlock()
 		out["fix"] = summary
 		out["fixed"] = summary.Fixed
+	}
+	if c.connectorID() == connectorApple2Diskware && d.cfg.ArchiveApple2DocsEnabled && apple2DiskExts[strings.ToLower(filepath.Ext(rel))] {
+		out["manuals_url"] = "/api/archive/apple2-docs/suggest?path=" + url.QueryEscape(rel)
 	}
 	writeAPIJSON(w, http.StatusOK, out)
 }

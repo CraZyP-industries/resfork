@@ -537,6 +537,12 @@ func (apple2DocsConnector) download(ctx context.Context, rt *archiveRuntime, cfg
 		rt.mu.Unlock()
 		return archiveDownloadResult{}, err
 	}
+	release, sharedErr := rt.acquireApple2Mirror(ctx, base)
+	if sharedErr != nil {
+		rt.mu.Unlock()
+		return archiveDownloadResult{}, sharedErr
+	}
+	defer release()
 	err = rt.waitSpacingLocked(ctx)
 	rt.last = rt.now()
 	if err != nil {

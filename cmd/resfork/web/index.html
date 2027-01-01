@@ -278,6 +278,7 @@
       <div id="iaStateMsg" class="ia-note" role="status" hidden></div>
       <div id="iaEnabled" hidden>
         <div class="row" id="iaConnectorRow" hidden><label for="iaConnector">Archive source <select id="iaConnector"></select></label><button type="button" class="sec" id="iaBrowseBtn" hidden>Browse folders</button></div>
+        <p id="iaConnectorNote" class="muted small" hidden></p>
         <div class="row" id="iaAccountRow"><span id="iaAccount"></span><button type="button" class="mini" id="iaRefresh">Refresh account</button></div>
         <div id="iaReadOnly" class="ia-note" hidden>This server is in read-only mode. You can search and view files, but you can't download them to the share.</div>
         <form id="iaSearchForm" autocomplete="off">
@@ -323,7 +324,7 @@
               <label class="ia-field" for="iaName">Save as <input type="text" id="iaName"></label>
             </div>
             <div class="row">
-              <label><input type="checkbox" id="iaUnpack"> Auto-unpack</label>
+              <label id="iaUnpackLabel"><input type="checkbox" id="iaUnpack"> Auto-unpack</label>
               <label><input type="checkbox" id="iaFix"> Auto-fix</label>
               <label id="iaAnonymousLabel" hidden><input type="checkbox" id="iaAnonymous"> Download without my account</label>
             </div>
