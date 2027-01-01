@@ -8,6 +8,16 @@ The RetroNAS installer module lives in Paul Doyle's own RetroNAS fork. It is sti
 
 ## [Unreleased]
 
+### Added
+
+- Apple II Documentation Project manual suggestions now return a strict BookletVault version 1 record (`source: apple2_docs`) in `record`, with match score and download fields alongside it; license notes name any authorization or permission files in the same folder, and the web UI marks unclear rights.
+- Generic archive connector framework: `sourceConnector` registry, per-connector runtime (independent cache, spacing, concurrency 1, and pause state), generic `/api/archive/{connector}/search`, `/item`, and `/download` routes (keeping `/api/archive/internet-archive/...` backward compatible), `--connector` / `--enable` in `resfork archive`, and a connector picker in the web UI.
+- Apple II Documentation Project connector (`apple2-docs`, off by default) using the `mirrors.apple2.org.za` HTTPS mirror: checks robots.txt, browses folders, searches a cached recursive listing (`index.txt`, or a polite one-at-a-time folder crawl if it is missing), and saves files such as PDFs as-is. Matching manuals: `GET /api/archive/apple2-docs/suggest?path=` suggests up to 5 documentation files for an Apple II disk image, using its ProDOS volume name, file names, and file name, and the web UI file details page shows them with a download button. Also fixed mirror URLs for file names with spaces, which were escaped twice (`%2520`).
+
+### Fixed
+
+- Web UI archive source picker now switches between enabled connectors, and Browse folders opens the top level of a browsable connector.
+
 ## [0.8.1] - 2026-12-31
 
 ### Added

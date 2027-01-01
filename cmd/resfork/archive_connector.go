@@ -44,7 +44,17 @@ func archiveUserAgent() string {
 	return "ResFork/" + version + " (+https://crazyp-industries.github.io/resfork/archive-integration/)"
 }
 
-// archiveConnector describes one archive site that ResFork can search.
+// connectorCaps advertises what a connector supports so the UI and CLI can adapt.
+type connectorCaps struct {
+	Search                 bool `json:"search"`
+	Browse                 bool `json:"browse"`
+	SupportsAllMedia       bool `json:"supports_all_media,omitempty"`
+	SupportsDerived        bool `json:"supports_derived,omitempty"`
+	SupportsAuth           bool `json:"supports_auth,omitempty"`
+	SupportsFolderDownload bool `json:"supports_folder_download,omitempty"`
+}
+
+// archiveConnector describes one archive site that ResFork can search or browse.
 type archiveConnector interface {
 	connectorID() string
 	connectorName() string
@@ -52,16 +62,64 @@ type archiveConnector interface {
 	enabledIn(cfg serverConfig) bool
 }
 
-type internetArchiveConnector struct{}
-
-func (internetArchiveConnector) connectorID() string   { return connectorInternetArchive }
-func (internetArchiveConnector) connectorName() string { return "Internet Archive" }
-func (internetArchiveConnector) siteURL() string       { return "https://archive.org/" }
-func (internetArchiveConnector) enabledIn(cfg serverConfig) bool {
-	return cfg.ArchiveInternetArchiveEnabled
+// sourceConnector is the full runtime interface implemented by each archive connector.
+type sourceConnector interface {
+	archiveConnector
+	caps() connectorCaps
+	minSpacing() time.Duration
+	search(ctx context.Context, rt *archiveRuntime, cfg serverConfig, opts archiveSearchOptions) (archiveSearchResult, error)
+	item(ctx context.Context, rt *archiveRuntime, cfg serverConfig, id string, showDerived bool) (archiveItemResult, error)
+	download(ctx context.Context, rt *archiveRuntime, cfg serverConfig, opts archiveDownloadOptions) (archiveDownloadResult, error)
 }
 
-var archiveConnectors = []archiveConnector{internetArchiveConnector{}}
+var (
+	connectorRegistryMu sync.RWMutex
+	connectorRegistry   []sourceConnector
+	archiveConnectors   []archiveConnector
+)
+
+// registerConnector registers a connector (called from init() in each connector file).
+func registerConnector(c sourceConnector) {
+	connectorRegistryMu.Lock()
+	defer connectorRegistryMu.Unlock()
+	for i, existing := range connectorRegistry {
+		if existing.connectorID() == c.connectorID() {
+			connectorRegistry[i] = c
+			archiveConnectors[i] = c
+			return
+		}
+	}
+	connectorRegistry = append(connectorRegistry, c)
+	archiveConnectors = append(archiveConnectors, c)
+}
+
+func findConnector(id string) (sourceConnector, bool) {
+	connectorRegistryMu.RLock()
+	defer connectorRegistryMu.RUnlock()
+	for _, c := range connectorRegistry {
+		if c.connectorID() == id {
+			return c, true
+		}
+	}
+	return nil, false
+}
+
+func listConnectors() []sourceConnector {
+	connectorRegistryMu.RLock()
+	defer connectorRegistryMu.RUnlock()
+	out := make([]sourceConnector, len(connectorRegistry))
+	copy(out, connectorRegistry)
+	return out
+}
+
+func connectorDisabledError(c archiveConnector) error {
+	if c == nil || c.connectorID() == connectorInternetArchive {
+		return errConnectorDisabled
+	}
+	key := "archive_" + strings.ReplaceAll(c.connectorID(), "-", "_") + "_enabled"
+	return fmt.Errorf("%w: %s is turned off; an administrator can turn it on with %s: true in the config file",
+		errConnectorDisabled, c.connectorName(), key)
+}
 
 var (
 	errConnectorDisabled = errors.New("Internet Archive search is turned off; an administrator can turn it on with archive_internet_archive_enabled: true in the config file")
@@ -72,7 +130,9 @@ var (
 
 // archiveSettings are the per-process settings shared by the CLI and server.
 type archiveSettings struct {
+	ConnectorID  string
 	Enabled      bool
+	MinSpacing   time.Duration
 	CacheDir     string
 	AllowPrivate bool
 	MaxBytes     int64
@@ -80,17 +140,36 @@ type archiveSettings struct {
 	Roots        []string // directories the cache must stay outside of
 }
 
+func (rt *archiveRuntime) connID() string {
+	if rt.settings.ConnectorID != "" {
+		return rt.settings.ConnectorID
+	}
+	return connectorInternetArchive
+}
+
+func (rt *archiveRuntime) spacing() time.Duration {
+	if rt.settings.MinSpacing > 0 {
+		return rt.settings.MinSpacing
+	}
+	return archiveMinSpacing
+}
+
+func (rt *archiveRuntime) pauseFilename() string {
+	return rt.connID() + "-pause.json"
+}
+
 // archiveRuntime holds the cache, rate limit and pause state for connectors.
 type archiveRuntime struct {
-	mu       sync.Mutex
-	settings archiveSettings
-	mem      map[string]archiveCacheEntry
-	memSize  int64
-	last     time.Time
-	pause    archivePause
-	loaded   bool
-	now      func() time.Time
-	sleep    func(context.Context, time.Duration) error
+	mu           sync.Mutex
+	settings     archiveSettings
+	mem          map[string]archiveCacheEntry
+	memSize      int64
+	last         time.Time
+	downloadDone chan struct{} // non-nil during an Apple II download; guarded by mu
+	pause        archivePause
+	loaded       bool
+	now          func() time.Time
+	sleep        func(context.Context, time.Duration) error
 }
 
 type archiveCacheEntry struct {
@@ -155,7 +234,7 @@ func (rt *archiveRuntime) prepare() error {
 		rt.settings.CacheDir = ""
 		return nil
 	}
-	data, err := os.ReadFile(filepath.Join(dir, "internet-archive-pause.json"))
+	data, err := os.ReadFile(filepath.Join(dir, rt.pauseFilename()))
 	if err == nil && len(data) < 4096 {
 		var p archivePause
 		if json.Unmarshal(data, &p) == nil {
@@ -182,7 +261,7 @@ func (rt *archiveRuntime) savePauseLocked() {
 		return
 	}
 	_ = os.Chmod(tmp.Name(), 0o600)
-	_ = os.Rename(tmp.Name(), filepath.Join(dir, "internet-archive-pause.json"))
+	_ = os.Rename(tmp.Name(), filepath.Join(dir, rt.pauseFilename()))
 }
 
 func (rt *archiveRuntime) accountKey() string {
@@ -425,7 +504,7 @@ func (rt *archiveRuntime) getJSON(ctx context.Context, rawURL, cacheKey string, 
 	if err := rt.pausedErrorLocked(); err != nil {
 		return archiveHTTPResult{}, err
 	}
-	if wait := archiveMinSpacing - rt.now().Sub(rt.last); !rt.last.IsZero() && wait > 0 {
+	if wait := rt.spacing() - rt.now().Sub(rt.last); !rt.last.IsZero() && wait > 0 {
 		if err := rt.sleep(ctx, wait); err != nil {
 			return archiveHTTPResult{}, err
 		}
@@ -518,4 +597,123 @@ func (rt *archiveRuntime) noteDownloadStatus(resp *http.Response) error {
 		return fmt.Errorf("%w (HTTP %d); ResFork won't contact it again until %s, so please try again later", errArchivePaused, resp.StatusCode, until.Local().Format("3:04 PM MST"))
 	}
 	return &fetchHTTPError{Status: resp.StatusCode, RetryAfter: resp.Header.Get("Retry-After")}
+}
+
+
+// waitSpacingLocked enforces the connector's minimum spacing between requests.
+func (rt *archiveRuntime) waitSpacingLocked(ctx context.Context) error {
+	if wait := rt.spacing() - rt.now().Sub(rt.last); !rt.last.IsZero() && wait > 0 {
+		if err := rt.sleep(ctx, wait); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// noteBotBlockLocked pauses a connector for 1 hour after a 403 bot-check refusal.
+func (rt *archiveRuntime) noteBotBlockLocked() time.Time {
+	now := rt.now()
+	rt.pause.Failures++
+	rt.pause.Until = now.Add(time.Hour)
+	rt.pause.Reason = "site refused request (HTTP 403)"
+	rt.savePauseLocked()
+	return rt.pause.Until
+}
+
+// getBytes performs one user-started GET to rawURL using the connector's cache,
+// spacing, concurrency-1 lock, and pause state.
+func (rt *archiveRuntime) getBytes(ctx context.Context, rawURL, cacheKey string, ttl time.Duration, accept string, allowURL func(*url.URL) bool) (archiveHTTPResult, error) {
+	for {
+		rt.mu.Lock()
+		done := rt.downloadDone
+		if done == nil {
+			break
+		}
+		// Cached data does not contact the mirror, so it can be served during a download.
+		if rt.settings.Enabled && rt.prepare() == nil {
+			fullKey := rt.connID() + "|" + rt.accountKey() + "|" + cacheKey
+			if body, ok := rt.cacheGet(fullKey); ok {
+				rt.mu.Unlock()
+				return archiveHTTPResult{Body: body, Cached: true}, nil
+			}
+		}
+		rt.mu.Unlock()
+		select {
+		case <-done:
+		case <-ctx.Done():
+			return archiveHTTPResult{}, ctx.Err()
+		}
+	}
+	defer rt.mu.Unlock()
+	if !rt.settings.Enabled {
+		return archiveHTTPResult{}, errConnectorDisabled
+	}
+	if err := rt.prepare(); err != nil {
+		return archiveHTTPResult{}, err
+	}
+	fullKey := rt.connID() + "|" + rt.accountKey() + "|" + cacheKey
+	if body, ok := rt.cacheGet(fullKey); ok {
+		return archiveHTTPResult{Body: body, Cached: true}, nil
+	}
+	if err := rt.pausedErrorLocked(); err != nil {
+		return archiveHTTPResult{}, err
+	}
+	if err := rt.waitSpacingLocked(ctx); err != nil {
+		return archiveHTTPResult{}, err
+	}
+	parsed, err := url.Parse(rawURL)
+	if err != nil || (allowURL != nil && !allowURL(parsed)) {
+		return archiveHTTPResult{}, fmt.Errorf("%w: URL not allowed for connector %s", errArchiveBadInput, rt.connID())
+	}
+	client := newFetchHTTPClient(rt.settings.AllowPrivate)
+	client.CheckRedirect = func(req *http.Request, via []*http.Request) error {
+		if len(via) >= maxFetchRedirects {
+			return fmt.Errorf("stopped after %d redirects", maxFetchRedirects)
+		}
+		if allowURL != nil && !allowURL(req.URL) {
+			return fmt.Errorf("connector %s redirected to a host ResFork won't follow", rt.connID())
+		}
+		return nil
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, parsed.String(), nil)
+	if err != nil {
+		return archiveHTTPResult{}, err
+	}
+	req.Header.Set("User-Agent", archiveUserAgent())
+	if accept != "" {
+		req.Header.Set("Accept", accept)
+	}
+	rt.last = rt.now()
+	resp, err := client.Do(req)
+	rt.last = rt.now()
+	if err != nil {
+		return archiveHTTPResult{}, fmt.Errorf("cannot reach %s: %w", rt.connID(), err)
+	}
+	defer resp.Body.Close()
+	switch {
+	case resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode == http.StatusServiceUnavailable:
+		until := rt.noteThrottleLocked(resp.Header.Get("Retry-After"))
+		return archiveHTTPResult{}, fmt.Errorf("%w (HTTP %d); ResFork won't contact it again until %s", errArchivePaused, resp.StatusCode, until.Local().Format("3:04 PM MST"))
+	case resp.StatusCode == http.StatusForbidden:
+		until := rt.noteBotBlockLocked()
+		return archiveHTTPResult{}, fmt.Errorf("%w (HTTP 403); site refused the request, pausing until %s", errArchivePaused, until.Local().Format("3:04 PM MST"))
+	case resp.StatusCode == http.StatusNotFound:
+		return archiveHTTPResult{}, errArchiveNotFound
+	case resp.StatusCode < 200 || resp.StatusCode >= 300:
+		return archiveHTTPResult{}, fmt.Errorf("%s returned HTTP %d %s", rt.connID(), resp.StatusCode, http.StatusText(resp.StatusCode))
+	}
+	const maxBody = 32 << 20
+	body, err := io.ReadAll(io.LimitReader(resp.Body, maxBody+1))
+	if err != nil {
+		return archiveHTTPResult{}, fmt.Errorf("reading %s response: %w", rt.connID(), err)
+	}
+	if len(body) > maxBody {
+		return archiveHTTPResult{}, fmt.Errorf("%s response is too large", rt.connID())
+	}
+	if rt.pause.Failures > 0 {
+		rt.pause = archivePause{}
+		rt.savePauseLocked()
+	}
+	rt.cachePut(fullKey, body, cacheTTL(resp.Header, ttl))
+	return archiveHTTPResult{Body: body, Header: resp.Header}, nil
 }

@@ -28,6 +28,8 @@ type serverConfig struct {
 	AllowPrivateFetch bool   // allow POST /api/fetch to reach loopback/private/link-local IPs
 	ArchiveAuth       archiveAuthConfig
 	ArchiveInternetArchiveEnabled bool   // allow Internet Archive search, listing and connector downloads (off by default)
+	ArchiveApple2DocsEnabled      bool   // allow Apple II Documentation Project connector (off by default)
+	ArchiveApple2DocsMirror       string // HTTPS mirror URL for the Apple II Documentation Project
 	ArchiveCacheDir               string // directory for archive connector cache and pause state, outside the share
 }
 
@@ -178,6 +180,14 @@ func setConfigValue(cfg *serverConfig, key, val string) error {
 			return err
 		}
 		cfg.ArchiveInternetArchiveEnabled = b
+	case "archive_apple2_docs_enabled":
+		b, err := parseBool(val)
+		if err != nil {
+			return err
+		}
+		cfg.ArchiveApple2DocsEnabled = b
+	case "archive_apple2_docs_mirror":
+		cfg.ArchiveApple2DocsMirror = val
 	case "archive_cache_dir":
 		cfg.ArchiveCacheDir = val
 	case "allow_private_fetch":
