@@ -150,7 +150,6 @@ The daemon writes structured logs to stdout. It keeps the last 200 activity even
 
 Without a token, the API has no authentication. Set `RESFORK_AUTH_TOKEN` or bind to `127.0.0.1` on networks you don't fully trust. The server itself speaks HTTP; use a reverse proxy if you need HTTPS. Use `--read-only` to let people browse without changing files.
 
-
 ## Additional archive connectors
 
 All connectors are off by default:

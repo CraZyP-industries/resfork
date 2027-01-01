@@ -686,6 +686,33 @@
   $("#iaReplace").onclick = () => download(true);
   $("#iaOpenSaved").onclick = () => { curDir = ia.savedDir; showTab("browse"); };
 
+  if ($("#iaConnector")) {
+    $("#iaConnector").onchange = async () => {
+      const sel = $("#iaConnector");
+      if (ia.busy) { sel.value = currentID(); return; }
+      const next = ia.connectors.find(x => x.id === sel.value && x.enabled);
+      if (!next || next.id === currentID()) return;
+      closeItem(false);
+      ia.searchSeq++;
+      ia.results = null; ia.query = null; ia.searching = false;
+      ["#iaResults", "#iaSearchLink", "#iaResultsMsg", "#iaDownloadMsg"].forEach(s => {
+        if ($(s)) clear($(s));
+      });
+      $("#iaResultsCard").hidden = true;
+      $("#iaDownloadActions").hidden = true;
+      ia.active = next;
+      await loadArchive();
+    };
+  }
+  if ($("#iaBrowseBtn")) {
+    $("#iaBrowseBtn").onclick = () => {
+      if (!ia.enabled || ia.busy || !ia.active || !ia.active.caps || !ia.active.caps.browse) return;
+      ia.searchSeq++;
+      ia.searching = false;
+      openItem("", false);
+    };
+  }
+
   window.loadArchiveUI = loadArchive;
   window.refreshArchiveUI = refreshControls;
 })();

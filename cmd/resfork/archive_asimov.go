@@ -230,13 +230,29 @@ func (asimovConnector) download(ctx context.Context, rt *archiveRuntime, cfg ser
 	lower := strings.ToLower(fileRel)
 	isHTMLName := strings.HasSuffix(lower, ".html") || strings.HasSuffix(lower, ".htm")
 
-	rt.mu.Lock()
-	if err := rt.waitSpacingLocked(ctx); err != nil {
+	if err := rt.lockDownloadRuntime(ctx); err != nil {
+		return archiveDownloadResult{}, err
+	}
+	if err := rt.pausedErrorLocked(); err != nil {
 		rt.mu.Unlock()
 		return archiveDownloadResult{}, err
 	}
+	err = rt.waitSpacingLocked(ctx)
 	rt.last = rt.now()
+	if err != nil {
+		rt.mu.Unlock()
+		return archiveDownloadResult{}, err
+	}
+	done := make(chan struct{})
+	rt.downloadDone = done
 	rt.mu.Unlock()
+	defer func() {
+		rt.mu.Lock()
+		rt.last = rt.now()
+		rt.downloadDone = nil
+		close(done)
+		rt.mu.Unlock()
+	}()
 
 	res, err := downloadURL(ctx, fetchOptions{
 		URL:          dlURL,

@@ -5,24 +5,21 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"html"
 	"mime"
 	"net/http"
 	"net/url"
 	"path"
-	"regexp"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
 )
 
 const (
-	connectorInfoMac    = "info-mac"
+	connectorInfoMac     = "info-mac"
 	defaultInfoMacMirror = "https://ftp.nluug.nl/pub/pub/infomac/"
-	infoMacListingTTL   = 24 * time.Hour
-	infoMacAbstractsTTL = 7 * 24 * time.Hour
-	infoMacMinSpacing   = 2 * time.Second
+	infoMacListingTTL    = 24 * time.Hour
+	infoMacAbstractsTTL  = 7 * 24 * time.Hour
+	infoMacMinSpacing    = 2 * time.Second
 )
 
 type infoMacConnector struct{}
@@ -55,39 +52,6 @@ func infoMacMirrorBase(cfg serverConfig) (*url.URL, error) {
 		return nil, fmt.Errorf("%w: archive_info_mac_mirror must be an HTTPS URL", errArchiveBadInput)
 	}
 	return u, nil
-}
-
-func sameHTTPSHost(base *url.URL) func(*url.URL) bool {
-	return func(u *url.URL) bool {
-		return u != nil && u.Scheme == "https" && strings.EqualFold(u.Hostname(), base.Hostname())
-	}
-}
-
-func cleanMirrorRelPath(p string) (string, error) {
-	p = strings.TrimSpace(p)
-	p = strings.TrimPrefix(p, "./")
-	p = strings.Trim(p, "/")
-	if p == "" {
-		return "", nil
-	}
-	if strings.Contains(p, "\\") || hasDotDotSegment(p) {
-		return "", fmt.Errorf("%w: invalid path %q", errArchiveBadInput, p)
-	}
-	return p, nil
-}
-
-func joinMirrorURL(base *url.URL, rel string, isDir bool) string {
-	u := *base
-	if rel != "" {
-		// Keep Path decoded; URL.String escapes it once. Escaping here as well
-		// would turn a space into %2520.
-		u.Path = strings.TrimRight(base.Path, "/") + "/" + rel
-		u.RawPath = ""
-		if isDir {
-			u.Path += "/"
-		}
-	}
-	return u.String()
 }
 
 type infoMacIndexEntry struct {
@@ -276,58 +240,6 @@ func isSimpleWord(s string) bool {
 	return true
 }
 
-// Link text may contain markup, such as <strong> around folder names on mirrors.apple2.org.za.
-var htmlHrefRe = regexp.MustCompile("(?is)<a\\s+[^>]*href=[\"']([^\"']+)[\"'][^>]*>(.*?)</a>")
-
-func parseHTMLDirectoryListing(body []byte, baseDir string) []archiveItemFile {
-	matches := htmlHrefRe.FindAllSubmatch(body, -1)
-	seen := map[string]bool{}
-	var dirs, files []archiveItemFile
-	for _, m := range matches {
-		href := strings.TrimSpace(html.UnescapeString(string(m[1])))
-		if href == "" || strings.HasPrefix(href, "?") || strings.HasPrefix(href, "#") ||
-			strings.HasPrefix(href, "http://") || strings.HasPrefix(href, "https://") ||
-			strings.HasPrefix(href, "mailto:") || strings.HasPrefix(href, "/") {
-			continue
-		}
-		if href == "./" || href == "../" || href == "." || href == ".." {
-			continue
-		}
-		isDir := strings.HasSuffix(href, "/")
-		rawName := strings.TrimSuffix(href, "/")
-		if unesc, err := url.PathUnescape(rawName); err == nil {
-			rawName = unesc
-		}
-		if rawName == "" || strings.HasPrefix(rawName, ".") || strings.HasPrefix(rawName, ":") ||
-			strings.Contains(rawName, "/") || strings.Contains(rawName, "\\") {
-			continue
-		}
-		if seen[rawName] {
-			continue
-		}
-		seen[rawName] = true
-		rel := rawName
-		if baseDir != "" {
-			rel = baseDir + "/" + rawName
-		}
-		entry := archiveItemFile{
-			Name:      rel,
-			IsDir:     isDir,
-			Available: !isDir,
-			Status:    "available",
-		}
-		if isDir {
-			entry.Status = "folder"
-			dirs = append(dirs, entry)
-		} else {
-			files = append(files, entry)
-		}
-	}
-	sort.Slice(dirs, func(i, j int) bool { return dirs[i].Name < dirs[j].Name })
-	sort.Slice(files, func(i, j int) bool { return files[i].Name < files[j].Name })
-	return append(dirs, files...)
-}
-
 func (infoMacConnector) item(ctx context.Context, rt *archiveRuntime, cfg serverConfig, id string, showDerived bool) (archiveItemResult, error) {
 	base, err := infoMacMirrorBase(cfg)
 	if err != nil {
@@ -398,13 +310,29 @@ func (infoMacConnector) download(ctx context.Context, rt *archiveRuntime, cfg se
 	lower := strings.ToLower(fileRel)
 	isHTMLName := strings.HasSuffix(lower, ".html") || strings.HasSuffix(lower, ".htm")
 
-	rt.mu.Lock()
-	if err := rt.waitSpacingLocked(ctx); err != nil {
+	if err := rt.lockDownloadRuntime(ctx); err != nil {
+		return archiveDownloadResult{}, err
+	}
+	if err := rt.pausedErrorLocked(); err != nil {
 		rt.mu.Unlock()
 		return archiveDownloadResult{}, err
 	}
+	err = rt.waitSpacingLocked(ctx)
 	rt.last = rt.now()
+	if err != nil {
+		rt.mu.Unlock()
+		return archiveDownloadResult{}, err
+	}
+	done := make(chan struct{})
+	rt.downloadDone = done
 	rt.mu.Unlock()
+	defer func() {
+		rt.mu.Lock()
+		rt.last = rt.now()
+		rt.downloadDone = nil
+		close(done)
+		rt.mu.Unlock()
+	}()
 
 	res, err := downloadURL(ctx, fetchOptions{
 		URL:          dlURL,

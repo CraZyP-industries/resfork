@@ -19,6 +19,10 @@ The RetroNAS installer module lives in Paul Doyle's own RetroNAS fork. It is sti
 - Macintosh Garden connector (`macintosh-garden`, off by default) using only its public FTP mirror, with a cached local filename search and single-file downloads.
 - Apple II Documentation Project connector (`apple2-docs`, off by default) using the `mirrors.apple2.org.za` HTTPS mirror: checks robots.txt, browses folders, searches a cached recursive listing (`index.txt`, or a polite one-at-a-time folder crawl if it is missing), and saves files such as PDFs as-is. Matching manuals: `GET /api/archive/apple2-docs/suggest?path=` suggests up to 5 documentation files for an Apple II disk image, using its ProDOS volume name, file names, and file name, and the web UI file details page shows them with a download button. Also fixed mirror URLs for file names with spaces, which were escaped twice (`%2520`).
 
+### Fixed
+
+- Web UI archive source picker now switches between enabled connectors, and Browse folders opens the top level of a browsable connector.
+
 ## [0.8.1] - 2026-12-31
 
 ### Added

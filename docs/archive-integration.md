@@ -78,7 +78,6 @@ The following behavior is planned for a future release:
 
 The local [Type/Creator catalog](catalog.md) remains available for offline searches.
 
-
 ## Additional public archive connectors
 
 Starting with the next release after v0.8.1, ResFork also includes five optional connectors that are **off by default**:

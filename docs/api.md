@@ -289,8 +289,6 @@ Downloads one file from an item into the share.
 
 The file must be listed in the item. If Internet Archive lists an MD5 or SHA-1 checksum, ResFork checks it before saving and discards a file that doesn't match. A web page returned instead of the file is also discarded. An existing destination returns 409 unless `force` is true. The result includes `item_url`, the checksums, and `checksum_verified`.
 
-
-
 ### Generic connector routes
 
 All registered connectors share the same route pattern:
