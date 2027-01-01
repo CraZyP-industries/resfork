@@ -453,9 +453,16 @@
         state ? el("span", state, "pill pill-warn") : ""
       ]));
       if (f.is_dir) {
-        const openDir = button("Open", "sec", () => openItem(f.name, false));
+        const nextID = currentID() === "hotline" && ia.itemID ? (ia.itemID + "/" + f.name) : f.name;
+        const openDir = button("Open", "sec", () => openItem(nextID, false));
         openDir.dataset.iaOpen = "1";
         li.append(text, openDir);
+        if (ia.active && ia.active.caps && ia.active.caps.supports_folder_download && f.available) {
+          const dlDir = button("Download folder", "sec", () => chooseFile(f));
+          dlDir.dataset.iaPick = "1";
+          dlDir.dataset.iaBlocked = "0";
+          li.append(dlDir);
+        }
       } else {
         const pick = button("Choose", "sec", () => chooseFile(f));
         pick.dataset.iaPick = "1";
@@ -595,7 +602,9 @@
       sent = true;
       const x = await post(baseAPI() + "download", request);
       let msg = "Saved " + x.fetched + " (" + bytes(x.size) + ").";
-      if (isIA()) {
+      if (x.is_folder) {
+        msg = "Saved folder " + x.fetched + " (" + Number(x.folder_files || 0) + " files, " + bytes(x.size) + ").";
+      } else if (isIA()) {
         msg += x.checksum_verified ? " Checksum matches Internet Archive." : " Internet Archive didn't list a checksum for this file.";
       }
       if (x.unpack_note) msg += " " + x.unpack_note + ".";

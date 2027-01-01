@@ -47,6 +47,7 @@ type archiveCLIOptions struct {
 	connector    *string
 	enable       *bool
 	enableAny    *bool
+	siteCreds    *string
 	cacheDir     *string
 	archiveFile  *string
 	anonymous    *bool
@@ -86,6 +87,7 @@ func cmdArchive(args []string, stdout, stderr io.Writer) error {
 	o.connector = fs.String("connector", connectorInternetArchive, "archive connector id (default: internet-archive)")
 	o.enable = fs.Bool("enable-internet-archive", false, "turn on Internet Archive search for this command")
 	o.enableAny = fs.Bool("enable", false, "turn on the selected archive connector for this command")
+	o.siteCreds = fs.String("archive-site-credentials-file", "", "JSON file outside the share with per-site credentials")
 	o.cacheDir = fs.String("archive-cache-dir", "", "cache directory (default: user cache directory)")
 	o.archiveFile = fs.String("archive-credentials-file", "", "JSON file with your Internet Archive access and secret keys")
 	o.anonymous = fs.Bool("anonymous", false, "don't use configured Internet Archive credentials")
@@ -128,6 +130,9 @@ func cmdArchive(args []string, stdout, stderr io.Writer) error {
 		if err := loadConfigFile(*o.configPath, &cfg); err != nil {
 			return err
 		}
+	}
+	if *o.siteCreds != "" {
+		cfg.ArchiveSiteCredentialsFile = *o.siteCreds
 	}
 	if *o.enable {
 		cfg.ArchiveInternetArchiveEnabled = true
