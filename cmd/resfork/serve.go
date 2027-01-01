@@ -51,6 +51,8 @@ func cmdServe(name string, args []string, stdout, stderr io.Writer) error {
 	asimovMirror := fs.String("archive-asimov-mirror", "", "HTTPS mirror URL for Asimov Apple II Archive")
 	a2docsEnabled := fs.Bool("archive-apple2-docs-enabled", false, "turn on Apple II Documentation Project connector (off by default)")
 	a2docsMirror := fs.String("archive-apple2-docs-mirror", "", "HTTPS mirror URL for the Apple II Documentation Project")
+	a2diskwareEnabled := fs.Bool("archive-apple2-diskware-enabled", false, "turn on Apple II Diskware connector (off by default)")
+	a2diskwareMirror := fs.String("archive-apple2-diskware-mirror", "", "HTTPS mirror URL for Apple II Diskware")
 	hotlineEnabled := fs.Bool("archive-hotline-enabled", false, "turn on Hotline connector (off by default)")
 	hotlineServers := fs.String("archive-hotline-servers", "", "comma-separated Hotline servers ([name=]host[:port])")
 	hotlineTrackers := fs.String("archive-hotline-trackers", "", "comma-separated Hotline trackers (host[:port])")
@@ -153,6 +155,12 @@ func cmdServe(name string, args []string, stdout, stderr io.Writer) error {
 	}
 	if set["archive-apple2-docs-mirror"] {
 		cfg.ArchiveApple2DocsMirror = *a2docsMirror
+	}
+	if set["archive-apple2-diskware-enabled"] {
+		cfg.ArchiveApple2DiskwareEnabled = *a2diskwareEnabled
+	}
+	if set["archive-apple2-diskware-mirror"] {
+		cfg.ArchiveApple2DiskwareMirror = *a2diskwareMirror
 	}
 	if set["archive-hotline-enabled"] {
 		cfg.ArchiveHotlineEnabled = *hotlineEnabled

@@ -168,6 +168,15 @@
           el("code", "--archive-internet-archive-enabled"),
           el("span", ". Restart the server after changing the config file.")
         );
+        box.append(
+          el("span", " To browse Apple II Diskware instead, start the server with "),
+          el("code", "--archive-apple2-diskware-enabled"),
+          el("span", " or set "),
+          el("code", "archive_apple2_diskware_enabled: true"),
+          el("span", ". For Apple II manuals, use "),
+          el("code", "--archive-apple2-docs-enabled"),
+          el("span", ".")
+        );
         box.hidden = false;
         return;
       }
@@ -185,6 +194,17 @@
         if ($("#iaConnectorRow")) $("#iaConnectorRow").hidden = enabledList.length <= 1 && !(c.caps && c.caps.browse);
         if ($("#iaBrowseBtn")) $("#iaBrowseBtn").hidden = !(c.caps && c.caps.browse);
       }
+      const connectorNote = $("#iaConnectorNote");
+      if (connectorNote) {
+        connectorNote.textContent = c.id === "apple2-diskware"
+          ? "Apple II Diskware: browse DOS, Manzanita Software Systems, Pascal and ProDOS disks from mirrors.apple2.org.za, or search the collection. Files are saved as-is."
+          : c.id === "apple2-docs"
+            ? "Apple II Documentation Project: browse, search and download manuals and other Apple II documentation from mirrors.apple2.org.za."
+            : "";
+        connectorNote.hidden = !connectorNote.textContent;
+      }
+      const keepAsIs = c.id === "apple2-diskware" || c.id === "apple2-docs";
+      if ($("#iaUnpackLabel")) $("#iaUnpackLabel").hidden = keepAsIs;
       if ($("#iaAccountRow")) $("#iaAccountRow").hidden = !isIA();
       if ($("#iaScope") && $("#iaScope").parentElement) $("#iaScope").parentElement.hidden = !isIA();
       $("#iaStateMsg").hidden = true;
@@ -220,7 +240,7 @@
     $("#iaResults").replaceChildren();
     $("#iaPaging").hidden = true;
     clear($("#iaSearchLink"));
-    note($("#iaResultsMsg"), "Searching Internet Archive…");
+      note($("#iaResultsMsg"), isIA() ? "Searching Internet Archive…" : "Searching " + ((ia.active && ia.active.name) || "archive") + "…");
     refreshControls();
     try {
       const r = await api(baseAPI() + "search?" + p.toString());
@@ -257,6 +277,9 @@
         note($("#iaResultsMsg"), "");
         $("#iaResultsMsg").append(el("span", total.toLocaleString() + (total === 1 ? " result" : " results") +
           " for “" + query.q + "”" + (r.cached ? " · saved search results" : ""), "muted"));
+      }
+      if (r.partial) {
+        $("#iaResultsMsg").append(el("span", " The search reached its folder limit; these results cover only part of the collection.", "muted"));
       }
       const pages = Math.max(1, Math.ceil(Math.min(total, 10000) / r.rows));
       $("#iaPage").textContent = "Page " + r.page + " of " + pages;
@@ -549,7 +572,7 @@
         }
         request = {
           id: ia.itemID, file: ia.file.name, dir: dir, filename: filename,
-          unpack: $("#iaUnpack").checked, auto_fix: $("#iaFix").checked,
+          unpack: currentID() !== "apple2-diskware" && currentID() !== "apple2-docs" && $("#iaUnpack").checked, auto_fix: $("#iaFix").checked,
           anonymous: ia.configured === true && $("#iaAnonymous").checked, force: false
         };
       } catch (e) {
@@ -588,6 +611,15 @@
       if (x.unpack) msg += " Unpacked" + (x.unpack.output ? " to " + x.unpack.output : "") + ".";
       if (x.fixed) msg += " Fixed metadata for " + x.fixed + (x.fixed === 1 ? " file." : " files.");
       note($("#iaDownloadMsg"), msg, "ok");
+      if (currentID() === "apple2-diskware" && x.manuals_url) {
+        const saved = x.fetched;
+        const link = button("Find matching manuals", "mini", () => {
+          curDir = ia.savedDir;
+          showTab("browse");
+          inspect(saved, { fromList: true });
+        });
+        $("#iaDownloadMsg").append(" ", link);
+      }
       ia.savedDir = request.dir;
       $("#iaDownloadActions").hidden = false;
       loadActivity();

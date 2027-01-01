@@ -35,6 +35,8 @@ type serverConfig struct {
 	ArchiveAsimovMirror           string // HTTPS mirror URL for Asimov Apple II Archive
 	ArchiveApple2DocsEnabled      bool   // allow Apple II Documentation Project connector (off by default)
 	ArchiveApple2DocsMirror       string // HTTPS mirror URL for the Apple II Documentation Project
+	ArchiveApple2DiskwareEnabled  bool   // allow Apple II Diskware connector (off by default)
+	ArchiveApple2DiskwareMirror   string // HTTPS mirror URL for Apple II Diskware
 	ArchiveHotlineEnabled         bool   // allow Hotline connector (off by default)
 	ArchiveHotlineServers         string // comma-separated Hotline servers ([name=]host[:port])
 	ArchiveHotlineTrackers        string // comma-separated Hotline trackers (host[:port])
@@ -247,6 +249,14 @@ func setConfigValue(cfg *serverConfig, key, val string) error {
 			return err
 		}
 		cfg.ArchiveApple2DocsEnabled = b
+	case "archive_apple2_diskware_enabled":
+		b, err := parseBool(val)
+		if err != nil {
+			return err
+		}
+		cfg.ArchiveApple2DiskwareEnabled = b
+	case "archive_apple2_diskware_mirror":
+		cfg.ArchiveApple2DiskwareMirror = val
 	case "archive_apple2_docs_mirror":
 		cfg.ArchiveApple2DocsMirror = val
 	case "archive_hotline_enabled":

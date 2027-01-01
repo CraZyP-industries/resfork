@@ -120,6 +120,7 @@ type archiveSearchResult struct {
 	Total     int64              `json:"total"`
 	AllMedia  bool               `json:"all_media"`
 	Cached    bool               `json:"cached"`
+	Partial   bool               `json:"partial,omitempty"`
 	Results   []archiveSearchHit `json:"results"`
 }
 
