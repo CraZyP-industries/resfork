@@ -2,7 +2,7 @@
 
 Apple II and IIgs files carry a ProDOS file type, an auxiliary type (often a load address), and access flags. On a Linux share these can be lost or hidden. ResFork can store them and keep them consistent with the Finder info that Apple II clients read.
 
-This is the metadata part of Apple II support. Disk images, ShrinkIt archives, and the Apple II file type catalog are not included yet. See the [roadmap](roadmap.md).
+ResFork now covers full Apple II and IIgs file workflows: ProDOS metadata and dates, ProDOS and DOS 3.3 disk images, ShrinkIt/NuFX and Binary II archives, an Apple II file type catalog with user overrides, ADTPro/CiderPress II disk conversion and NAPS tags, and read-only Apple II text previews.
 
 ProDOS metadata support is available starting with ResFork v0.6.0.
 
@@ -72,3 +72,39 @@ Netatalk reserves an all-zero entry 11 in its `.AppleDouble` sidecars. ResFork t
 ## Netatalk metadata layout
 
 Older ResFork versions wrote new metadata attributes with private entry IDs 16 to 19. Netatalk 4.2.3 rejected those attributes and deleted them when a client opened the file. New attributes now use the private entry IDs that Netatalk writes. When ResFork updates an older attribute, it rebuilds it in that layout and keeps the Finder info, comment, and dates.
+
+
+## ProDOS dates and filename warnings
+
+ResFork stores ProDOS creation and modification dates in AppleDouble entry 8 (`IDFileDates`, RFC 1740 / Netatalk 2000-01-01 epoch) across extended attributes (`user.org.netatalk.Metadata`), `.AppleDouble/` and `._` sidecars, AppleSingle exports, and `resfork migrate`. Set them with `resfork prodos set --created ... --modified ...`.
+
+`resfork prodos show` and `resfork apple2 ls` / `extract` also warn about file names that ProDOS 8 clients cannot use directly (names over 15 characters, not starting with a letter, containing spaces or punctuation other than `.`, or using lowercase letters).
+
+## Disk images (ProDOS and DOS 3.3)
+
+`resfork apple2 ls` and `resfork apple2 extract` support `.po`, `.do`, `.dsk`, and `.2mg`/`.2img` images (140K floppies, 800K disks, and ProDOS hard disk images up to just under 32 MB):
+
+- Sector order (ProDOS block order vs DOS 3.3 sector order) and file system (ProDOS vs DOS 3.3 vs HFS) are detected automatically from the image contents.
+- HFS volumes used by an Apple IIgs (including HFS inside `.2mg`) are routed through the existing HFS reader.
+- ProDOS extraction preserves file type, aux type, access flags, creation/modification dates, and both forks of GS/OS extended (`$05`) files.
+- DOS 3.3 extraction decodes `B` (load address + length), `A`/`I` (BASIC length), and `T` (NUL-terminated text) files and maps them to ProDOS metadata.
+
+## ShrinkIt/NuFX and Binary II archives
+
+`resfork unpack` and `POST /api/unpack` natively detect and unpack:
+
+- ShrinkIt / NuFX (`.shk`, `.sdk`, `.bxy`): Uncompressed, SQueeze, Dynamic LZW/1, and Dynamic LZW/2, preserving both forks, ProDOS metadata, and dates, with CRC-16/XMODEM verification before saving. `.sdk` disk threads extract as disk images (`.po`).
+- Binary II (`.bny`, `.bqy`, `.bxy`): multi-file Binary II archives, SQueeze-compressed entries (`.bqy`), and Binary II-wrapped NuFX archives (`.bxy`).
+
+## Apple II file type catalog
+
+Search built-in ProDOS (`$00`–`$FF` plus common aux types) and DOS 3.3 file types with `resfork apple2 lookup` or `GET /api/apple2/lookup`. User overrides can be supplied via `--rules <file>` or `PUT /api/apple2/types` (`apple2-types.json`).
+
+## ADTPro and CiderPress II interop
+
+- Convert losslessly between `.po`, `.do`/`.dsk`, and `.2mg` with `resfork apple2 convert --to po|do|2mg` (or `POST /api/apple2/convert`).
+- Use `--naps` on `resfork apple2 extract` to append CiderPress NAPS tags (`NAME#062000`), and `resfork apple2 naps --import [--rename]` to import NAPS tags back into ProDOS metadata.
+
+## Read-only Apple II text preview
+
+`resfork apple2 preview <file-or-image> [entry]` and `GET /api/apple2/preview` strip high-bit ASCII and convert CR line endings to LF for display without modifying the stored file.

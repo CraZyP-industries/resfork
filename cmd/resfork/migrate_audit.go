@@ -148,6 +148,10 @@ func cmdMigrate(args []string, stdout, stderr io.Writer) error {
 				m.FinderInfo = fi
 				m.HasFinder = true
 			}
+			if dt, ok := ad.Dates(); ok {
+				m.Dates = dt
+				m.HasDates = true
+			}
 			if rs, ok := ad.Get(fork.IDResourceFork); ok && len(rs) > 0 {
 				m.ResourceFork = rs
 				m.HasResource = true

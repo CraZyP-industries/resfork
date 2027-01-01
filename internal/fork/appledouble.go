@@ -231,6 +231,21 @@ func (ad *AppleDouble) SetFinderInfo(fi FinderInfo) {
 	ad.Set(IDFinderInfo, append([]byte(nil), fi.Raw[:]...))
 }
 
+// EncodeDates encodes d into the 16-byte AppleDouble entry 8 format.
+func EncodeDates(d Dates) []byte {
+	b := make([]byte, 16)
+	binary.BigEndian.PutUint32(b[0:4], uint32(d.Create))
+	binary.BigEndian.PutUint32(b[4:8], uint32(d.Modify))
+	binary.BigEndian.PutUint32(b[8:12], uint32(d.Backup))
+	binary.BigEndian.PutUint32(b[12:16], uint32(d.Access))
+	return b
+}
+
+// SetDates stores the 16-byte file dates entry (entry 8).
+func (ad *AppleDouble) SetDates(d Dates) {
+	ad.Set(IDFileDates, EncodeDates(d))
+}
+
 // Dates returns the file dates entry.
 func (ad *AppleDouble) Dates() (Dates, bool) {
 	d, ok := ad.Get(IDFileDates)

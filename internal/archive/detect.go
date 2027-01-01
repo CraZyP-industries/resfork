@@ -15,6 +15,8 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+
+	"github.com/CraZyP-industries/resfork/internal/apple2"
 )
 
 // Archive format names returned by Detect.
@@ -27,16 +29,18 @@ const (
 	FormatDiskDoubler = "diskdoubler" // DiskDoubler archive ("DDAR"/"DDA2") or compressed file (0xABCD0054)
 	FormatPackIt      = "packit"      // PackIt archive ("PMag", "PMa4", "PMa5", "PMa6")
 	FormatZip         = "zip"         // ZIP archive, including Mac ZIPs with __MACOSX/._ AppleDouble entries
+	FormatShrinkIt    = "shrinkit"    // Apple II ShrinkIt / NuFX (.shk, .sdk) archive
+	FormatBinaryII    = "binary2"     // Apple II Binary II (.bny, .bqy, .bxy) archive
 )
 
 // HeadSize is how many leading bytes Detect needs.
 const HeadSize = 8192
 
 // archiveExts are the file extensions treated as Classic Mac archives.
-var archiveExts = map[string]bool{".sit": true, ".sitx": true, ".sea": true, ".cpt": true, ".dd": true, ".pit": true}
+var archiveExts = map[string]bool{".sit": true, ".sitx": true, ".sea": true, ".cpt": true, ".dd": true, ".pit": true, ".shk": true, ".sdk": true, ".bxy": true, ".bny": true, ".bqy": true}
 
 // NeedsUnar reports whether unpacking format uses the external unar tool.
-func NeedsUnar(format string) bool { return format != FormatZip }
+func NeedsUnar(format string) bool { return format != FormatZip && format != FormatShrinkIt && format != FormatBinaryII }
 
 // HasArchiveExt reports whether name has a .sit, .sitx, .sea, or .cpt extension.
 func HasArchiveExt(name string) bool {
@@ -61,6 +65,10 @@ func DetectName(name string, head []byte, size int64) (string, bool) {
 			return FormatDiskDoubler, true
 		case ".pit":
 			return FormatPackIt, true
+		case ".shk", ".sdk":
+			return FormatShrinkIt, true
+		case ".bxy", ".bny", ".bqy":
+			return FormatBinaryII, true
 		}
 		return FormatSEA, true
 	}
@@ -107,6 +115,10 @@ func DetectMagic(head []byte, size int64) string {
 		return FormatDiskDoubler
 	case isPackIt(head):
 		return FormatPackIt
+	case apple2.IsNuFX(head):
+		return FormatShrinkIt
+	case apple2.IsBinaryII(head):
+		return FormatBinaryII
 	}
 	return ""
 }

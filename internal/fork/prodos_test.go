@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestProDOSRecordRoundTrip(t *testing.T) {
@@ -142,5 +143,93 @@ func TestProDOSStoredPerBackend(t *testing.T) {
 		if !IsAppleIIFile(p) {
 			t.Fatal("Apple II file not recognized")
 		}
+	}
+}
+
+
+func TestProDOSDatesRoundTrip(t *testing.T) {
+	cases := []time.Time{
+		time.Date(1986, 9, 15, 14, 30, 0, 0, time.UTC),
+		time.Date(1999, 12, 31, 23, 59, 0, 0, time.UTC),
+		time.Date(2000, 1, 1, 0, 0, 0, 0, time.UTC),
+		time.Date(2026, 12, 31, 22, 41, 0, 0, time.UTC),
+	}
+	for _, want := range cases {
+		raw := EncodeProDOSDate(want)
+		got := DecodeProDOSDate(raw[:])
+		if !got.Equal(want) {
+			t.Errorf("ProDOS date roundtrip %v -> %x -> %v", want, raw, got)
+		}
+	}
+	if !DecodeProDOSDate([]byte{0, 0, 0, 0}).IsZero() {
+		t.Error("zero ProDOS date should decode to zero time")
+	}
+
+	cr := time.Date(1987, 3, 20, 9, 15, 0, 0, time.UTC)
+	md := time.Date(1991, 7, 4, 18, 45, 0, 0, time.UTC)
+	adDates := ProDOSDatesToAD(cr, md)
+	gotCr, gotMd := ADDatesToTimes(adDates)
+	if !gotCr.Equal(cr) || !gotMd.Equal(md) {
+		t.Fatalf("AD dates roundtrip: got (%v, %v), want (%v, %v)", gotCr, gotMd, cr, md)
+	}
+}
+
+func TestProDOSDatesStoredPerBackend(t *testing.T) {
+	info := ProDOSInfo{Access: 0xC3, FileType: 0x06, AuxType: 0x2000}
+	cr := time.Date(1988, 6, 12, 10, 5, 0, 0, time.UTC)
+	md := time.Date(1992, 11, 3, 16, 20, 0, 0, time.UTC)
+	dates := ProDOSDatesToAD(cr, md)
+
+	for _, be := range []struct{ backend, style string }{
+		{BackendXattr, ""},
+		{BackendAppleDouble, StyleAppleDouble},
+		{BackendAppleDouble, StyleDotUnderscore},
+	} {
+		dir := t.TempDir()
+		p := filepath.Join(dir, "PROG")
+		if err := os.WriteFile(p, []byte("hello"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if be.backend == BackendXattr && !XattrSupported(p) {
+			t.Skip("no xattr support")
+		}
+		fi := ApplyProDOSFinder(FinderInfo{}, info)
+		m := Meta{
+			FinderInfo: fi, HasFinder: true,
+			ProDOS: info, HasProDOS: true,
+			Dates: dates, HasDates: true,
+		}
+		if err := StoreMeta(p, be.backend, be.style, m); err != nil {
+			t.Fatalf("%s/%s StoreMeta: %v", be.backend, be.style, err)
+		}
+		obj, err := Load(p)
+		if err != nil {
+			t.Fatalf("%s/%s Load: %v", be.backend, be.style, err)
+		}
+		if !obj.Meta.HasDates {
+			t.Fatalf("%s/%s: dates lost", be.backend, be.style)
+		}
+		gotCr, gotMd := ADDatesToTimes(obj.Meta.Dates)
+		if !gotCr.Equal(cr) || !gotMd.Equal(md) {
+			t.Fatalf("%s/%s: dates = (%v, %v), want (%v, %v)", be.backend, be.style, gotCr, gotMd, cr, md)
+		}
+	}
+}
+
+func TestValidateProDOSName(t *testing.T) {
+	if !IsValidProDOSName("PRODOS") || !IsValidProDOSName("A.B.C123") || !IsValidProDOSName("A23456789012345") {
+		t.Error("valid ProDOS names rejected")
+	}
+	if w := ValidateProDOSName("TOO.LONG.FILENAME.TXT"); len(w) == 0 {
+		t.Error("expected warning for >15 char name")
+	}
+	if w := ValidateProDOSName("1BADSTART"); len(w) == 0 {
+		t.Error("expected warning for leading digit")
+	}
+	if w := ValidateProDOSName("BAD NAME"); len(w) == 0 {
+		t.Error("expected warning for space")
+	}
+	if w := ValidateProDOSName("ReadMe"); len(w) == 0 {
+		t.Error("expected warning for lowercase")
 	}
 }

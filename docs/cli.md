@@ -34,7 +34,9 @@ When a command uses the common recursive walker, `-r` visits regular files and s
 | [`fetch`](#fetch) | Download a file from a URL |
 | [`archive`](#archive) | Search Internet Archive, list an item's files, or download one file |
 | [`rsrc`](#rsrc) | Read a resource fork |
-| [`hfs`](#hfs) | Work with disk images |
+| [`hfs`](#hfs) | Work with Classic Mac HFS disk images |
+| [`prodos`](#prodos) | Show, set, or repair Apple II ProDOS metadata and dates |
+| [`apple2`](#apple2) | Browse/extract ProDOS & DOS 3.3 disks, convert .po/.do/.2mg, lookup types, preview text, NAPS |
 | [`serve` / `watch`](#serve-and-watch) | Run the daemon and web UI |
 | [`version`](#version) | Print the version |
 
@@ -527,3 +529,27 @@ resfork version --json
 ```
 
 `resfork --version` and `resfork -v` print the same thing. See [Install](install.md#build-from-source) if a build you made yourself shows an old version.
+
+
+## prodos
+
+```text
+resfork prodos show [--json] [-r] <path...>
+resfork prodos set --type <t> [--aux <a>] [--access <x>] [--created <date>] [--modified <date>] [options] <path...>
+resfork prodos repair [--apply] [options] <directory...>
+```
+
+Shows, sets, or repairs Apple II ProDOS file type, aux type, access flags, and creation/modification dates, and warns about file names old ProDOS 8 clients cannot use.
+
+## apple2
+
+```text
+resfork apple2 ls [--json] <image>
+resfork apple2 extract [--to dir] [--file path] [--backend ...] [--naps] [--overwrite] [--dry-run] [--json] <image>
+resfork apple2 convert --to po|do|dsk|2mg [-o output] [--overwrite] [--json] <image>
+resfork apple2 lookup [--platform prodos|dos33] [--rules file] [--json] [query]
+resfork apple2 preview [--max bytes] [--json] <file-or-image> [entry-path]
+resfork apple2 naps [--import] [--rename] [--backend ...] [--dry-run] [--json] <path...>
+```
+
+Works with ProDOS and DOS 3.3 disk images (`.po`, `.do`, `.dsk`, `.2mg`/`.2img`), lossless sector-order and 2IMG conversion, the Apple II file type catalog, read-only Apple II text previews (high-bit ASCII, CR line endings), and NAPS tags (`NAME#062000`).

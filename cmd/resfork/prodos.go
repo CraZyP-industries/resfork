@@ -10,6 +10,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/CraZyP-industries/resfork/internal/apple2"
 	"github.com/CraZyP-industries/resfork/internal/fork"
 )
 
@@ -60,6 +61,10 @@ type prodosView struct {
 	FileType      string   `json:"prodos_file_type,omitempty"`
 	AuxType       string   `json:"prodos_aux_type,omitempty"`
 	Access        string   `json:"prodos_access,omitempty"`
+	TypeCode      string   `json:"prodos_type_code,omitempty"`
+	TypeName      string   `json:"prodos_type_name,omitempty"`
+	Created       string   `json:"created,omitempty"`
+	Modified      string   `json:"modified,omitempty"`
 	FinderType    string   `json:"finder_type,omitempty"`
 	FinderCreator string   `json:"finder_creator,omitempty"`
 	FinderIsPdos  bool     `json:"finder_is_pdos"`
@@ -93,7 +98,25 @@ func viewProDOS(path string) (prodosView, *fork.Object, error) {
 			v.Warnings = append(v.Warnings, "Finder info cannot show this type or aux type in full; Apple II clients see a shortened value")
 		}
 	}
+	if m.HasProDOS {
+		if ent, ok := apple2.DefaultCatalog().LookupProDOS(m.ProDOS.FileType, m.ProDOS.AuxType); ok {
+			v.TypeCode = ent.Code
+			v.TypeName = ent.Name
+		}
+	}
+	if m.HasDates {
+		cr, md := fork.ADDatesToTimes(m.Dates)
+		if !cr.IsZero() {
+			v.Created = cr.Format(time.RFC3339)
+		}
+		if !md.IsZero() {
+			v.Modified = md.Format(time.RFC3339)
+		}
+	}
 	v.AppleII = v.FinderIsPdos || m.HasProDOS || m.ProDOSInvalid
+	if v.AppleII {
+		v.Warnings = append(v.Warnings, fork.ValidateProDOSName(filepath.Base(path))...)
+	}
 	return v, obj, nil
 }
 
@@ -153,6 +176,8 @@ func cmdProDOSSet(args []string, stdout, stderr io.Writer) error {
 	typ := fs.String("type", "", "ProDOS file type, e.g. $06 or 0x06")
 	aux := fs.String("aux", "", "ProDOS aux type, e.g. $2000 (default 0, or the saved value)")
 	access := fs.String("access", "", "ProDOS access word, e.g. $00C3 (default $00C3, or the saved value)")
+	createdStr := fs.String("created", "", "ProDOS creation date (YYYY-MM-DD, YYYY-MM-DD HH:MM, or RFC3339)")
+	modifiedStr := fs.String("modified", "", "ProDOS modification date (YYYY-MM-DD, YYYY-MM-DD HH:MM, or RFC3339)")
 	backend := fs.String("backend", "auto", "where to store: auto, xattr, appledouble, dotunderscore")
 	force := fs.Bool("force", false, "replace existing Mac Finder info that is not a pdos mapping")
 	dry := fs.Bool("dry-run", false, "show changes without writing")
@@ -235,6 +260,18 @@ func cmdProDOSSet(args []string, stdout, stderr io.Writer) error {
 				}
 			}
 			m := fork.Meta{FinderInfo: newFI, HasFinder: true, ProDOS: info, HasProDOS: true}
+			if *createdStr != "" || *modifiedStr != "" {
+				cr, cerr := parseFlexibleDate(*createdStr)
+				if cerr != nil {
+					return cerr
+				}
+				md, merr := parseFlexibleDate(*modifiedStr)
+				if merr != nil {
+					return merr
+				}
+				m.Dates = fork.ProDOSDatesToAD(cr, md)
+				m.HasDates = true
+			}
 			if err := fork.StoreMeta(p, be, style, m); err != nil {
 				return err
 			}
